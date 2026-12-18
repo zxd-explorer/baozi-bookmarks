@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f6efe3;
+  --paper-2: #efe4d2;
+  --card: #fffbf3;
+  --ink: #2b2622;
+  --ink-soft: #5c5348;
+  --muted: #8a8074;
+  --line: #e2d6c0;
+  --seal: #c8452f;
+  --seal-soft: #f3dcd6;
+  --amber: #e8833a;
+  --ok: #4e7a4e;
+  --warn: #b7791f;
+  --font-sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+}
+
+html.dark {
+  --paper: #1f1b17;
+  --paper-2: #2a241e;
+  --card: #272119;
+  --ink: #f0e8da;
+  --ink-soft: #c9bda9;
+  --muted: #9a8d7a;
+  --line: #3b332a;
+  --seal: #e0604a;
+  --seal-soft: #3a2420;
+  --amber: #f09a55;
+  --ok: #7fae7f;
+  --warn: #d6a04a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+.paper-grain {
+  background-image: radial-gradient(rgba(43, 38, 34, 0.035) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--seal);
+  border-color: var(--seal);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #b03a27;
+}
+.btn-danger {
+  color: var(--seal);
+  border-color: var(--seal);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--seal-soft);
+}
+.input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+.input:focus {
+  border-color: var(--seal);
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.seal-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--seal);
+  color: var(--seal);
+  border-radius: 4px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
