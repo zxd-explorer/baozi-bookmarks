@@ -1,0 +1,11 @@
+# 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| `specs/2026-12-18-design.md` | 设计文档（目标、方案取舍、决策、数据模型、功能契约、里程碑） |
+| `superpowers/plans/2026-12-18-m1-shell-and-core.md` | M1 实施计划 |
+| `architecture.md` | 模块划分与数据流 |
+| `features/*.md` | 各功能行为契约 |
+| `decisions/ADR-*.md` | 关键决策记录 |
+| `handoff.md` | 当前状态 / 下一步 / 坑 |
+| `../CHANGELOG.md` | 版本变更 |
