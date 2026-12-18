@@ -1,0 +1,297 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { STORAGE_KEYS, getStored, setStored } from './storage';
+import { classifyError, classifyHttp, shouldSkipScan, statusLabel } from './scanner/classify';
+import { applyTags, aiEligible, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
+import { countNodes, exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
+import { addSnapshot, mergeMetaOnRestore } from './snapshots';
+import { matchRule, planAllRules, planRule } from './rules';
+import { createSmartFolder, evaluateSmartFolder } from './smart-folders';
+import { groupTimeline } from './timeline';
+import { computeHabits } from './habits';
+import { addTrendPoint } from './trend';
+import { buildMarkdownReport } from './report';
+import { waybackUrl } from './wayback';
+import { findDormant, findStaleBookmarks } from './dormant';
+import { barTopLevelCount, isBarPolluted } from './pollute';
+import { planFlatten } from './flatten';
+import { flattenTree } from './tree';
+import type { Rule, Snapshot, TreeNode } from './types';
+
+const tree: TreeNode[] = [
+  {
+    id: '0',
+    title: '',
+    children: [
+      {
+        id: '1',
+        title: '书签栏',
+        parentId: '0',
+        children: [
+          {
+            id: '10',
+            title: '开发',
+            parentId: '1',
+            children: [
+              { id: '100', title: 'GitHub', url: 'https://github.com/a?utm_source=x', parentId: '10', dateAdded: Date.UTC(2024, 0, 5) },
+              { id: '101', title: 'GH dup', url: 'http://www.github.com/a/', parentId: '10', dateAdded: Date.UTC(2024, 0, 6) },
+            ],
+          },
+          {
+            id: '11',
+            title: '子目录',
+            parentId: '1',
+            children: [
+              { id: '110', title: '深层', url: 'https://deep.example.com', parentId: '11', dateAdded: Date.UTC(2025, 5, 1) },
+            ],
+          },
+        ],
+      },
+      { id: '2', title: '其他书签', parentId: '0', children: [] },
+    ],
+  },
+];
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('storage', () => {
+  it('returns fallback when chrome storage is missing', async () => {
+    expect(await getStored('baozi.missing', 42)).toBe(42);
+  });
+
+  it('returns fallback when chrome storage throws', async () => {
+    vi.stubGlobal('chrome', { storage: { local: { get: () => Promise.reject(new Error('boom')), set: () => Promise.resolve() } } });
+    expect(await getStored('baozi.x', 'fallback')).toBe('fallback');
+  });
+
+  it('uses prefixed keys and reads back', async () => {
+    const store: Record<string, unknown> = {};
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: (key: string) => Promise.resolve({ [key]: store[key] }),
+          set: (obj: Record<string, unknown>) => {
+            Object.assign(store, obj);
+            return Promise.resolve();
+          },
+        },
+      },
+    });
+    await setStored(STORAGE_KEYS.settings, { a: 1 });
+    expect(Object.keys(store)[0]).toBe('baozi.settings');
+    expect(await getStored(STORAGE_KEYS.settings, { a: 0 })).toEqual({ a: 1 });
+  });
+});
+
+describe('scanner classify', () => {
+  it('classifies http statuses', () => {
+    expect(classifyHttp(200)).toBe('ok');
+    expect(classifyHttp(404)).toBe('dead');
+    expect(classifyHttp(410)).toBe('dead');
+    expect(classifyHttp(401)).toBe('needs-review');
+    expect(classifyHttp(429)).toBe('needs-review');
+    expect(classifyHttp(500)).toBe('needs-review');
+  });
+
+  it('classifies errors', () => {
+    expect(classifyError({ name: 'AbortError' })).toBe('needs-review');
+    expect(classifyError({ name: 'TypeError' })).toBe('dead');
+  });
+
+  it('skips intranet and credential urls', () => {
+    expect(shouldSkipScan('http://localhost:3000', () => true, () => false)).toBe(true);
+    expect(shouldSkipScan('https://x.com', () => false, () => false)).toBe(false);
+    expect(statusLabel('dead')).toBe('打不开');
+  });
+});
+
+describe('ai providers', () => {
+  it('redacts url credentials query and hash', () => {
+    expect(redactUrl('https://u:p@example.com/path?token=1#frag')).toBe('https://example.com/path');
+  });
+
+  it('builds prompt with redacted urls and respects privacy flag', () => {
+    const prompt = buildTagPrompt([{ title: 'T', url: 'https://example.com/a?secret=1' }]);
+    expect(prompt).not.toContain('secret=1');
+    expect(prompt).toContain('https://example.com/a');
+    expect(buildTagPrompt([{ title: 'T', url: 'https://example.com/a?secret=1' }], false)).toContain('secret=1');
+  });
+
+  it('never sends intranet urls to ai', () => {
+    expect(aiSafeUrl('http://192.168.1.2/x', true)).toBeNull();
+    expect(aiEligible([{ url: 'http://localhost:3000' }, { url: 'https://example.com' }]).length).toBe(1);
+  });
+
+  it('parses tag json with code fences', () => {
+    expect(parseTagResponse('```json\n[{"index":1,"tags":["a","b","a"]},{"index":2,"tags":"bad"}]\n```')).toEqual({ 1: ['a', 'b'] });
+  });
+
+  it('parses rename json', () => {
+    expect(parseRenameResponse('[{"index":1,"title":"新标题"}]')).toEqual({ 1: '新标题' });
+  });
+
+  it('parses nl command', () => {
+    expect(parseNlCommand('{"action":"move","filter":{"site":"github.com"},"to":"开发"}')).toEqual({ action: 'move', filter: { site: 'github.com' }, to: '开发', tag: undefined });
+    expect(parseNlCommand('not json')).toBeNull();
+    expect(buildNlCommandPrompt('x')).toContain('用户指令：x');
+  });
+
+  it('merges tags', () => {
+    const meta = applyTags({}, 'k', ['a', 'b']);
+    expect(meta.k.tags).toEqual(['a', 'b']);
+    expect(applyTags(meta, 'k', ['b', 'c']).k.tags).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('import/export', () => {
+  it('roundtrips html', () => {
+    const index = flattenTree(tree);
+    const html = serializeBookmarksHtml(index);
+    const parsed = parseBookmarksHtml(html);
+    expect(countNodes(parsed)).toBe(3);
+    const preview = previewImport(parsed, index);
+    expect(preview.total).toBe(3);
+    expect(preview.existing).toBe(3);
+    expect(preview.newCount).toBe(0);
+    const withTracking = parseBookmarksHtml('<DL><p>\n<DT><A HREF="https://github.com/a?utm_source=x">dup</A>\n<DT><A HREF="https://new.example.com/">new</A>\n</DL><p>');
+    const p2 = previewImport(withTracking, index);
+    expect(p2.existing).toBe(1);
+    expect(p2.newCount).toBe(1);
+  });
+
+  it('exports json with meta', () => {
+    const index = flattenTree(tree);
+    const json = JSON.parse(exportJson(index, { k: { tags: ['t'] } }));
+    expect(json.version).toBe(1);
+    expect(json.meta.k.tags).toEqual(['t']);
+  });
+});
+
+describe('snapshots', () => {
+  it('keeps latest 10', () => {
+    let list: Snapshot[] = [];
+    for (let i = 0; i < 12; i++) list = addSnapshot(list, { id: `s${i}`, createdAt: i, bookmarkCount: i, tree: [], meta: {} });
+    expect(list.length).toBe(10);
+    expect(list[0].id).toBe('s11');
+  });
+
+  it('merges meta on restore', () => {
+    const merged = mergeMetaOnRestore({ k: { tags: ['a'] } }, { k: { tags: ['b'], note: 'n' } });
+    expect(merged.k.tags).toEqual(['a', 'b']);
+    expect(merged.k.note).toBe('n');
+  });
+});
+
+describe('rules', () => {
+  const rules: Rule[] = [
+    { id: 'r1', match: { domain: 'github.com' }, action: { tag: 'code' }, enabled: true },
+    { id: 'r2', match: { keyword: '深层' }, action: { folder: '归档' }, enabled: true },
+    { id: 'r3', match: { domain: 'github.com' }, action: { tag: 'x' }, enabled: false },
+  ];
+
+  it('matches by domain and keyword', () => {
+    const index = flattenTree(tree);
+    expect(planRule(rules[0], index).length).toBe(2);
+    expect(matchRule(rules[2], index.bookmarks[0])).toBe(false);
+    expect(planAllRules(rules, index).length).toBe(3);
+  });
+});
+
+describe('smart folders', () => {
+  it('evaluates saved query', () => {
+    const index = flattenTree(tree);
+    const sf = createSmartFolder('GitHub', 'site:github.com');
+    expect(evaluateSmartFolder(sf, index, {}).length).toBe(2);
+  });
+});
+
+describe('timeline and habits', () => {
+  it('groups by month newest first', () => {
+    const index = flattenTree(tree);
+    const groups = groupTimeline(index);
+    expect(groups[0].key).toBe('2025-06');
+    expect(groups.length).toBe(2);
+  });
+
+  it('computes habits', () => {
+    const index = flattenTree(tree);
+    const habits = computeHabits(index, { 100: 3 });
+    expect(habits.neverVisited).toBe(2);
+    expect(habits.readRatio).toBe(33);
+    expect(habits.topDomains[0].domain).toBe('github.com');
+  });
+});
+
+describe('trend and report', () => {
+  it('keeps one point per day', () => {
+    const day = Date.UTC(2025, 0, 1, 10);
+    let points = addTrendPoint([], { at: day, score: 80, bookmarkCount: 3 });
+    points = addTrendPoint(points, { at: day + 3600_000, score: 85, bookmarkCount: 3 });
+    expect(points.length).toBe(1);
+    expect(points[0].score).toBe(85);
+  });
+
+  it('builds markdown report', () => {
+    const index = flattenTree(tree);
+    const md = buildMarkdownReport({ index, meta: {}, broken: 1 });
+    expect(md).toContain('# 包子书签整理报告');
+    expect(md).toContain('重复书签');
+  });
+});
+
+describe('wayback, dormant, pollute, flatten', () => {
+  it('builds wayback url', () => {
+    expect(waybackUrl('https://example.com/a')).toBe('https://web.archive.org/web/2024/https://example.com/a');
+    expect(waybackUrl('javascript:1')).toBeNull();
+  });
+
+  it('finds dormant bookmarks', () => {
+    const index = flattenTree(tree);
+    const res = findDormant(index, { 100: 2 });
+    expect(res.neverVisited.length).toBe(2);
+    expect(findStaleBookmarks(index, { 100: Date.UTC(2020, 0, 1) }, Date.UTC(2025, 0, 1)).length).toBe(1);
+  });
+
+  it('detects bar pollution', () => {
+    const index = flattenTree(tree);
+    expect(barTopLevelCount(index)).toBe(2);
+    expect(isBarPolluted(index)).toBe(false);
+  });
+
+  it('plans flatten for deep folders', () => {
+    const deepTree: TreeNode[] = [
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: '书签栏',
+            parentId: '0',
+            children: [
+              {
+                id: '10',
+                title: '开发',
+                parentId: '1',
+                children: [
+                  {
+                    id: '20',
+                    title: '前端',
+                    parentId: '10',
+                    children: [{ id: '200', title: '深层', url: 'https://deep.example.com', parentId: '20' }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const index = flattenTree(deepTree);
+    const moves = planFlatten(index);
+    expect(moves.length).toBe(1);
+    expect(moves[0].bookmark.id).toBe('200');
+    expect(moves[0].tag).toBe('前端');
+  });
+});
