@@ -14,11 +14,12 @@ import type { OpRecord } from '../../core/undo';
 import { recordOp, markUndone, canUndo } from '../../core/undo';
 import type { AuditEntry } from '../../core/audit';
 import { appendAudit } from '../../core/audit';
-import { STORAGE_KEYS, getStored, setStored } from '../../core/storage';
+import { STORAGE_KEYS, getStored, getSynced, setStored, setSynced } from '../../core/storage';
 import { flattenTree } from '../../core/tree';
 import { loadTree } from '../lib/chrome-bookmarks';
 import { undoRecord } from '../lib/ops';
 import { addTrendPoint } from '../../core/trend';
+import { addSnapshot, snapshotFromIndex } from '../../core/snapshots';
 
 export const EMPTY_INDEX: BookmarkIndex = {
   bookmarks: [],
@@ -65,6 +66,7 @@ function mergeSettings(raw: Partial<Settings> | undefined): Settings {
     ai: { ...DEFAULT_SETTINGS.ai, ...raw.ai },
     scan: { ...DEFAULT_SETTINGS.scan, ...raw.scan },
     ui: { ...DEFAULT_SETTINGS.ui, ...raw.ui },
+    sync: raw.sync ?? false,
   };
 }
 
@@ -98,22 +100,46 @@ export const useAppStore = create<AppState>((set, get) => ({
         getStored<TrendPoint[]>(STORAGE_KEYS.trend, []),
         getStored<Snapshot[]>(STORAGE_KEYS.snapshots, []),
       ]);
+      const mergedSettings = mergeSettings(settingsRaw);
+      let effectiveSettings = mergedSettings;
+      let mergedMeta = meta;
+      let mergedRules = rules;
+      let mergedSmart = smartFolders;
+      if (mergedSettings.sync) {
+        const syncedSettings = await getSynced<Settings | null>(STORAGE_KEYS.settings, null);
+        if (syncedSettings) {
+          effectiveSettings = mergeSettings({
+            ...syncedSettings,
+            ai: { ...DEFAULT_SETTINGS.ai, ...(syncedSettings.ai ?? {}), apiKey: mergedSettings.ai.apiKey },
+          });
+        }
+        mergedMeta = await getSynced(STORAGE_KEYS.meta, meta);
+        mergedRules = await getSynced(STORAGE_KEYS.rules, rules);
+        mergedSmart = await getSynced(STORAGE_KEYS.smartFolders, smartFolders);
+      }
       const tree = await loadTree();
       const index = flattenTree(tree);
       set({
         tree,
         index,
-        meta,
-        settings: mergeSettings(settingsRaw),
+        meta: mergedMeta,
+        settings: effectiveSettings,
         ops,
         audit,
-        rules,
-        smartFolders,
+        rules: mergedRules,
+        smartFolders: mergedSmart,
         trend,
         snapshots,
         loading: false,
         loaded: true,
       });
+      const today = new Date().toDateString();
+      const hasToday = snapshots.some((s) => new Date(s.createdAt).toDateString() === today);
+      if (index.bookmarks.length > 0 && !hasToday) {
+        const next = addSnapshot(snapshots, snapshotFromIndex(index, mergedMeta, tree, '每日自动快照'));
+        set({ snapshots: next });
+        await setStored(STORAGE_KEYS.snapshots, next);
+      }
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : String(err) });
     }
@@ -131,18 +157,20 @@ export const useAppStore = create<AppState>((set, get) => ({
   setMeta: async (meta) => {
     set({ meta });
     await setStored(STORAGE_KEYS.meta, meta);
+    if (get().settings.sync) await setSynced(STORAGE_KEYS.meta, meta);
   },
 
   updateMetaEntry: async (urlKey, patch) => {
     const meta = get().meta;
-    const next = { ...meta, [urlKey]: { ...(meta[urlKey] ?? {}), ...patch } };
-    set({ meta: next });
-    await setStored(STORAGE_KEYS.meta, next);
+    await get().setMeta({ ...meta, [urlKey]: { ...(meta[urlKey] ?? {}), ...patch } });
   },
 
   setSettings: async (settings) => {
     set({ settings });
     await setStored(STORAGE_KEYS.settings, settings);
+    if (get().settings.sync) {
+      await setSynced(STORAGE_KEYS.settings, { ...settings, ai: { ...settings.ai, apiKey: '' } });
+    }
   },
 
   pushOp: async (rec) => {
@@ -170,11 +198,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   setRules: async (rules) => {
     set({ rules });
     await setStored(STORAGE_KEYS.rules, rules);
+    if (get().settings.sync) await setSynced(STORAGE_KEYS.rules, rules);
   },
 
   setSmartFolders: async (smartFolders) => {
     set({ smartFolders });
     await setStored(STORAGE_KEYS.smartFolders, smartFolders);
+    if (get().settings.sync) await setSynced(STORAGE_KEYS.smartFolders, smartFolders);
   },
 
   addTrend: async (score, bookmarkCount) => {

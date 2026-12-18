@@ -1,0 +1,140 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
+import { useAppStore } from '../store/app';
+import { useUiStore } from '../store/ui';
+import { groupByFolder } from '../../core/bookmarks-view';
+import { filterBookmarks, parseQuery } from '../../core/search';
+import { PageHeader } from '../components/PageHeader';
+import { ThreeState } from '../components/ThreeState';
+import { Favicon } from '../components/Favicon';
+import type { FlatBookmark } from '../../core/types';
+
+function openBookmark(url: string) {
+  if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+    void chrome.tabs.create({ url });
+  } else {
+    window.open(url, '_blank');
+  }
+}
+
+function webSearch(q: string) {
+  if (typeof chrome !== 'undefined' && chrome.search?.query) {
+    void chrome.search.query({ text: q, disposition: 'NEW_TAB' });
+  } else {
+    window.open(`https://www.bing.com/search?q=${encodeURIComponent(q)}`, '_blank');
+  }
+}
+
+function Tile({ b, mode }: { b: FlatBookmark; mode: 'title' | 'title_domain' | 'title_url' }) {
+  return (
+    <button
+      type="button"
+      onClick={() => openBookmark(b.url)}
+      className="group flex items-center gap-3 rounded-[var(--radius)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--sub)]"
+      title={b.url}
+    >
+      <Favicon url={b.url} size={20} />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium">{b.title || b.url}</span>
+        {mode !== 'title' && (
+          <span className="block truncate text-xs text-[var(--text-3)]">
+            {mode === 'title_domain' ? b.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : b.url}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+export function LauncherPage() {
+  const index = useAppStore((s) => s.index);
+  const meta = useAppStore((s) => s.meta);
+  const settings = useAppStore((s) => s.settings);
+  const loading = useAppStore((s) => s.loading);
+  const error = useAppStore((s) => s.error);
+  const reload = useAppStore((s) => s.reload);
+  const pushToast = useUiStore((s) => s.pushToast);
+  const [text, setText] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const mode = settings.ui.displayMode;
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const results = useMemo(() => {
+    if (!text.trim()) return null;
+    return filterBookmarks(index, parseQuery(text), meta).slice(0, 60);
+  }, [text, index, meta]);
+
+  const groups = useMemo(() => groupByFolder(index).sort((a, b) => a.path.localeCompare(b.path)), [index]);
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    const q = text.trim();
+    if (!q) return;
+    if (results && results.length > 0) {
+      openBookmark(results[0].url);
+      return;
+    }
+    webSearch(q);
+    pushToast(`在网上搜索「${q}」`);
+  };
+
+  return (
+    <div className="page">
+      <PageHeader title="书签导航" subtitle="按目录浏览，点击直接打开" />
+      <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText="还没有书签" onRetry={() => void reload()}>
+        <div className="search-field">
+          <Search size={18} className="shrink-0 text-[var(--text-3)]" aria-hidden />
+          <input
+            ref={inputRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="搜索书签，回车搜网页"
+            aria-label="搜索书签，回车搜网页"
+          />
+          <span className="kbd shrink-0">回车</span>
+        </div>
+
+        {results !== null ? (
+          <section className="card">
+            <div className="card-head">
+              <h2 className="text-[15px] font-semibold">搜索结果</h2>
+              <span className="text-xs text-[var(--text-3)]">
+                {results.length > 0 ? `找到 ${results.length} 个，按回车打开第一个` : `没有匹配的书签，按回车在网上搜索「${text.trim()}」`}
+              </span>
+            </div>
+            <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+              {results.map((b) => (
+                <Tile key={b.id} b={b} mode={mode} />
+              ))}
+            </div>
+          </section>
+        ) : (
+          groups.map((g) => (
+            <section key={g.folderId} className="card">
+              <div className="card-head">
+                <h2 className="min-w-0">
+                  <span className="block truncate text-[15px] font-semibold">{g.path.split('/').pop()}</span>
+                  {g.path.includes('/') && <span className="block truncate text-xs font-normal text-[var(--text-3)]">{g.path}</span>}
+                </h2>
+                <span className="shrink-0 text-xs text-[var(--text-3)]">{g.bookmarks.length} 个</span>
+              </div>
+              <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                {g.bookmarks.slice(0, 30).map((b) => (
+                  <Tile key={b.id} b={b} mode={mode} />
+                ))}
+                {g.bookmarks.length > 30 && (
+                  <span className="px-3 py-2 text-xs text-[var(--text-3)]">还有 {g.bookmarks.length - 30} 个未显示</span>
+                )}
+              </div>
+            </section>
+          ))
+        )}
+      </ThreeState>
+    </div>
+  );
+}
+

@@ -6,6 +6,7 @@ export interface CheckResult {
   finalUrl?: string;
   checkedAt: number;
   reason?: string;
+  reasonCode?: string;
 }
 
 export interface MetaEntry {
@@ -15,20 +16,23 @@ export interface MetaEntry {
   check?: CheckResult;
   lastVisit?: number;
   visits?: number;
+  ignored?: boolean;
 }
 
 export type MetaMap = Record<string, MetaEntry>;
 
 export interface Settings {
-  ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean };
-  scan: { concurrency: number; timeout: number };
-  ui: { onboarded: boolean; dark: boolean; theme: 'paper' | 'plain' };
+  ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean; categories: string[] };
+  scan: { concurrency: number; timeout: number; checkIntranet: boolean; followRedirects: boolean };
+  ui: { onboarded: boolean; theme: 'system' | 'light' | 'dark'; displayMode: 'title' | 'title_domain' | 'title_url' };
+  sync: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true },
-  scan: { concurrency: 4, timeout: 10_000 },
-  ui: { onboarded: false, dark: false, theme: 'paper' },
+  ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true, categories: ['开发', '设计', '阅读', '工具', '学习', '待看'] },
+  scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true },
+  ui: { onboarded: false, theme: 'system', displayMode: 'title_domain' },
+  sync: false,
 };
 
 export interface TreeNode {
@@ -69,7 +73,7 @@ export interface BookmarkIndex {
 
 export interface Rule {
   id: string;
-  match: { domain?: string; keyword?: string };
+  match: { domain?: string; keyword?: string; urlContains?: string };
   action: { tag?: string; folder?: string };
   enabled: boolean;
 }
@@ -78,6 +82,7 @@ export interface SmartFolder {
   id: string;
   name: string;
   query: string;
+  pinned?: boolean;
 }
 
 export interface TrendPoint {
@@ -90,6 +95,8 @@ export interface Snapshot {
   id: string;
   createdAt: number;
   bookmarkCount: number;
+  summary?: string;
+  changes?: string[];
   tree: TreeNode[];
   meta: MetaMap;
 }

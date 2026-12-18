@@ -44,24 +44,6 @@ export async function findOrCreateFolder(parentId: string, title: string): Promi
   return created.id;
 }
 
-export async function findFolderByTitlePath(path: string): Promise<string | null> {
-  if (!hasBookmarksApi()) return null;
-  const all = await chrome.bookmarks.search({});
-  const parts = path.split('/').filter(Boolean);
-  if (parts.length === 0) return null;
-  const roots = all.filter((n) => !n.url && n.parentId === '0');
-  const root = roots.find((r) => r.title === parts[0]);
-  if (!root) return null;
-  let parentId = root.id;
-  for (const part of parts.slice(1)) {
-    const children = await chrome.bookmarks.getChildren(parentId);
-    const next = children.find((c) => !c.url && c.title === part);
-    if (!next) return null;
-    parentId = next.id;
-  }
-  return parentId;
-}
-
 export async function firstRootFolderId(): Promise<string> {
   const tree = await chrome.bookmarks.getTree();
   const root = tree[0];

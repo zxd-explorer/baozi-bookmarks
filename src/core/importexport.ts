@@ -1,4 +1,4 @@
-import type { BookmarkIndex, MetaMap, TreeNode } from './types';
+import type { BookmarkIndex, MetaMap } from './types';
 import { urlKey } from './url';
 
 export interface ParsedNode {
@@ -76,10 +76,7 @@ export function parseBookmarksHtml(html: string): ParsedNode[] {
   for (const rawLine of html.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
-    if (/^<DL><p>/i.test(line)) {
-      // container opening; current stack top is the folder we're inside
-      continue;
-    }
+    if (/^<DL><p>/i.test(line)) continue;
     if (/^<\/DL>/i.test(line)) {
       stack.pop();
       continue;
@@ -97,22 +94,13 @@ export function parseBookmarksHtml(html: string): ParsedNode[] {
     if (a) {
       const attrs = parseAttrs(a[1]);
       if (!attrs.href) continue;
-      const node: ParsedNode = { title: decodeEntities(a[2].trim()), url: attrs.href };
+      const node: ParsedNode = { title: decodeEntities(a[2].trim()), url: decodeEntities(attrs.href) };
       const parent = stack[stack.length - 1];
       if (parent) parent.children!.push(node);
       else roots.push(node);
     }
   }
   return roots;
-}
-
-export function countNodes(nodes: ParsedNode[]): number {
-  let n = 0;
-  for (const node of nodes) {
-    if (node.url) n++;
-    else if (node.children) n += countNodes(node.children);
-  }
-  return n;
 }
 
 export interface ImportPreview {
@@ -138,19 +126,25 @@ export function previewImport(nodes: ParsedNode[], index: BookmarkIndex): Import
   return { total, existing, newCount: total - existing };
 }
 
-export function exportJson(index: BookmarkIndex, meta: MetaMap): string {
-  return JSON.stringify(
-    {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      bookmarks: index.bookmarks.map((b) => ({ title: b.title, url: b.url, folderPath: b.folderPath })),
-      meta,
-    },
-    null,
-    2,
-  );
+export function checksum(text: string): string {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+  return h.toString(16);
 }
 
-export function treeNodesFromIndex(): TreeNode[] {
-  return [];
+export function serializeBookmarkListHtml(items: { title: string; url: string }[]): string {
+  const lines = items.map((b) => `<DT><A HREF="${escapeHtml(b.url)}">${escapeHtml(b.title || b.url)}</A>`);
+  return `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n${lines.join('\n')}\n</DL><p>`;
 }
+
+export function exportJson(index: BookmarkIndex, meta: MetaMap): string {
+  const payload = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    bookmarks: index.bookmarks.map((b) => ({ title: b.title, url: b.url, folderPath: b.folderPath })),
+    meta,
+  };
+  const body = JSON.stringify(payload);
+  return JSON.stringify({ ...payload, checksum: checksum(body) }, null, 2);
+}
+

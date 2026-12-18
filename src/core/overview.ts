@@ -18,7 +18,6 @@ export interface OverviewExtra {
 export function deriveOverview(index: BookmarkIndex, meta: MetaMap, extra?: OverviewExtra): Overview {
   const stats = computeStats(index, meta);
   const score = computeScore({
-    bookmarkCount: stats.bookmarkCount,
     broken: extra?.broken ?? 0,
     dup: extra?.dup ?? 0,
     emptyFolders: extra?.emptyFolders ?? 0,

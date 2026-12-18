@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "包子书签整理",
+  "version": "0.3.0",
+  "description": "把散落的书签归置整齐：本地整理、检查失效、清理重复。",
+  "action": {
+    "default_title": "包子书签整理"
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  },
+  "permissions": [
+    "bookmarks",
+    "storage",
+    "unlimitedStorage",
+    "favicon",
+    "search"
+  ],
+  "optional_permissions": [
+    "history"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "baozi-bookmarks@example.com",
+      "strict_min_version": "128.0"
+    }
+  }
+}

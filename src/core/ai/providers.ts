@@ -12,14 +12,25 @@ export interface AiPreset {
   id: string;
   name: string;
   baseUrl: string;
+  model: string;
 }
 
 export const AI_PRESETS: AiPreset[] = [
-  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
-  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
-  { id: 'qwen', name: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1' },
-  { id: 'ollama', name: 'Ollama（本地）', baseUrl: 'http://localhost:11434/v1' },
-  { id: 'custom', name: '自定义（OpenAI 兼容）', baseUrl: '' },
+  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  { id: 'qwen', name: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  { id: 'moonshot', name: 'Moonshot Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+  { id: 'zhipu', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+  { id: 'siliconflow', name: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
+  { id: 'baichuan', name: '百川智能', baseUrl: 'https://api.baichuan-ai.com/v1', model: 'Baichuan4' },
+  { id: 'minimax', name: 'MiniMax', baseUrl: 'https://api.minimaxi.com/v1', model: 'MiniMax-Text-01' },
+  { id: 'stepfun', name: '阶跃星辰', baseUrl: 'https://api.stepfun.com/v1', model: 'step-2-16k' },
+  { id: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+  { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
+  { id: 'spark', name: '讯飞星火', baseUrl: 'https://spark-api-open.xf-yun.com/v1', model: '4.0Ultra' },
+  { id: 'ollama', name: 'Ollama（本地）', baseUrl: 'http://localhost:11434/v1', model: 'llama3.1' },
+  { id: 'lmstudio', name: 'LM Studio（本地）', baseUrl: 'http://localhost:1234/v1', model: '' },
+  { id: 'custom', name: '自定义（OpenAI 兼容）', baseUrl: '', model: '' },
 ];
 
 export function redactUrl(url: string): string {
@@ -44,13 +55,29 @@ export function aiEligible<T extends { url: string }>(items: T[]): T[] {
   return items.filter((it) => !isIntranet(it.url));
 }
 
-export function buildTagPrompt(items: { url: string; title: string }[], privacy = true): string {
-  const lines = items
+function formatItems(items: { url: string; title: string }[], privacy: boolean): string {
+  return items
     .map((it, i) => `${i + 1}. ${it.title} | ${aiSafeUrl(it.url, privacy) ?? redactUrl(it.url)}`)
     .join('\n');
+}
+
+export function extractJson(text: string, open: string, close: string): string | null {
+  let raw = text.trim();
+  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fence) raw = fence[1].trim();
+  const start = raw.indexOf(open);
+  const end = raw.lastIndexOf(close);
+  if (start === -1 || end === -1) return null;
+  return raw.slice(start, end + 1);
+}
+
+export function buildTagPrompt(items: { url: string; title: string }[], privacy = true, categories: string[] = []): string {
+  const lines = formatItems(items, privacy);
+  const catLine = categories.length > 0 ? `优先使用这些已有分类：${categories.join('、')}；确实不合适时可以建议 1 个新分类。` : '';
   return [
     '你是一个书签整理助手。为下面每个书签生成 1～5 个简短标签，写主题、技术或用途（如：性能优化、教程、设计、工具）。',
     '标签用中文或通用英文术语，不要写整句话。',
+    catLine,
     '只输出 JSON 数组，格式：[{"index":1,"tags":["标签1","标签2"]}]，不要输出任何其他内容。',
     '',
     lines,
@@ -58,14 +85,10 @@ export function buildTagPrompt(items: { url: string; title: string }[], privacy 
 }
 
 export function parseTagResponse(text: string): Record<number, string[]> {
-  let raw = text.trim();
-  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fence) raw = fence[1].trim();
-  const start = raw.indexOf('[');
-  const end = raw.lastIndexOf(']');
-  if (start === -1 || end === -1) return {};
+  const raw = extractJson(text, '[', ']');
+  if (!raw) return {};
   try {
-    const parsed = JSON.parse(raw.slice(start, end + 1)) as { index?: number; tags?: unknown }[];
+    const parsed = JSON.parse(raw) as { index?: number; tags?: unknown }[];
     const out: Record<number, string[]> = {};
     for (const item of parsed) {
       if (typeof item.index !== 'number' || !Array.isArray(item.tags)) continue;
@@ -86,7 +109,7 @@ export function parseTagResponse(text: string): Record<number, string[]> {
 }
 
 export function buildRenamePrompt(items: { url: string; title: string }[], privacy = true): string {
-  const lines = items.map((it, i) => `${i + 1}. ${it.title} | ${aiSafeUrl(it.url, privacy) ?? redactUrl(it.url)}`).join('\n');
+  const lines = formatItems(items, privacy);
   return [
     '为下面每个书签生成一个更易读的标题：去掉网站名后缀和营销词，保留核心内容，不超过 30 字。',
     '只输出 JSON 数组：[{"index":1,"title":"新标题"}]，不要输出任何其他内容。',
@@ -96,14 +119,10 @@ export function buildRenamePrompt(items: { url: string; title: string }[], priva
 }
 
 export function parseRenameResponse(text: string): Record<number, string> {
-  let raw = text.trim();
-  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fence) raw = fence[1].trim();
-  const start = raw.indexOf('[');
-  const end = raw.lastIndexOf(']');
-  if (start === -1 || end === -1) return {};
+  const raw = extractJson(text, '[', ']');
+  if (!raw) return {};
   try {
-    const parsed = JSON.parse(raw.slice(start, end + 1)) as { index?: number; title?: unknown }[];
+    const parsed = JSON.parse(raw) as { index?: number; title?: unknown }[];
     const out: Record<number, string> = {};
     for (const item of parsed) {
       if (typeof item.index !== 'number' || typeof item.title !== 'string') continue;
@@ -136,14 +155,10 @@ export interface NlCommand {
 }
 
 export function parseNlCommand(text: string): NlCommand | null {
-  let raw = text.trim();
-  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fence) raw = fence[1].trim();
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end === -1) return null;
+  const raw = extractJson(text, '{', '}');
+  if (!raw) return null;
   try {
-    const obj = JSON.parse(raw.slice(start, end + 1)) as Partial<NlCommand>;
+    const obj = JSON.parse(raw) as Partial<NlCommand>;
     if (obj.action !== 'move' && obj.action !== 'tag' && obj.action !== 'delete') return null;
     if (!obj.filter || typeof obj.filter !== 'object') return null;
     if (obj.action === 'move' && (!obj.to || typeof obj.to !== 'string')) return null;
@@ -159,7 +174,7 @@ export function parseNlCommand(text: string): NlCommand | null {
   }
 }
 
-export async function callChat(cfg: AiConfig, prompt: string): Promise<string> {
+export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSignal): Promise<string> {
   if (!cfg.baseUrl) throw new Error('请填写 Base URL');
   if (!cfg.apiKey) throw new Error('请填写 API Key');
   if (!cfg.model) throw new Error('请填写模型名');
@@ -175,6 +190,7 @@ export async function callChat(cfg: AiConfig, prompt: string): Promise<string> {
       temperature: 0.2,
       messages: [{ role: 'user', content: prompt }],
     }),
+    signal,
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');

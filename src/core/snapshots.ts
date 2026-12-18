@@ -19,11 +19,19 @@ export function mergeMetaOnRestore(current: MetaMap, snapshotMeta: MetaMap): Met
   return out;
 }
 
-export function snapshotFromIndex(index: BookmarkIndex, meta: MetaMap, tree: Snapshot['tree']): Snapshot {
+export function snapshotFromIndex(
+  index: BookmarkIndex,
+  meta: MetaMap,
+  tree: Snapshot['tree'],
+  summary?: string,
+  changes?: string[],
+): Snapshot {
   return {
     id: `snap-${Date.now()}`,
     createdAt: Date.now(),
     bookmarkCount: index.bookmarks.length,
+    summary,
+    changes,
     tree,
     meta,
   };

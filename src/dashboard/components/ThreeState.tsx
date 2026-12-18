@@ -7,6 +7,7 @@ export function ThreeState({
   error,
   onRetry,
   emptyText = '这里还没有内容',
+  emptyAction,
   children,
 }: {
   loading: boolean;
@@ -14,23 +15,24 @@ export function ThreeState({
   error: string | null;
   onRetry?: () => void;
   emptyText?: string;
+  emptyAction?: ReactNode;
   children: ReactNode;
 }) {
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--muted)]">
-        <Loader2 size={22} className="animate-spin" />
+      <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--text-3)]">
+        <Loader2 size={22} className="animate-spin" aria-hidden />
         <span className="text-sm">正在读取书签…</span>
       </div>
     );
   }
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--seal)]">
-        <AlertCircle size={22} />
+      <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--accent-ink)]">
+        <AlertCircle size={22} aria-hidden />
         <span className="text-sm">{error}</span>
         {onRetry && (
-          <button className="btn mt-1" onClick={onRetry}>
+          <button type="button" className="btn mt-1" onClick={onRetry}>
             重试
           </button>
         )}
@@ -39,9 +41,10 @@ export function ThreeState({
   }
   if (empty) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--muted)]">
-        <Inbox size={22} />
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-[var(--text-3)]">
+        <Inbox size={22} aria-hidden />
         <span className="text-sm">{emptyText}</span>
+        {emptyAction}
       </div>
     );
   }

@@ -1,40 +1,43 @@
 import { useRef, useState } from 'react';
+import { Download, FileUp, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml, type ParsedNode } from '../../core/importexport';
 import { urlKey } from '../../core/url';
 import { buildMarkdownReport } from '../../core/report';
-import { addSnapshot } from '../../core/snapshots';
 import { newOpId } from '../../core/undo';
+import { buildChangeListMarkdown, buildExportDiff, detectImportSource, summarizeChanges, type ImportSourceInfo } from '../../core/changes';
+import { countDuplicateExtras } from '../../core/dedupe';
+import { findEmptyFolders } from '../../core/folder';
 import { downloadText } from '../lib/download';
-import { createBookmark, createFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
-import { createSnapshotNow, restoreSnapshot } from '../lib/snapshot-ops';
-import { ThreeState } from '../components/ThreeState';
-import type { Snapshot } from '../../core/types';
+import { createBookmark, createFolder, findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
+import { snapshotBeforeChange } from '../lib/autoSnapshot';
+import { PageHeader } from '../components/PageHeader';
+import { Section } from '../components/Guide';
+import { ProgressBar } from '../components/Progress';
 
 export function Transfer() {
   const index = useAppStore((s) => s.index);
-  const tree = useAppStore((s) => s.tree);
   const meta = useAppStore((s) => s.meta);
-  const snapshots = useAppStore((s) => s.snapshots);
   const ops = useAppStore((s) => s.ops);
-  const audit = useAppStore((s) => s.audit);
-  const setSnapshots = useAppStore((s) => s.setSnapshots);
-  const setMeta = useAppStore((s) => s.setMeta);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
-  const undo = useAppStore((s) => s.undo);
   const reload = useAppStore((s) => s.reload);
-  const loading = useAppStore((s) => s.loading);
-  const error = useAppStore((s) => s.error);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const fileRef = useRef<HTMLInputElement>(null);
   const jsonRef = useRef<HTMLInputElement>(null);
   const [parsed, setParsed] = useState<ParsedNode[] | null>(null);
+  const [source, setSource] = useState<ImportSourceInfo | null>(null);
   const [onlyNew, setOnlyNew] = useState(true);
+  const [dragging, setDragging] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
 
   const preview = parsed ? previewImport(parsed, index) : null;
+  const dupExtras = countDuplicateExtras(index);
+  const emptyFolderCount = findEmptyFolders(index).length;
+  const diff = buildExportDiff(index, meta, ops, dupExtras, emptyFolderCount);
+  const changes = summarizeChanges(ops);
 
   const onHtmlFile = async (file: File) => {
     const html = await file.text();
@@ -44,22 +47,29 @@ export function Transfer() {
       return;
     }
     setParsed(nodes);
+    setSource(detectImportSource(html));
   };
 
   const doImport = () => {
     if (!parsed || !preview) return;
-    askConfirm(`导入 ${onlyNew ? preview.newCount : preview.total} 个书签到「导入的书签」？`, () => {
+    askConfirm(`导入 ${onlyNew ? preview.newCount : preview.total} 个书签到「导入的书签」？导入前会自动创建恢复点。`, () => {
       void (async () => {
+        await snapshotBeforeChange('导入书签前');
         const barId = await firstRootFolderId();
-        const rootFolder = await createFolder(barId, '导入的书签');
+        const rootFolder = await findOrCreateFolder(barId, '导入的书签');
         const affected: { bookmarkId?: string; before: unknown; after: unknown }[] = [];
         const existingKeys = new Set(index.bookmarks.map((b) => b.urlKey).filter(Boolean));
+        const totalToImport = onlyNew ? preview.newCount : preview.total;
+        let doneCount = 0;
+        setImportProgress({ done: 0, total: Math.max(1, totalToImport) });
         const walk = async (nodes: ParsedNode[], parentId: string): Promise<void> => {
           for (const node of nodes) {
             if (node.url) {
               const key = urlKey(node.url);
               if (onlyNew && key && existingKeys.has(key)) continue;
               const id = await createBookmark(parentId, node.title, node.url);
+              doneCount++;
+              setImportProgress({ done: doneCount, total: Math.max(1, totalToImport) });
               affected.push({ bookmarkId: id, before: null, after: { url: node.url, title: node.title } });
             } else if (node.children) {
               const folderId = await createFolder(parentId, node.title);
@@ -79,6 +89,8 @@ export function Transfer() {
         await pushAudit({ at: Date.now(), action: 'import', count: affected.length, summary: rec.summary });
         await reload();
         setParsed(null);
+        setSource(null);
+        setImportProgress(null);
         pushToast(`已导入 ${affected.length} 个书签`);
       })();
     });
@@ -99,41 +111,24 @@ export function Transfer() {
           tags: [...new Set([...(merged[key]?.tags ?? []), ...(entry.tags ?? [])])],
         };
       }
-      await setMeta(merged);
+      await useAppStore.getState().setMeta(merged);
       pushToast('已合并标签和备注');
     } catch {
       pushToast('JSON 解析失败');
     }
   };
 
-  const takeSnapshot = async () => {
-    const snap = await createSnapshotNow(tree, meta, index.bookmarks.length);
-    await setSnapshots(addSnapshot(snapshots, snap));
-    pushToast('已创建恢复点');
-  };
-
-  const restore = (snap: Snapshot) => {
-    askConfirm(`用 ${new Date(snap.createdAt).toLocaleString('zh-CN')} 的恢复点替换当前书签树？会先自动备份当前状态。`, () => {
-      void (async () => {
-        const current = await createSnapshotNow(tree, meta, index.bookmarks.length);
-        await setSnapshots(addSnapshot(snapshots, current));
-        const nextMeta = await restoreSnapshot(snap, meta);
-        await setMeta(nextMeta);
-        await reload();
-        await pushAudit({ at: Date.now(), action: 'restore', count: snap.bookmarkCount, summary: `从恢复点恢复（${new Date(snap.createdAt).toLocaleString('zh-CN')}）` });
-        pushToast('已从恢复点恢复');
-      })();
-    });
-  };
+  const brokenCount = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length;
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <h1 className="mb-4 text-xl font-bold">导入导出</h1>
-      <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <section className="card p-4">
-            <h2 className="mb-2 text-sm font-semibold">导入书签</h2>
-            <p className="mb-2 text-xs text-[var(--muted)]">选浏览器导出的 HTML 文件，导入到「导入的书签」目录，可在操作记录里撤销。</p>
+    <div className="page">
+      <PageHeader title="导入导出" subtitle="备份、迁移与差异预览">
+        <span className="text-xs text-[var(--text-3)]">推荐流程：先创建恢复点 → 导入 → 整理 → 差异预览 → 导出</span>
+      </PageHeader>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <Section title="导入书签">
+          <div className="flex flex-col gap-4">
             <input
               ref={fileRef}
               type="file"
@@ -145,49 +140,62 @@ export function Transfer() {
                 e.target.value = '';
               }}
             />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) void onHtmlFile(f);
+              }}
+              className="flex flex-col items-center justify-center gap-2 rounded-[var(--radius)] border border-dashed px-4 py-6 text-center text-sm text-[var(--text-3)] transition-colors"
+              style={{ borderColor: dragging ? 'var(--accent)' : 'var(--border-strong)', background: dragging ? 'var(--accent-soft)' : 'transparent' }}
+            >
+              <Upload size={20} strokeWidth={1.5} aria-hidden />
+              点击选择或拖入书签 HTML 文件
+            </button>
+            {source && (
+              <div className="panel grid grid-cols-2 gap-2 p-3 text-xs text-[var(--text-2)]">
+                <span>来源：{source.browser}</span>
+                <span>书签 {source.bookmarkCount} 条</span>
+                <span>文件夹 {source.folderCount} 个</span>
+                <span>重复 {source.duplicateCount} 条</span>
+                {source.earliest && <span>最早 {new Date(source.earliest).toLocaleDateString('zh-CN')}</span>}
+                {source.latest && <span>最新 {new Date(source.latest).toLocaleDateString('zh-CN')}</span>}
+              </div>
+            )}
+            {importProgress && (
+              <div className="panel p-3">
+                <div className="mb-1.5 flex justify-between text-xs text-[var(--text-3)]">
+                  <span>正在导入 {importProgress.done} / {importProgress.total}</span>
+                  <span>{Math.round((importProgress.done / importProgress.total) * 100)}%</span>
+                </div>
+                <ProgressBar percent={Math.round((importProgress.done / importProgress.total) * 100)} />
+              </div>
+            )}
+            {preview && (
+              <div className="panel flex flex-wrap items-center gap-3 p-3 text-xs">
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" className="accent-[var(--accent)]" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
+                  只导入没有的
+                </label>
+                <span className="text-[var(--text-3)]">
+                  共 {preview.total} 条，已存在 {preview.existing} 条
+                </span>
+                <button type="button" className="btn btn-sm btn-primary ml-auto" onClick={doImport}>
+                  导入 {onlyNew ? preview.newCount : preview.total} 条
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
-              <button className="btn" onClick={() => fileRef.current?.click()}>
-                选择 HTML 文件
-              </button>
-              {preview && (
-                <>
-                  <label className="flex items-center gap-1 text-xs">
-                    <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
-                    只导入没有的
-                  </label>
-                  <span className="text-xs text-[var(--muted)]">
-                    共 {preview.total} 条，已存在 {preview.existing} 条
-                  </span>
-                  <button className="btn btn-primary" onClick={doImport}>
-                    导入 {onlyNew ? preview.newCount : preview.total} 条
-                  </button>
-                </>
-              )}
-            </div>
-          </section>
-
-          <section className="card p-4">
-            <h2 className="mb-2 text-sm font-semibold">导出</h2>
-            <div className="flex flex-wrap gap-2">
-              <button
-                className="btn"
-                onClick={() => downloadText('包子书签.html', serializeBookmarksHtml(index), 'text/html')}
-              >
-                导出 HTML
-              </button>
-              <button
-                className="btn"
-                onClick={() => downloadText('包子书签.json', exportJson(index, meta), 'application/json')}
-              >
-                导出 JSON（含标签）
-              </button>
-              <button
-                className="btn"
-                onClick={() => downloadText('包子书签报告.md', buildMarkdownReport({ index, meta, broken: index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length }), 'text/markdown')}
-              >
-                导出整理报告
-              </button>
-              <button className="btn" onClick={() => jsonRef.current?.click()}>
+              <button type="button" className="btn btn-sm" onClick={() => jsonRef.current?.click()}>
+                <FileUp size={13} aria-hidden />
                 合并 JSON 标签
               </button>
               <input
@@ -202,75 +210,69 @@ export function Transfer() {
                 }}
               />
             </div>
-          </section>
-        </div>
+          </div>
+        </Section>
 
-        <section className="mt-6">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">恢复点（{snapshots.length}）</h2>
-            <button className="btn" onClick={() => void takeSnapshot()}>
-              立即创建恢复点
+        <Section title="导出前差异预览">
+          <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+            <span className="panel px-3 py-2">当前书签 <b className="tabular-nums">{diff.currentBookmarks}</b> 条</span>
+            <span className="panel px-3 py-2">已删 <b className="tabular-nums">{diff.deleted}</b> 条</span>
+            <span className="panel px-3 py-2">移动 <b className="tabular-nums">{diff.moved}</b> 条</span>
+            <span className="panel px-3 py-2">改名 <b className="tabular-nums">{diff.updated}</b> 条</span>
+            <span className="panel px-3 py-2">打标签 <b className="tabular-nums">{diff.tagged}</b> 条</span>
+            <span className="panel px-3 py-2">重复 <b className="tabular-nums">{diff.dupExtras}</b> 条</span>
+            <span className="panel px-3 py-2">空文件夹 <b className="tabular-nums">{diff.emptyFolderCount}</b> 个</span>
+            <span className="panel px-3 py-2">失效 <b className="tabular-nums">{diff.broken}</b> 条</span>
+            <span className="panel px-3 py-2">导入 <b className="tabular-nums">{diff.imports}</b> 条</span>
+          </div>
+          <div className="mt-3 flex flex-col gap-2">
+            <button
+              type="button"
+              className="btn btn-primary justify-start"
+              onClick={() => downloadText('包子书签.html', serializeBookmarksHtml(index), 'text/html')}
+            >
+              <Download size={14} aria-hidden />
+              导出整理后 HTML
+            </button>
+            <button
+              type="button"
+              className="btn justify-start"
+              onClick={() => downloadText('包子书签变更清单.md', buildChangeListMarkdown(changes, index, meta), 'text/markdown')}
+            >
+              <Download size={14} aria-hidden />
+              仅导出变更清单
+            </button>
+            <button
+              type="button"
+              className="btn justify-start"
+              onClick={() => downloadText('包子书签.json', exportJson(index, meta), 'application/json')}
+            >
+              <Download size={14} aria-hidden />
+              导出 JSON（含标签与备注）
+            </button>
+            <button
+              type="button"
+              className="btn justify-start"
+              onClick={() => downloadText('包子书签报告.md', buildMarkdownReport({ index, meta, broken: brokenCount }), 'text/markdown')}
+            >
+              <Download size={14} aria-hidden />
+              导出整理报告
             </button>
           </div>
-          {snapshots.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">还没有恢复点。</p>
-          ) : (
-            <div className="card divide-y" style={{ borderColor: 'var(--line)' }}>
-              {snapshots.map((s) => (
-                <div key={s.id} className="flex items-center justify-between px-4 py-2 text-sm">
-                  <span>
-                    {new Date(s.createdAt).toLocaleString('zh-CN')} · {s.bookmarkCount} 个书签
-                  </span>
-                  <button className="btn" onClick={() => restore(s)}>
-                    恢复
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        </Section>
+      </div>
 
-        <section className="mt-6">
-          <h2 className="mb-2 text-sm font-semibold">操作记录（{ops.length}）</h2>
-          {ops.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">还没有操作记录。</p>
-          ) : (
-            <div className="card max-h-72 divide-y overflow-auto" style={{ borderColor: 'var(--line)' }}>
-              {ops.map((op) => (
-                <div key={op.id} className="flex items-center justify-between px-4 py-2 text-sm">
-                  <span className={op.undone ? 'text-[var(--muted)] line-through' : ''}>
-                    {new Date(op.at).toLocaleString('zh-CN')} · {op.summary}
-                  </span>
-                  {!op.undone && (
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        askConfirm(`撤销「${op.summary}」？`, () => {
-                          void undo(op.id).then(() => pushToast('已撤销'));
-                        });
-                      }}
-                    >
-                      撤销
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="mt-6">
-          <h2 className="mb-2 text-sm font-semibold">审计日志（{audit.length}）</h2>
-          <div className="card max-h-48 divide-y overflow-auto text-xs text-[var(--muted)]" style={{ borderColor: 'var(--line)' }}>
-            {audit.slice(0, 50).map((a, i) => (
-              <div key={i} className="px-4 py-1.5">
-                {new Date(a.at).toLocaleString('zh-CN')} · {a.action} · {a.summary}
-              </div>
-            ))}
+      <Section title="回写到浏览器">
+        <details>
+          <summary className="cursor-pointer text-sm text-[var(--text-2)]">导出后怎么放回浏览器（展开步骤）</summary>
+          <div className="mt-3 space-y-2 text-sm text-[var(--text-2)]">
+            <p>1. 先在浏览器里导出当前书签留一份备份。</p>
+            <p>2. 导出「整理后 HTML」，打开浏览器书签管理页（Chrome / Edge：Ctrl+Shift+O）。</p>
+            <p>3. 书签管理页右上角「更多」→「导入书签」→ 选择导出的 HTML。浏览器会合并到「已导入」文件夹，不会自动删除旧书签，确认无误后再手动删除旧文件夹。</p>
+            <p>4. Firefox：书签管理器 → 导入和备份 → 从 HTML 导入。</p>
           </div>
-        </section>
-      </ThreeState>
+        </details>
+      </Section>
     </div>
   );
 }
-

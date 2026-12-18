@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useAppStore } from '../store/app';
 import { hostOf } from '../../core/url';
+import { useUiStore } from '../store/ui';
 import { ThreeState } from '../components/ThreeState';
+import { PageHeader } from '../components/PageHeader';
+import { Section } from '../components/Guide';
+import { BarChart } from '../components/BarChart';
 
 type Dimension = 'domain' | 'folder' | 'tag';
 type ViewMode = 'bar' | 'shelf';
@@ -14,6 +18,8 @@ export function Distribution() {
   const reload = useAppStore((s) => s.reload);
   const [dim, setDim] = useState<Dimension>('domain');
   const [view, setView] = useState<ViewMode>('bar');
+  const setRoute = useUiStore((s) => s.setRoute);
+  const setBookmarkFilter = useUiStore((s) => s.setBookmarkFilter);
 
   const data = useMemo(() => {
     const map = new Map<string, number>();
@@ -36,64 +42,119 @@ export function Distribution() {
 
   const max = data[0]?.[1] ?? 1;
 
+  const insights = useMemo(() => {
+    const total = Math.max(1, index.bookmarks.length);
+    const https = index.bookmarks.filter((b) => b.url.startsWith('https://')).length;
+    const untagged = index.bookmarks.filter((b) => (meta[b.urlKey]?.tags?.length ?? 0) === 0).length;
+    const dead = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length;
+    const years = new Map<string, number>();
+    for (const b of index.bookmarks) {
+      const y = b.dateAdded ? String(new Date(b.dateAdded).getFullYear()) : '未知';
+      years.set(y, (years.get(y) ?? 0) + 1);
+    }
+    const byYear = [...years.entries()].filter(([y]) => y !== '未知').sort(([a], [b]) => a.localeCompare(b));
+    return {
+      https: Math.round((https / total) * 100),
+      untagged: Math.round((untagged / total) * 100),
+      dead: Math.round((dead / total) * 100),
+      byYear,
+      maxYear: Math.max(1, ...byYear.map(([, n]) => n)),
+    };
+  }, [index, meta]);
+
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">分布</h1>
-        <div className="flex gap-2">
-          <div className="flex overflow-hidden rounded-lg border" style={{ borderColor: 'var(--line)' }}>
+    <div className="page">
+      <PageHeader title="分布" subtitle="书签都集中在哪些网站、目录和标签">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="tab-strip" role="tablist" aria-label="统计维度">
             {(['domain', 'folder', 'tag'] as const).map((d) => (
-              <button
-                key={d}
-                onClick={() => setDim(d)}
-                className="px-3 py-1 text-xs"
-                style={{ background: dim === d ? 'var(--seal)' : 'var(--card)', color: dim === d ? '#fff' : 'var(--ink-soft)' }}
-              >
-                {d === 'domain' ? '按域名' : d === 'folder' ? '按目录' : '按标签'}
+              <button key={d} type="button" role="tab" aria-selected={dim === d} onClick={() => setDim(d)}>
+                {d === 'domain' ? '按网站' : d === 'folder' ? '按目录' : '按标签'}
               </button>
             ))}
           </div>
-          <div className="flex overflow-hidden rounded-lg border" style={{ borderColor: 'var(--line)' }}>
+          <div className="tab-strip" role="tablist" aria-label="显示方式">
             {(['bar', 'shelf'] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className="px-3 py-1 text-xs"
-                style={{ background: view === v ? 'var(--ink)' : 'var(--card)', color: view === v ? 'var(--paper)' : 'var(--ink-soft)' }}
-              >
+              <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>
                 {v === 'bar' ? '条形' : '书架'}
               </button>
             ))}
           </div>
         </div>
-      </div>
+      </PageHeader>
+
       <ThreeState loading={loading} error={error} empty={data.length === 0} emptyText="没有可以统计的书签" onRetry={() => void reload()}>
-        {view === 'bar' ? (
-          <div className="card space-y-2 p-4">
-            {data.map(([key, count]) => (
-              <div key={key} className="flex items-center gap-3">
-                <div className="w-40 truncate text-right text-xs text-[var(--ink-soft)]">{key}</div>
-                <div className="h-4 flex-1 overflow-hidden rounded" style={{ background: 'var(--paper-2)' }}>
-                  <div className="h-full rounded" style={{ width: `${(count / max) * 100}%`, background: 'var(--amber)' }} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="stat-tile !p-4">
+            <div className="label">HTTPS 占比</div>
+            <div className="value !text-2xl">{insights.https}%</div>
+          </div>
+          <div className="stat-tile !p-4">
+            <div className="label">未贴标签</div>
+            <div className="value !text-2xl">{insights.untagged}%</div>
+          </div>
+          <div className="stat-tile !p-4">
+            <div className="label">失效比例</div>
+            <div className="value !text-2xl">{insights.dead}%</div>
+          </div>
+        </div>
+        <Section title="排行前 20">
+          {view === 'bar' ? (
+            <div className="space-y-2">
+              {data.map(([key, count]) => {
+                const pct = Math.round((count / Math.max(1, index.bookmarks.length)) * 100);
+                return (
+                  <div key={key} className="grid grid-cols-[minmax(0,160px)_1fr_110px] items-center gap-3">
+                    <button
+                      type="button"
+                      className="truncate text-left text-xs text-[var(--text-2)] hover:underline"
+                      title={key}
+                      onClick={() => {
+                        if (dim === 'domain') setBookmarkFilter({ domain: key });
+                        else if (dim === 'tag') setBookmarkFilter({ tag: key === '无标签' ? '__none__' : key });
+                        else setBookmarkFilter(key === '根目录' ? null : { search: key });
+                        setRoute('bookmarks');
+                      }}
+                    >
+                      {key}
+                    </button>
+                    <div className="h-3 overflow-hidden rounded-full" style={{ background: 'var(--sub)' }}>
+                      <div className="h-full rounded-full" style={{ width: `${(count / max) * 100}%`, background: 'var(--accent)' }} />
+                    </div>
+                    <div className="text-right text-xs tabular-nums text-[var(--text-2)]">
+                      {count} 条<span className="mx-1.5 text-[var(--text-3)]">·</span>
+                      <span className="text-[var(--text-3)]">{pct}%</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {data.map(([key, count]) => (
+                <div
+                  key={key}
+                  className="flex flex-col items-center justify-center rounded-[var(--radius-sm)] border px-3 py-3"
+                  style={{
+                    minWidth: 104,
+                    borderColor: 'var(--frame)',
+                    background: count > max * 0.5 ? 'var(--amber-soft)' : 'var(--bg)',
+                  }}
+                >
+                  <div className="max-w-24 truncate text-xs">{key}</div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">{count}</div>
                 </div>
-                <div className="w-10 text-right text-xs">{count}</div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {data.map(([key, count]) => (
-              <div
-                key={key}
-                className="card flex flex-col items-center justify-center p-3"
-                style={{ minWidth: 96, background: count > max * 0.5 ? 'var(--seal-soft)' : 'var(--card)' }}
-              >
-                <div className="max-w-24 truncate text-xs">{key}</div>
-                <div className="mt-1 text-lg font-bold">{count}</div>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </Section>
+        <Section title="按年份收藏">
+          {insights.byYear.length === 0 ? (
+            <p className="text-sm text-[var(--text-3)]">没有收藏时间数据</p>
+          ) : (
+            <BarChart data={insights.byYear.map(([year, n]) => ({ label: year, value: n }))} unit="条" height={170} />
+          )}
+        </Section>
       </ThreeState>
     </div>
   );

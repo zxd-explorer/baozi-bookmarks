@@ -1,0 +1,92 @@
+import { PageHeader } from '../components/PageHeader';
+import { Steps } from '../components/Guide';
+import { useUiStore } from '../store/ui';
+import { FEEDBACK_EMAIL } from '../../config';
+
+const STEPS = [
+  { title: '看总览', body: '整理度满分 100。「需要处理」会显示失效链接、重复书签、空文件夹和未归类书签；都清空时会显示一条绿色健康横幅。' },
+  { title: '扫一遍失效链接', body: '点「失效链接」→「开始扫描」，浏览器弹窗问是否允许访问网站时点允许。扫完把打不开的、搬家的、需要确认的分开列出来，可批量处理。' },
+  { title: '清理重复和空文件夹', body: '「重复书签」会把同一个网址收藏多次的列在一起，默认保留访问最多或最早收藏的那条。「文件夹」里可以删除空文件夹、合并单条书签文件夹。' },
+  { title: '给书签贴标签（可选）', body: '到「设置」填好 AI 助手的接口地址、密钥和模型名，再回「标签」点「AI 打标签」。不配 AI 也能正常用其他功能。' },
+  { title: '放心试，随时能撤销', body: '批量改动都会记在「导入导出 → 可撤销操作记录」里，点撤销就能还原。删除和恢复前也会自动创建恢复点。' },
+];
+
+const FAQ = [
+  { q: '我的书签会被上传吗？', a: '不会。所有数据都存在本机浏览器里。只有你主动点 AI 功能时，才会把书签标题和去掉隐私信息的网址发给 AI 服务商。', link: null },
+  { q: '扫描会不会影响我的登录状态？', a: '不会。扫描请求不带登录信息；内网地址和带账号密码的链接会自动跳过。', link: null },
+  { q: '删错了怎么办？', a: '到「导入导出」页的「可撤销操作记录」里点撤销。你事后又手动改过的书签，撤销时会自动跳过。', link: { label: '去导入导出', route: 'transfer' as const } },
+  { q: '没有配置 AI 能用吗？', a: '能。总览、扫描、重复、空文件夹、导入导出、时间线都不需要 AI。', link: { label: '去设置', route: 'settings' as const } },
+  { q: '「整理度」怎么算的？', a: '满分 100，每条失效链接扣 3 分，每条重复扣 2 分，每个空文件夹扣 1 分，每条没归类的书签扣 1 分，扣到 0 为止。', link: { label: '看总览', route: 'overview' as const } },
+  { q: '什么是「未归类」？', a: '直接放在「书签栏」或「其他书签」里、也没有贴标签的书签。', link: null },
+];
+
+export function GuidePage() {
+  const setRoute = useUiStore((s) => s.setRoute);
+  return (
+    <div className="page">
+      <PageHeader title="使用指南" subtitle="五步上手，常见问题">
+        <button type="button" className="btn btn-ghost" onClick={() => setRoute('overview')}>
+          回到总览
+        </button>
+      </PageHeader>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="text-[15px] font-semibold">五步上手</h2>
+        </div>
+        <div className="card-body">
+          <Steps steps={STEPS} />
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="text-[15px] font-semibold">遇到问题？</h2>
+        </div>
+        <div className="card-body text-sm text-[var(--text-2)]">
+          发邮件到{' '}
+          <a className="underline" href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('包子书签整理反馈')}`}>
+            {FEEDBACK_EMAIL}
+          </a>
+          ，或在左侧栏底部点「反馈」。
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="text-[15px] font-semibold">怎么导出浏览器书签</h2>
+        </div>
+        <div className="card-body space-y-2 text-sm text-[var(--text-2)]">
+          <p>Chrome / Edge：打开 chrome://bookmarks 或 edge://bookmarks，右上角「更多」→「导出书签」。</p>
+          <p>Firefox：书签管理器 → 导入和备份 → 导出书签为 HTML。</p>
+          <p>Safari：文件 → 导出 → 书签。</p>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="text-[15px] font-semibold">常见问题</h2>
+        </div>
+        <div className="card-body space-y-2">
+          {FAQ.map((item) => (
+            <details key={item.q} className="panel px-4 py-3">
+              <summary className="cursor-pointer text-sm font-medium">{item.q}</summary>
+              <p className="mt-2 text-sm text-[var(--text-2)]">
+                {item.a}
+                {item.link && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost ml-2"
+                    onClick={() => setRoute(item.link!.route)}
+                  >
+                    {item.link.label}
+                  </button>
+                )}
+              </p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

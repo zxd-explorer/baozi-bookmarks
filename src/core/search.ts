@@ -58,7 +58,7 @@ export function matchBookmark(q: SearchQuery, b: FlatBookmark, meta: MetaMap, du
   if (q.is === 'untagged') {
     if ((m?.tags?.length ?? 0) > 0 || b.folderDepth > 0) return false;
   }
-  if (q.is === 'dup' && dups && !dups.has(b.urlKey)) return false;
+  if (q.is === 'dup' && (!dups || !dups.has(b.urlKey))) return false;
   if (q.text) {
     const hay = `${b.title} ${b.url} ${b.folderPath}`.toLowerCase();
     if (!hay.includes(q.text.toLowerCase()) && !fuzzyMatch(b.title, q.text)) return false;

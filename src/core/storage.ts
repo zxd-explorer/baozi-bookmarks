@@ -29,6 +29,30 @@ export async function getStored<T>(key: string, fallback: T): Promise<T> {
   }
 }
 
+function hasChromeSync(): boolean {
+  return typeof globalThis.chrome !== 'undefined' && !!globalThis.chrome.storage?.sync;
+}
+
+export async function getSynced<T>(key: string, fallback: T): Promise<T> {
+  try {
+    if (!hasChromeSync()) return fallback;
+    const res = await chrome.storage.sync.get(key);
+    const value = res?.[key];
+    return value === undefined ? fallback : (value as T);
+  } catch {
+    return fallback;
+  }
+}
+
+export async function setSynced<T>(key: string, value: T): Promise<void> {
+  try {
+    if (!hasChromeSync()) return;
+    await chrome.storage.sync.set({ [key]: value });
+  } catch {
+    // sync quota / offline: local copy still saved
+  }
+}
+
 export async function setStored<T>(key: string, value: T): Promise<void> {
   try {
     if (!hasChromeStorage()) {

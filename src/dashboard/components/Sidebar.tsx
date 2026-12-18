@@ -2,20 +2,34 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bookmark,
+  BookOpen,
+  Bot,
   Clock,
+  Compass,
   Copy,
   Filter,
   FolderTree,
   LayoutDashboard,
   Link2Off,
+  ListTree,
+  Mail,
   Settings,
+  ShieldCheck,
+  Sparkles,
   Tags,
 } from 'lucide-react';
 import { NAV, useUiStore, type Route } from '../store/ui';
+import { useAppStore } from '../store/app';
+import { evaluateSmartFolder } from '../../core/smart-folders';
+import { computeTaskCounts } from '../../core/tasks';
 import { BaoziLogo } from './BaoziLogo';
+import { FEEDBACK_EMAIL, APP_VERSION } from '../../config';
 
 const ICONS: Record<Route, typeof LayoutDashboard> = {
   overview: LayoutDashboard,
+  launcher: Compass,
+  bookmarks: ListTree,
+  organize: Sparkles,
   scan: Link2Off,
   duplicates: Copy,
   folders: FolderTree,
@@ -25,44 +39,117 @@ const ICONS: Record<Route, typeof LayoutDashboard> = {
   rules: Filter,
   smartfolders: Bookmark,
   transfer: ArrowLeftRight,
+  safety: ShieldCheck,
+  ai: Bot,
   settings: Settings,
+  guide: BookOpen,
 };
 
-export function Sidebar() {
+const GROUPS: { key: string; label: string }[] = [
+  { key: '书签', label: '书签' },
+  { key: '整理', label: '整理' },
+  { key: '分析', label: '分析' },
+  { key: '工具', label: '工具' },
+];
+
+type Badge = { count: number; tone: 'accent' | 'danger' | 'muted' } | null;
+
+function NavButton({ id, label, badge }: { id: Route; label: string; badge?: Badge }) {
   const route = useUiStore((s) => s.route);
   const setRoute = useUiStore((s) => s.setRoute);
+  const Icon = ICONS[id];
+  const active = route === id;
   return (
-    <aside className="paper-grain flex h-full w-56 shrink-0 flex-col border-r" style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}>
-      <div className="flex items-center gap-2 px-4 py-5">
-        <BaoziLogo size={38} />
-        <div>
-          <div className="text-base font-bold leading-tight">包子书签整理</div>
-          <div className="text-[11px] text-[var(--muted)]">本地整理 · 不上传</div>
+    <button
+      type="button"
+      className="nav-item"
+      aria-current={active ? 'page' : undefined}
+      onClick={() => setRoute(id)}
+    >
+      <Icon size={17} strokeWidth={1.75} aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge && badge.count > 0 && (
+        <span className={`nav-badge ${badge.tone === 'danger' ? 'nav-badge-danger' : badge.tone === 'muted' ? 'nav-badge-muted' : ''}`}>
+          {badge.count > 999 ? '999+' : badge.count}
+        </span>
+      )}
+    </button>
+  );
+}
+
+export function Sidebar() {
+  const smartFolders = useAppStore((s) => s.smartFolders);
+  const index = useAppStore((s) => s.index);
+  const meta = useAppStore((s) => s.meta);
+  const setRoute = useUiStore((s) => s.setRoute);
+  const pinned = smartFolders.filter((f) => f.pinned);
+  const bottom = NAV.filter((n) => n.group === 'bottom');
+  const home = NAV.find((n) => n.id === 'overview')!;
+  const counts = computeTaskCounts(index, meta);
+
+  const badges: Partial<Record<Route, Badge>> = {
+    scan: counts.broken > 0 ? { count: counts.broken, tone: 'danger' } : null,
+    duplicates: counts.duplicates > 0 ? { count: counts.duplicates, tone: 'muted' } : null,
+    folders: counts.emptyFolders + counts.singleFolders > 0 ? { count: counts.emptyFolders + counts.singleFolders, tone: 'muted' } : null,
+    tags: counts.unclassified > 0 ? { count: counts.unclassified, tone: 'muted' } : null,
+    bookmarks: { count: index.bookmarks.length, tone: 'muted' },
+  };
+
+  return (
+    <aside
+      className="flex h-full w-56 shrink-0 flex-col border-r"
+      style={{ borderColor: 'var(--border)', background: 'var(--sidebar)' }}
+    >
+      <div className="flex items-center gap-3 px-4 py-4">
+        <BaoziLogo size={40} />
+        <div className="min-w-0">
+          <div className="truncate text-[15px] font-bold leading-tight">包子书签整理</div>
+          <div className="text-xs text-[var(--text-3)]">本地整理，不上传</div>
         </div>
       </div>
-      <nav className="flex-1 overflow-auto px-2 pb-4">
-        {NAV.map((item) => {
-          const Icon = ICONS[item.id];
-          const active = route === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => setRoute(item.id)}
-              className="mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors"
-              style={{
-                background: active ? 'var(--seal-soft)' : 'transparent',
-                color: active ? 'var(--seal)' : 'var(--ink-soft)',
-                fontWeight: active ? 600 : 400,
-                boxShadow: active ? 'inset 3px 0 0 var(--seal)' : 'none',
-              }}
-            >
-              <Icon size={16} />
-              {item.label}
-            </button>
-          );
-        })}
+      <nav className="flex-1 overflow-auto px-2 pb-4" aria-label="主导航">
+        <NavButton id={home.id} label={home.label} />
+        {GROUPS.map((g) => (
+          <div key={g.key}>
+            <div className="nav-group-label">{g.label}</div>
+            {NAV.filter((n) => n.group === g.key).map((n) => (
+              <NavButton key={n.id} id={n.id} label={n.label} badge={badges[n.id]} />
+            ))}
+            {g.key === '工具' && pinned.length > 0 && (
+              <div className="mt-1 border-l pl-3" style={{ borderColor: 'var(--border-strong)' }}>
+                {pinned.map((sf) => (
+                  <button
+                    key={sf.id}
+                    type="button"
+                    className="nav-item !min-h-8 !py-1 text-xs"
+                    onClick={() => setRoute('smartfolders')}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{sf.name}</span>
+                    <span className="shrink-0 tabular-nums text-[var(--text-3)]">
+                      {evaluateSmartFolder(sf, index, meta).length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
       </nav>
-      <div className="px-4 pb-4 text-[11px] text-[var(--muted)]">v0.3.0 · 本地 git</div>
+      <div className="px-2 pb-2" style={{ borderTop: '1px solid var(--border)' }}>
+        {bottom.map((n) => (
+          <NavButton key={n.id} id={n.id} label={n.label} />
+        ))}
+      </div>
+      <div className="flex items-center justify-between px-4 pb-3 text-xs text-[var(--text-3)]">
+        <span>版本 {APP_VERSION}</span>
+        <a
+          href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('包子书签整理反馈')}&body=${encodeURIComponent(`版本 ${APP_VERSION}\n浏览器 ${navigator.userAgent}\n\n问题描述：`)}`}
+          className="inline-flex items-center gap-1 hover:text-[var(--text)]"
+        >
+          <Mail size={12} strokeWidth={1.75} aria-hidden />
+          反馈
+        </a>
+      </div>
     </aside>
   );
 }

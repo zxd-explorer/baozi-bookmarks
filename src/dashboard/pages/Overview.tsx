@@ -1,12 +1,15 @@
-import { useMemo } from 'react';
-import { ArrowRight, CircleAlert, Copy, FolderMinus, Inbox } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Activity, ArrowRight, BarChart3, Bookmark, Check, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, Plus, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { BarChart } from '../components/BarChart';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { deriveOverview } from '../../core/overview';
-import { groupDuplicates } from '../../core/dedupe';
+import { countDuplicateExtras } from '../../core/dedupe';
 import { findEmptyFolders } from '../../core/folder';
-import { barTopLevelCount, isBarPolluted, BAR_LIMIT } from '../../core/pollute';
+import { barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
 import { ThreeState } from '../components/ThreeState';
+import { createBookmark, createFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
+import { PageHeader } from '../components/PageHeader';
 
 export function Overview() {
   const index = useAppStore((s) => s.index);
@@ -14,117 +17,277 @@ export function Overview() {
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
-  const setRoute = useUiStore((s) => s.setRoute);
-  const pushToast = useUiStore((s) => s.pushToast);
   const trend = useAppStore((s) => s.trend);
   const addTrend = useAppStore((s) => s.addTrend);
   const loaded = useAppStore((s) => s.loaded);
+  const setRoute = useUiStore((s) => s.setRoute);
+  const pushToast = useUiStore((s) => s.pushToast);
+  const askConfirm = useUiStore((s) => s.askConfirm);
+  const [demoBusy, setDemoBusy] = useState(false);
 
   const data = useMemo(() => {
     const broken = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length;
-    const dup = groupDuplicates(index).reduce((sum, g) => sum + g.bookmarks.length - 1, 0);
+    const dup = countDuplicateExtras(index);
     const empty = findEmptyFolders(index).length;
     const ov = deriveOverview(index, meta, { broken, dup, emptyFolders: empty });
     const barCount = barTopLevelCount(index);
-    const polluted = isBarPolluted(index);
-    return { ov, broken, dup, empty, barCount, polluted };
+    const redirected = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'redirected').length;
+    const needsReview = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'needs-review').length;
+    const unscanned = index.bookmarks.filter((b) => b.urlKey && !meta[b.urlKey]?.check && !meta[b.urlKey]?.ignored).length;
+    return { ov, broken, dup, empty, barCount, polluted: barCount > BAR_LIMIT, redirected, needsReview, unscanned };
   }, [index, meta]);
 
   const items = [
-    { key: 'broken', label: '失效链接', count: data.broken, icon: CircleAlert, route: 'scan' as const },
-    { key: 'dup', label: '重复书签', count: data.dup, icon: Copy, route: 'duplicates' as const },
-    { key: 'empty', label: '空文件夹', count: data.empty, icon: FolderMinus, route: 'folders' as const },
-    { key: 'unclassified', label: '未归类', count: data.ov.unclassified, icon: Inbox, route: 'tags' as const },
+    { key: 'broken', label: '失效链接', hint: '打不开的网址', count: data.broken, icon: CircleAlert, route: 'scan' as const },
+    { key: 'dup', label: '重复书签', hint: '同一个网址存了多次', count: data.dup, icon: Copy, route: 'duplicates' as const },
+    { key: 'empty', label: '空文件夹', hint: '里面没有书签', count: data.empty, icon: FolderMinus, route: 'folders' as const },
+    { key: 'unclassified', label: '未归类', hint: '没进子文件夹也没标签', count: data.ov.unclassified, icon: Inbox, route: 'tags' as const },
+    { key: 'redirected', label: '网址已搬家', hint: '可一键更新为新地址', count: data.redirected, icon: Link2, route: 'scan' as const },
+    { key: 'needsReview', label: '待确认', hint: '可能需要登录或 VPN', count: data.needsReview, icon: ShieldQuestion, route: 'scan' as const },
   ];
 
+  const totalPending = data.broken + data.dup + data.empty + data.ov.unclassified + data.redirected + data.needsReview;
+  const scoreColor = data.ov.score >= 80 ? 'var(--ok)' : data.ov.score >= 50 ? 'var(--warn)' : 'var(--danger)';
+  const noBookmarks = data.ov.bookmarkCount === 0;
+
   return (
-    <div className="mx-auto max-w-4xl">
-      <h1 className="mb-4 text-xl font-bold">总览</h1>
+    <div className="page">
+      <PageHeader
+        title="书签总览"
+        subtitle={
+          data.ov.bookmarkCount === 0
+            ? '待导入书签。'
+            : totalPending === 0
+              ? '本地整理，状态良好。'
+              : `本地整理，还有 ${totalPending} 项待处理。`
+        }
+      >
+        {data.ov.bookmarkCount === 0 && (
+          <button
+            type="button"
+            className="btn"
+            disabled={demoBusy}
+            onClick={() => {
+              askConfirm('在书签栏下新建「包子示例」文件夹并放入 8 条示例书签？可随时删除。', () => {
+                void (async () => {
+                  setDemoBusy(true);
+                  try {
+                    const barId = await firstRootFolderId();
+                    const folderId = await createFolder(barId, '包子示例');
+                    const samples: [string, string][] = [
+                      ['GitHub', 'https://github.com/'],
+                      ['GitHub 重复', 'https://www.github.com/'],
+                      ['MDN Web Docs', 'https://developer.mozilla.org/zh-CN/'],
+                      ['React 文档', 'https://react.dev/'],
+                      ['Vite 文档', 'https://vite.dev/'],
+                      ['Rust 官网', 'https://www.rust-lang.org/'],
+                      ['示例失效页', 'https://example.com/not-found'],
+                      ['旧博客', 'https://example.org/blog/?utm_source=test'],
+                    ];
+                    for (const [title, url] of samples) await createBookmark(folderId, title, url);
+                    await reload();
+                    pushToast('已加载示例数据，可以开始体验扫描与整理');
+                  } finally {
+                    setDemoBusy(false);
+                  }
+                })();
+              });
+            }}
+          >
+            加载示例数据
+          </button>
+        )}
+        <button type="button" className="btn btn-primary" onClick={() => setRoute('scan')}>
+          <Play size={14} strokeWidth={1.75} aria-hidden />
+          开始扫描
+        </button>
+      </PageHeader>
+
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="card p-5">
-            <div className="text-xs text-[var(--muted)]">整理度</div>
-            <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-4xl font-bold" style={{ color: data.ov.score >= 80 ? 'var(--ok)' : data.ov.score >= 50 ? 'var(--warn)' : 'var(--seal)' }}>
-                {data.ov.score}
+        {data.ov.bookmarkCount > 0 && (totalPending > 0 || data.unscanned > 0) && (
+          <div className="card">
+            <div className="card-body">
+              <div className="mini-steps">
+                {[
+                  { label: '扫描失效链接', done: data.unscanned === 0, route: 'scan' as const },
+                  { label: '清理重复与空文件夹', done: data.dup === 0 && data.empty === 0, route: 'folders' as const },
+                  { label: '给书签打标签', done: data.ov.unclassified === 0, route: 'tags' as const },
+                ].map((s, i) => (
+                  <span key={s.label} className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="mini-step"
+                      style={{ color: s.done ? 'var(--ok)' : undefined }}
+                      onClick={() => setRoute(s.route)}
+                    >
+                      {s.done ? <Check size={13} strokeWidth={2} aria-hidden /> : <span className="tabular-nums">{i + 1}</span>}
+                      {s.label}
+                    </button>
+                    {i < 2 && <ArrowRight size={14} strokeWidth={1.75} className="text-[var(--text-3)]" aria-hidden />}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <div className="stat-tile">
+            <Activity size={46} strokeWidth={1.25} className="watermark" aria-hidden />
+            <div className="label">整理度</div>
+            <div className="value">
+              {noBookmarks ? '--' : data.ov.score}
+              {!noBookmarks && <span className="ml-1.5 text-sm font-normal text-[var(--text-3)]">/ 100</span>}
+            </div>
+            <div className="progress mt-4">
+              <span style={{ width: `${noBookmarks ? 0 : data.ov.score}%`, background: scoreColor }} />
+            </div>
+            <div className="footer meta-sep text-xs text-[var(--text-3)]">
+              <span>失效 {data.broken}</span>
+              <span>重复 {data.dup}</span>
+              <span>空文件夹 {data.empty}</span>
+              <span>未归类 {data.ov.unclassified}</span>
+            </div>
+          </div>
+          <div className="stat-tile">
+            <Bookmark size={46} strokeWidth={1.25} className="watermark" aria-hidden />
+            <div className="label">书签总数</div>
+            <div className="value">{data.ov.bookmarkCount}</div>
+            <div className="footer text-xs text-[var(--text-3)]">{data.ov.folderCount} 个文件夹</div>
+          </div>
+          <div className="stat-tile">
+            <FolderTree size={46} strokeWidth={1.25} className="watermark" aria-hidden />
+            <div className="label">书签栏顶层</div>
+            <div className="value">{data.barCount}</div>
+            <div className="footer text-xs text-[var(--text-3)]">
+              <span className={`badge ${data.polluted ? 'badge-accent' : 'badge-ok'}`}>
+                {data.polluted ? '偏多' : '清爽'}
               </span>
-              <span className="text-sm text-[var(--muted)]">/ 100</span>
-            </div>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--paper-2)' }}>
-              <div
-                className="h-full rounded-full transition-all"
-                style={{ width: `${data.ov.score}%`, background: data.ov.score >= 80 ? 'var(--ok)' : data.ov.score >= 50 ? 'var(--warn)' : 'var(--seal)' }}
-              />
-            </div>
-            <div className="mt-2 text-xs text-[var(--muted)]">扣分：失效 −3 · 重复 −2 · 空文件夹 −1 · 未归类 −1</div>
-          </div>
-          <div className="card p-5">
-            <div className="text-xs text-[var(--muted)]">书签总数</div>
-            <div className="mt-1 text-3xl font-bold">{data.ov.bookmarkCount}</div>
-            <div className="mt-2 text-xs text-[var(--muted)]">文件夹 {data.ov.folderCount} 个</div>
-          </div>
-          <div className="card p-5">
-            <div className="text-xs text-[var(--muted)]">书签栏顶层</div>
-            <div className="mt-1 text-3xl font-bold" style={{ color: data.polluted ? 'var(--seal)' : 'var(--ink)' }}>
-              {data.barCount}
-            </div>
-            <div className="mt-2 text-xs text-[var(--muted)]">
-              {data.polluted ? `超过 ${BAR_LIMIT} 条，去「文件夹」里批量归档` : `上限建议 ${BAR_LIMIT} 条，目前还算清爽`}
+              <span>建议不超过 {BAR_LIMIT} 条</span>
             </div>
           </div>
         </div>
 
-        <h2 className="mb-2 mt-6 text-sm font-semibold text-[var(--ink-soft)]">需要处理</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {items.map((it) => {
-            const Icon = it.icon;
-            return (
+        <section className="card">
+          <div className="card-head">
+            <h2 className="text-[15px] font-semibold">需要处理</h2>
+          </div>
+          <div className="card-body">
+            {totalPending === 0 ? (
+              <div className="health-banner">
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  <ShieldCheck size={18} strokeWidth={1.75} aria-hidden />
+                  当前没有需要处理的书签
+                </span>
+                <span className="meta-sep text-xs">
+                  <span>失效 0</span>
+                  <span>重复 0</span>
+                  <span>空文件夹 0</span>
+                  <span>未归类 0</span>
+                </span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {items.map((it, i) => {
+                  const Icon = it.icon;
+                  const done = it.count === 0;
+                  const spanLast = items.length % 2 === 1 && i === items.length - 1;
+                  return (
+                    <button
+                      key={it.key}
+                      type="button"
+                      onClick={() => setRoute(it.route)}
+                      className={`todo-item group ${spanLast ? 'sm:col-span-2' : ''}`}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]"
+                          style={{
+                            background: done ? 'var(--card)' : 'var(--accent-soft)',
+                            color: done ? 'var(--text-3)' : 'var(--accent-ink)',
+                          }}
+                        >
+                          <Icon size={17} strokeWidth={1.75} aria-hidden />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">{it.label}</span>
+                          <span className="block text-xs text-[var(--text-3)]">{it.hint}</span>
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {done ? (
+                          <span className="badge">0 项</span>
+                        ) : (
+                          <>
+                            <span className="text-sm font-bold tabular-nums" style={{ color: 'var(--accent-ink)' }}>
+                              {it.count}
+                            </span>
+                            <ArrowRight
+                              size={14}
+                              strokeWidth={1.75}
+                              className="text-[var(--text-3)] opacity-0 transition-opacity group-hover:opacity-100"
+                              aria-hidden
+                            />
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {data.unscanned > 0 && (
+          <button
+            type="button"
+            onClick={() => setRoute('scan')}
+            className="flex items-center justify-between gap-2 rounded-[var(--radius)] px-4 py-3 text-left text-xs text-[var(--text-3)] transition-colors hover:bg-[var(--sub)]"
+            style={{ border: '1px dashed var(--border-strong)' }}
+          >
+            <span className="flex items-center gap-2">
+              <Play size={13} strokeWidth={1.75} aria-hidden />
+              还有 {data.unscanned} 条书签没扫描过
+            </span>
+            <span>去扫描 →</span>
+          </button>
+        )}
+
+        {loaded && (
+          <section className="card">
+            <div className="card-head">
+              <h2 className="text-[15px] font-semibold">整理度趋势</h2>
               <button
-                key={it.key}
-                onClick={() => setRoute(it.route)}
-                className="card flex items-center justify-between px-4 py-3 text-left hover:bg-[var(--paper-2)]"
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => void addTrend(data.ov.score, data.ov.bookmarkCount).then(() => pushToast('已记录今天的整理度'))}
               >
-                <span className="flex items-center gap-2 text-sm">
-                  <Icon size={16} style={{ color: it.count > 0 ? 'var(--seal)' : 'var(--muted)' }} />
-                  {it.label}
-                </span>
-                <span className="flex items-center gap-1 text-sm font-semibold" style={{ color: it.count > 0 ? 'var(--seal)' : 'var(--ok)' }}>
-                  {it.count}
-                  <ArrowRight size={14} />
-                </span>
+                <Plus size={13} strokeWidth={1.75} aria-hidden />
+                记录今天
               </button>
-            );
-          })}
-        </div>
-      </ThreeState>
-
-      {loaded && (
-        <div className="card mt-6 p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">整理度趋势</h2>
-            <button
-              className="btn"
-              onClick={() => void addTrend(data.ov.score, data.ov.bookmarkCount).then(() => pushToast('已记录今日整理度'))}
-            >
-              记录今日
-            </button>
-          </div>
-          {trend.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">还没有记录。每天记一次，能看到整理有没有变好。</p>
-          ) : (
-            <div className="flex items-end gap-1.5" style={{ height: 60 }}>
-              {trend.map((p) => (
-                <div key={p.at} className="flex-1" title={`${new Date(p.at).toLocaleDateString('zh-CN')} · ${p.score} 分`}>
-                  <div
-                    className="w-full rounded-t"
-                    style={{ height: Math.max(4, (p.score / 100) * 56), background: 'var(--amber)' }}
-                  />
-                </div>
-              ))}
             </div>
-          )}
-        </div>
-      )}
+            <div className="card-body">
+              {trend.length === 0 ? (
+                <div className="empty-box">
+                  <BarChart3 size={22} strokeWidth={1.5} aria-hidden />
+                  <span className="text-sm text-[var(--text-2)]">还没有记录</span>
+                  <span className="text-xs">点击右上角「记录今天」，追踪整理度变化</span>
+                </div>
+              ) : (
+                <BarChart
+                  data={trend.map((p) => ({
+                    label: new Date(p.at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }),
+                    value: p.score,
+                  }))}
+                  unit="分"
+                  height={160}
+                />
+              )}
+            </div>
+          </section>
+        )}
+      </ThreeState>
     </div>
   );
 }

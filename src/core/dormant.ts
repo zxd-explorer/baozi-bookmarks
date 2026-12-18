@@ -4,17 +4,14 @@ export const DORMANT_DAYS = 365;
 
 export interface DormantResult {
   neverVisited: FlatBookmark[];
-  stale: FlatBookmark[];
 }
 
 export function findDormant(index: BookmarkIndex, visitsByBookmarkId: Record<string, number>): DormantResult {
   const neverVisited: FlatBookmark[] = [];
-  const stale: FlatBookmark[] = [];
   for (const b of index.bookmarks) {
-    const v = visitsByBookmarkId[b.id] ?? 0;
-    if (v === 0) neverVisited.push(b);
+    if ((visitsByBookmarkId[b.id] ?? 0) === 0) neverVisited.push(b);
   }
-  return { neverVisited, stale };
+  return { neverVisited };
 }
 
 export function findStaleBookmarks(

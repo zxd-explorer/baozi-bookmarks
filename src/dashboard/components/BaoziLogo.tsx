@@ -1,12 +1,34 @@
-export function BaoziLogo({ size = 36 }: { size?: number }) {
+export function BaoziLogo({ size = 40 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden>
-      <path d="M14 12c-2 2-2 4 0 6M24 9c-2 2-2 4 0 6M34 12c-2 2-2 4 0 6" stroke="var(--muted)" strokeWidth="2" strokeLinecap="round" />
-      <path d="M24 18c9 0 16 7 16 13 0 5-4 8-9 8H17c-5 0-9-3-9-8 0-6 7-13 16-13Z" fill="var(--card)" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M24 18c-3 3-4 6-4 9M24 18c3 3 4 6 4 9M24 18v10" stroke="var(--line)" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="19" cy="30" r="1.4" fill="var(--ink)" />
-      <circle cx="29" cy="30" r="1.4" fill="var(--ink)" />
-      <path d="M21 34c2 1.5 4 1.5 6 0" stroke="var(--seal)" strokeWidth="1.6" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>
+      <defs>
+        <linearGradient id="bz-bun" x1="32" y1="20" x2="32" y2="52" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fff7ed" />
+          <stop offset="1" stopColor="#fed7aa" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M21 12c-2.2 2.4-2.2 5.6 0 8M32 8c-2.2 2.4-2.2 5.6 0 8M43 12c-2.2 2.4-2.2 5.6 0 8"
+        stroke="#fb923c"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M32 22c11.5 0 21 8.2 21 16.4C53 46 46.4 52 39.2 52H24.8C17.6 52 11 46 11 38.4 11 30.2 20.5 22 32 22Z"
+        fill="url(#bz-bun)"
+        stroke="#ea580c"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M32 22c-4.2 4-6.2 8.4-6.2 13.4M32 22c4.2 4 6.2 8.4 6.2 13.4M32 22v13.4"
+        stroke="#fdba74"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <circle cx="24.6" cy="38.4" r="2" fill="#ea580c" opacity="0.9" />
+      <circle cx="39.4" cy="38.4" r="2" fill="#ea580c" opacity="0.9" />
+      <path d="M28.2 43.6c2.4 2 5.2 2 7.6 0" stroke="#ea580c" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
   );
 }

@@ -1,13 +1,19 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { FolderMinus, GitMerge, Layers } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { findEmptyFolders, findSingleBookmarkFolders } from '../../core/folder';
-import { barRootFolder, barTopLevelCount, isBarPolluted, BAR_LIMIT } from '../../core/pollute';
+import { barRootFolder, barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
 import { planFlatten } from '../../core/flatten';
-import { removeFolderTree } from '../lib/chrome-bookmarks';
+import { planFolderMerges } from '../../core/similar-folders';
+import { moveBookmark, removeFolderTree } from '../lib/chrome-bookmarks';
 import { moveBookmarksWithRecord, tagBookmarksWithRecord } from '../lib/ops';
+import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
+import { PageHeader } from '../components/PageHeader';
+import { Section } from '../components/Guide';
+import { EmptyState } from '../components/EmptyState';
 
 export function Folders() {
   const index = useAppStore((s) => s.index);
@@ -18,26 +24,26 @@ export function Folders() {
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const meta = useAppStore((s) => s.meta);
+  const setMeta = useAppStore((s) => s.setMeta);
 
   const emptyFolders = useMemo(() => findEmptyFolders(index), [index]);
   const singleFolders = useMemo(() => findSingleBookmarkFolders(index), [index]);
   const flattenMoves = useMemo(() => planFlatten(index), [index]);
-  const meta = useAppStore((s) => s.meta);
-  const setMeta = useAppStore((s) => s.setMeta);
+  const mergeGroups = useMemo(() => planFolderMerges(index), [index]);
   const barCount = barTopLevelCount(index);
-  const polluted = isBarPolluted(index);
+  const polluted = barCount > BAR_LIMIT;
   const barRoot = barRootFolder(index);
+  const [selectedEmpty, setSelectedEmpty] = useState<Set<string>>(new Set());
 
-  const deleteEmpty = (ids: string[], labels: string[]) => {
-    askConfirm(`删除 ${ids.length} 个空文件夹？可在操作记录里撤销。`, () => {
+  const deleteEmpty = (ids: string[]) => {
+    if (ids.length === 0) return;
+    askConfirm(`删除 ${ids.length} 个空文件夹？删除前会自动创建恢复点，可在操作记录里撤销。`, () => {
       void (async () => {
-        const affected = ids.map((id, i) => {
+        await snapshotBeforeChange();
+        const affected = ids.map((id) => {
           const f = emptyFolders.find((x) => x.id === id);
-          return {
-            parentId: f?.parentId,
-            before: { parentId: f?.parentId ?? '', title: f?.title ?? labels[i], isFolder: true },
-            after: null,
-          };
+          return { before: { parentId: f?.parentId ?? '', title: f?.title ?? '', isFolder: true }, after: null };
         });
         for (const id of ids) await removeFolderTree(id);
         const rec = {
@@ -49,18 +55,27 @@ export function Folders() {
         };
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: ids.length, summary: rec.summary });
+        setSelectedEmpty(new Set());
         await reload();
         pushToast(`已删除 ${ids.length} 个空文件夹`);
       })();
-    });
+    }, true);
+  };
+
+  const toggleEmpty = (id: string) => {
+    const next = new Set(selectedEmpty);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelectedEmpty(next);
   };
 
   const mergeSingle = (folderId: string, parentId: string) => {
     const bookmark = index.bookmarks.find((b) => b.folderId === folderId);
     const folder = index.foldersById.get(folderId);
     if (!bookmark || !folder) return;
-    askConfirm('把这条书签移到上级目录并删掉空出来的文件夹？', () => {
+    askConfirm('把这条书签移到上级文件夹，并删掉空出来的文件夹？', () => {
       void (async () => {
+        await snapshotBeforeChange();
         const rec = await moveBookmarksWithRecord([bookmark], parentId);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: rec.summary });
@@ -73,9 +88,34 @@ export function Folders() {
           affected: [{ before: { parentId: folder.parentId, title: folder.title, isFolder: true }, after: null }],
         });
         await reload();
-        pushToast('已合并到上级目录');
+        pushToast('已合并到上级文件夹');
       })();
-    });
+    }, true);
+  };
+
+  const mergeGroup = (group: (typeof mergeGroups)[number]) => {
+    const keep = group.folders.find((f) => f.id === group.keepId);
+    if (!keep) return;
+    askConfirm(`把「${group.folders.map((f) => f.title).join('、')}」合并到「${keep.title}」？执行前会自动创建恢复点。`, () => {
+      void (async () => {
+        await snapshotBeforeChange('合并同义文件夹前');
+        let moved = 0;
+        for (const f of group.folders) {
+          if (f.id === keep.id) continue;
+          for (const b of index.bookmarks.filter((b) => b.folderId === f.id)) {
+            await moveBookmark(b.id, keep.id);
+            moved++;
+          }
+          for (const sub of index.folders.filter((s) => s.parentId === f.id)) {
+            await moveBookmark(sub.id, keep.id);
+          }
+          await removeFolderTree(f.id).catch(() => {});
+        }
+        await pushAudit({ at: Date.now(), action: 'merge-folders', count: moved, summary: `合并同义文件夹 ${group.folders.length} 个` });
+        await reload();
+        pushToast(`已合并 ${group.folders.length} 个文件夹，移动 ${moved} 条书签`);
+      })();
+    }, true);
   };
 
   const archiveBar = () => {
@@ -96,15 +136,16 @@ export function Folders() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: barBookmarks.length, summary: rec.summary });
         await reload();
-        pushToast(`已归档 ${barBookmarks.length} 条`);
+        pushToast(`已收起 ${barBookmarks.length} 条书签`);
       })();
     });
   };
 
   const applyFlatten = () => {
     if (flattenMoves.length === 0) return;
-    askConfirm(`把 ${flattenMoves.length} 条深层书签拍平到顶层目录，并用原文件夹名打标签？`, () => {
+    askConfirm(`把 ${flattenMoves.length} 条深层书签移回顶层文件夹，并用原文件夹名打标签？执行前会自动创建恢复点。`, () => {
       void (async () => {
+        await snapshotBeforeChange();
         let nextMeta = { ...meta };
         const byTarget = new Map<string, typeof flattenMoves>();
         for (const mv of flattenMoves) {
@@ -123,88 +164,176 @@ export function Folders() {
         }
         await setMeta(nextMeta);
         await reload();
-        await pushAudit({ at: Date.now(), action: 'flatten', count: flattenMoves.length, summary: `拍平 ${flattenMoves.length} 条深层书签` });
-        pushToast(`已拍平 ${flattenMoves.length} 条书签`);
+        const affectedFolders = new Set<string>();
+        for (const mv of flattenMoves) {
+          let fid: string | undefined = mv.bookmark.folderId;
+          while (fid) {
+            affectedFolders.add(fid);
+            const f = index.foldersById.get(fid);
+            fid = f && f.depth > 1 ? f.parentId : undefined;
+          }
+        }
+        const after = useAppStore.getState().index;
+        const emptied = findEmptyFolders(after).filter((f) => affectedFolders.has(f.id));
+        for (const f of emptied) await removeFolderTree(f.id).catch(() => {});
+        if (emptied.length > 0) await reload();
+        await pushAudit({ at: Date.now(), action: 'flatten', count: flattenMoves.length, summary: `拍平深层目录 ${flattenMoves.length} 条，清理 ${emptied.length} 个空文件夹` });
+        pushToast(`已拍平 ${flattenMoves.length} 条书签，清理 ${emptied.length} 个空文件夹`);
       })();
-    });
+    }, true);
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <h1 className="mb-1 text-xl font-bold">文件夹</h1>
-      <p className="mb-4 text-xs text-[var(--muted)]">空文件夹、只有一条书签的文件夹、书签栏污染，都在这里处理。</p>
+    <div className="page">
+      <PageHeader title="文件夹" subtitle="清理空文件夹、合并单条文件夹与拍平深层目录" />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         {polluted && (
-          <div className="card mb-4 flex items-center justify-between p-4" style={{ borderColor: 'var(--seal)' }}>
-            <div>
-              <div className="text-sm font-semibold" style={{ color: 'var(--seal)' }}>
-                书签栏顶层有 {barCount} 条，超过建议上限 {BAR_LIMIT}
+          <div className="card card-sub">
+            <div className="card-body flex items-center justify-between gap-4">
+              <div>
+                <div className="text-sm font-semibold" style={{ color: 'var(--accent-ink)' }}>
+                  书签栏顶层有 {barCount} 条，超过建议的 {BAR_LIMIT} 条
+                </div>
               </div>
-              <div className="mt-1 text-xs text-[var(--muted)]">把散落在书签栏的书签归档到「其他书签」，书签栏会清爽很多。</div>
+              <button type="button" className="btn shrink-0" onClick={archiveBar}>
+                批量收起
+              </button>
             </div>
-            <button className="btn btn-primary shrink-0" onClick={archiveBar}>
-              批量归档
-            </button>
           </div>
         )}
 
-        <section className="mb-6">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">空文件夹（{emptyFolders.length}）</h2>
-            {emptyFolders.length > 0 && (
-              <button
-                className="btn btn-danger"
-                onClick={() => deleteEmpty(emptyFolders.map((f) => f.id), emptyFolders.map((f) => f.path))}
-              >
-                全部删除
-              </button>
-            )}
-          </div>
-          {emptyFolders.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">没有空文件夹。</p>
-          ) : (
-            <div className="card divide-y" style={{ borderColor: 'var(--line)' }}>
-              {emptyFolders.map((f) => (
-                <div key={f.id} className="flex items-center justify-between px-4 py-2">
-                  <span className="text-sm">{f.path}</span>
-                  <button className="btn btn-danger" onClick={() => deleteEmpty([f.id], [f.path])}>
-                    删除
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+          <Section
+            title={`空文件夹 ${emptyFolders.length} 个`}
+            action={
+              emptyFolders.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      setSelectedEmpty(
+                        selectedEmpty.size === emptyFolders.length ? new Set() : new Set(emptyFolders.map((f) => f.id)),
+                      )
+                    }
+                  >
+                    {selectedEmpty.size === emptyFolders.length ? '取消全选' : '全选'}
                   </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section>
-          <h2 className="mb-2 text-sm font-semibold">只有一条书签的文件夹（{singleFolders.length}）</h2>
-          {singleFolders.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">没有需要合并的文件夹。</p>
-          ) : (
-            <div className="card divide-y" style={{ borderColor: 'var(--line)' }}>
-              {singleFolders.map((f) => (
-                <div key={f.id} className="flex items-center justify-between px-4 py-2">
-                  <span className="text-sm">{f.path}</span>
-                  <button className="btn" onClick={() => mergeSingle(f.id, f.parentId)}>
-                    合并到上级
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    disabled={selectedEmpty.size === 0}
+                    onClick={() => deleteEmpty([...selectedEmpty])}
+                  >
+                    删除所选 {selectedEmpty.size > 0 ? selectedEmpty.size : ''}
                   </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="mt-6">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">拍平深层目录（{flattenMoves.length}）</h2>
-            {flattenMoves.length > 0 && (
-              <button className="btn btn-primary" onClick={applyFlatten}>
-                拍平到顶层
-              </button>
+                </>
+              )
+            }
+          >
+            {emptyFolders.length === 0 ? (
+              <EmptyState icon={FolderMinus} title="没有空文件夹" />
+            ) : (
+              <div className="panel max-h-80 overflow-auto">
+                {emptyFolders.map((f) => (
+                  <div key={f.id} className="row">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="accent-[var(--accent)]"
+                        checked={selectedEmpty.has(f.id)}
+                        onChange={() => toggleEmpty(f.id)}
+                      />
+                      <span className="truncate text-sm">{f.path}</span>
+                    </label>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteEmpty([f.id])}>
+                      删除
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
+          </Section>
+
+          <Section title={`单条书签文件夹 ${singleFolders.length} 个`}>
+            {singleFolders.length === 0 ? (
+              <EmptyState icon={GitMerge} title="没有需要合并的文件夹" />
+            ) : (
+              <div className="panel max-h-80 overflow-auto">
+                {singleFolders.map((f) => (
+                  <div key={f.id} className="row">
+                    <span className="truncate text-sm">{f.path}</span>
+                    <button type="button" className="btn btn-sm" onClick={() => mergeSingle(f.id, f.parentId)}>
+                      合并到上级
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          <Section
+            title={`深层书签提到上一层 ${flattenMoves.length} 条`}
+            action={
+              flattenMoves.length > 0 && (
+                <button type="button" className="btn btn-sm btn-danger" onClick={applyFlatten}>
+                  提到顶层
+                </button>
+              )
+            }
+          >
+            {flattenMoves.length === 0 ? (
+              <EmptyState icon={Layers} title="没有嵌套太深的书签" />
+            ) : (
+              <div className="space-y-2">
+                <div className="text-xs text-[var(--text-3)]">共 {flattenMoves.length} 条，列表内滚动查看</div>
+                <div className="notice !border-[var(--warn)] text-xs">
+                  把嵌套两层及更深的书签直接移到顶层文件夹（例如 书签栏），原来所在文件夹的名字会变成标签。执行前会创建恢复点。
+                </div>
+                <div className="panel max-h-64 overflow-auto">
+                  {flattenMoves.slice(0, 50).map((mv) => {
+                    const target = index.foldersById.get(mv.toFolderId);
+                    return (
+                      <div key={mv.bookmark.id} className="row">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm">{mv.bookmark.title || mv.bookmark.url}</span>
+                          <span className="block truncate text-xs text-[var(--text-3)]">
+                            {mv.bookmark.folderPath} → {target?.path ?? '顶层'}，标签 {mv.tag}
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </Section>
+
+          <Section title={`同义文件夹合并 ${mergeGroups.length} 组`}>
+            {mergeGroups.length === 0 ? (
+              <EmptyState icon={Layers} title="没有同义文件夹" />
+            ) : (
+              <div className="panel">
+                {mergeGroups.map((g) => (
+                  <div key={`${g.parentId}-${g.canonical}`} className="row">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm">{g.folders.map((f) => f.title).join(' / ')}</span>
+                      <span className="block text-xs text-[var(--text-3)]">合并到「{g.folders.find((f) => f.id === g.keepId)?.title}」</span>
+                    </span>
+                    <button type="button" className="btn btn-sm" onClick={() => mergeGroup(g)}>
+                      合并
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius)] px-4 py-3 text-xs text-[var(--text-3)]" style={{ border: '1px dashed var(--border-strong)' }}>
+            <span>书签栏顶层 {barCount} 条，建议不超过 {BAR_LIMIT} 条</span>
+            <span className={`badge ${polluted ? 'badge-accent' : 'badge-ok'}`}>{polluted ? '偏多' : '清爽'}</span>
           </div>
-          <p className="text-xs text-[var(--muted)]">把嵌套两层及更深的书签移回顶层目录，并用原文件夹名打标签。执行前会确认，可撤销。</p>
-        </section>
+        </div>
       </ThreeState>
     </div>
   );

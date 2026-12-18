@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS, getStored, setStored } from './storage';
 import { classifyError, classifyHttp, shouldSkipScan, statusLabel } from './scanner/classify';
 import { applyTags, aiEligible, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
-import { countNodes, exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
+import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
 import { addSnapshot, mergeMetaOnRestore } from './snapshots';
 import { matchRule, planAllRules, planRule } from './rules';
 import { createSmartFolder, evaluateSmartFolder } from './smart-folders';
@@ -149,7 +149,6 @@ describe('import/export', () => {
     const index = flattenTree(tree);
     const html = serializeBookmarksHtml(index);
     const parsed = parseBookmarksHtml(html);
-    expect(countNodes(parsed)).toBe(3);
     const preview = previewImport(parsed, index);
     expect(preview.total).toBe(3);
     expect(preview.existing).toBe(3);
@@ -163,8 +162,9 @@ describe('import/export', () => {
   it('exports json with meta', () => {
     const index = flattenTree(tree);
     const json = JSON.parse(exportJson(index, { k: { tags: ['t'] } }));
-    expect(json.version).toBe(1);
+    expect(json.version).toBe(2);
     expect(json.meta.k.tags).toEqual(['t']);
+    expect(typeof json.checksum).toBe('string');
   });
 });
 

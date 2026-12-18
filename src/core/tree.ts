@@ -24,11 +24,11 @@ export function flattenTree(tree: TreeNode[]): BookmarkIndex {
     bookmarksById.set(b.id, b);
   };
 
-  const walkFolder = (node: TreeNode, parentPath: string | null, depth: number): void => {
+  const walkFolder = (node: TreeNode, parentPath: string | null, depth: number, parentId: string): void => {
     const path = parentPath === null ? node.title : `${parentPath}/${node.title}`;
     const folder: FlatFolder = {
       id: node.id,
-      parentId: node.parentId ?? '',
+      parentId,
       title: node.title,
       path,
       depth,
@@ -36,22 +36,18 @@ export function flattenTree(tree: TreeNode[]): BookmarkIndex {
     folders.push(folder);
     foldersById.set(folder.id, folder);
     for (const child of node.children ?? []) {
-      if (child.children) walkFolder(child, path, depth + 1);
+      if (child.children) walkFolder(child, path, depth + 1, folder.id);
       else addBookmark(child, folder.id, path, depth);
     }
   };
 
   const root = tree[0];
   for (const child of root?.children ?? []) {
-    if (child.children) walkFolder(child, null, 0);
+    if (child.children) walkFolder(child, null, 0, root.id);
     else addBookmark(child, root.id, '', -1);
   }
 
   return { bookmarks, folders, foldersById, bookmarksById };
-}
-
-export function isRootLevelFolder(f: FlatFolder): boolean {
-  return f.depth === 0;
 }
 
 export interface Stats {
@@ -60,7 +56,7 @@ export interface Stats {
   unclassified: number;
 }
 
-export function isUnclassified(b: FlatBookmark, _index: BookmarkIndex, meta: MetaMap): boolean {
+export function isUnclassified(b: FlatBookmark, meta: MetaMap): boolean {
   const rootLevel = b.folderDepth <= 0;
   const tags = meta[b.urlKey]?.tags ?? [];
   return rootLevel && tags.length === 0;
@@ -69,7 +65,7 @@ export function isUnclassified(b: FlatBookmark, _index: BookmarkIndex, meta: Met
 export function computeStats(index: BookmarkIndex, meta: MetaMap): Stats {
   let unclassified = 0;
   for (const b of index.bookmarks) {
-    if (isUnclassified(b, index, meta)) unclassified++;
+    if (isUnclassified(b, meta)) unclassified++;
   }
   return {
     bookmarkCount: index.bookmarks.length,

@@ -1,8 +1,12 @@
-export async function collectVisits(urls: string[]): Promise<{ visits: Record<string, number>; lastVisit: Record<string, number> }> {
+export async function collectVisits(
+  urls: string[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ visits: Record<string, number>; lastVisit: Record<string, number> }> {
   const visits: Record<string, number> = {};
   const lastVisit: Record<string, number> = {};
   if (typeof chrome === 'undefined' || !chrome.history) return { visits, lastVisit };
   const unique = [...new Set(urls)].filter(Boolean);
+  let done = 0;
   for (const url of unique) {
     try {
       const items = await chrome.history.getVisits({ url });
@@ -13,6 +17,8 @@ export async function collectVisits(urls: string[]): Promise<{ visits: Record<st
     } catch {
       // ignore individual failures
     }
+    done++;
+    onProgress?.(done, unique.length);
   }
   return { visits, lastVisit };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flattenTree, computeStats, isRootLevelFolder } from './tree';
+import { flattenTree, computeStats } from './tree';
 import { computeScore } from './stats';
 import { groupDuplicates, pickKeep, countDuplicateExtras } from './dedupe';
 import { findEmptyFolders, findSingleBookmarkFolders } from './folder';
@@ -124,18 +124,13 @@ describe('tree', () => {
     expect(Number.isNaN(deriveOverview(index, {}).score)).toBe(false);
   });
 
-  it('detects root-level folders', () => {
-    const index = flattenTree(sampleTree());
-    expect(isRootLevelFolder(index.foldersById.get('1')!)).toBe(true);
-    expect(isRootLevelFolder(index.foldersById.get('10')!)).toBe(false);
-  });
 });
 
 describe('stats', () => {
   it('computes score', () => {
-    expect(computeScore({ bookmarkCount: 10, broken: 1, dup: 1, emptyFolders: 1, unclassified: 1 })).toBe(93);
-    expect(computeScore({ bookmarkCount: 0, broken: 0, dup: 0, emptyFolders: 0, unclassified: 0 })).toBe(100);
-    expect(computeScore({ bookmarkCount: 1, broken: 50, dup: 0, emptyFolders: 0, unclassified: 0 })).toBe(0);
+    expect(computeScore({ broken: 1, dup: 1, emptyFolders: 1, unclassified: 1 })).toBe(93);
+    expect(computeScore({ broken: 0, dup: 0, emptyFolders: 0, unclassified: 0 })).toBe(100);
+    expect(computeScore({ broken: 50, dup: 0, emptyFolders: 0, unclassified: 0 })).toBe(0);
   });
 });
 

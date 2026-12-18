@@ -9,17 +9,20 @@ export interface RulePlanItem {
 
 export function matchRule(rule: Rule, b: FlatBookmark): boolean {
   if (!rule.enabled) return false;
-  const { domain, keyword } = rule.match;
+  const { domain, keyword, urlContains } = rule.match;
   if (domain) {
     const host = hostOf(b.url);
     const d = domain.toLowerCase();
     if (!(host === d || host.endsWith(`.${d}`))) return false;
   }
+  if (urlContains) {
+    if (!b.url.toLowerCase().includes(urlContains.toLowerCase())) return false;
+  }
   if (keyword) {
     const k = keyword.toLowerCase();
     if (!`${b.title} ${b.url}`.toLowerCase().includes(k)) return false;
   }
-  return Boolean(domain || keyword);
+  return Boolean(domain || keyword || urlContains);
 }
 
 export function planRule(rule: Rule, index: BookmarkIndex): RulePlanItem[] {

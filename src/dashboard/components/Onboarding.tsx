@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppStore } from '../store/app';
+import { Dialog } from './Dialog';
+import { BaoziLogo } from './BaoziLogo';
 
 const STEPS = [
   {
@@ -20,39 +22,47 @@ export function Onboarding() {
   const settings = useAppStore((s) => s.settings);
   const setSettings = useAppStore((s) => s.setSettings);
   const [step, setStep] = useState(0);
-  if (settings.ui.onboarded) return null;
+  const open = !settings.ui.onboarded;
+  useEffect(() => {
+    if (open) setStep(0);
+  }, [open]);
   const current = STEPS[step];
-  const finish = async () => {
-    await setSettings({ ...settings, ui: { ...settings.ui, onboarded: true } });
+  const finish = () => {
+    void setSettings({ ...settings, ui: { ...settings.ui, onboarded: true } });
   };
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4">
-      <div className="card w-full max-w-md p-6">
-        <div className="seal-mark mb-3 inline-block px-2 py-0.5 text-xs">第 {step + 1} / {STEPS.length} 步</div>
+    <Dialog open={open} onClose={finish} label="新手引导">
+      <div className="p-6">
+        <div className="mb-3 flex items-center justify-between">
+          <BaoziLogo size={40} />
+          <span className="seal-mark px-2 py-0.5 text-xs">
+            {step + 1} / {STEPS.length}
+          </span>
+        </div>
         <h2 className="text-lg font-bold">{current.title}</h2>
-        <p className="mt-2 text-sm leading-6 text-[var(--ink-soft)]">{current.body}</p>
-        <div className="mt-6 flex justify-between">
-          <button className="btn" onClick={finish}>
+        <p className="mt-2 text-sm leading-6 text-[var(--text-2)]">{current.body}</p>
+        <div className="mt-6 flex items-center justify-between">
+          <button type="button" className="btn btn-ghost" onClick={finish}>
             跳过
           </button>
           <div className="flex gap-2">
             {step > 0 && (
-              <button className="btn" onClick={() => setStep(step - 1)}>
+              <button type="button" className="btn" onClick={() => setStep(step - 1)}>
                 上一步
               </button>
             )}
             {step < STEPS.length - 1 ? (
-              <button className="btn btn-primary" onClick={() => setStep(step + 1)}>
+              <button type="button" className="btn btn-primary" onClick={() => setStep(step + 1)}>
                 下一步
               </button>
             ) : (
-              <button className="btn btn-primary" onClick={finish}>
+              <button type="button" className="btn btn-primary" onClick={finish}>
                 开始整理
               </button>
             )}
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

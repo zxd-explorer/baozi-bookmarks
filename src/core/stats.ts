@@ -1,5 +1,4 @@
 export interface ScoreInput {
-  bookmarkCount: number;
   broken: number;
   dup: number;
   emptyFolders: number;
