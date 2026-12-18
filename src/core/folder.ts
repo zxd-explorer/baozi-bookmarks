@@ -34,6 +34,44 @@ export function findEmptyFolders(index: BookmarkIndex): FlatFolder[] {
   return index.folders.filter((f) => f.depth >= 1 && (counts.get(f.id) ?? 0) === 0);
 }
 
+export function topmostFolders(index: BookmarkIndex, ids: Iterable<string>): FlatFolder[] {
+  const selected = new Set(ids);
+  const out: FlatFolder[] = [];
+  for (const id of selected) {
+    const folder = index.foldersById.get(id);
+    if (!folder) continue;
+    let parentId: string | undefined = folder.parentId;
+    let covered = false;
+    const seen = new Set<string>();
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId);
+      if (selected.has(parentId)) {
+        covered = true;
+        break;
+      }
+      parentId = index.foldersById.get(parentId)?.parentId;
+    }
+    if (!covered) out.push(folder);
+  }
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export function collectFolderTree(index: BookmarkIndex, rootIds: string[]): FlatFolder[] {
+  const children = childFolders(index);
+  const out: FlatFolder[] = [];
+  const visited = new Set<string>();
+  const visit = (id: string): void => {
+    if (visited.has(id)) return;
+    const folder = index.foldersById.get(id);
+    if (!folder) return;
+    visited.add(id);
+    out.push(folder);
+    for (const child of children.get(id) ?? []) visit(child.id);
+  };
+  for (const id of rootIds) visit(id);
+  return out;
+}
+
 export function findSingleBookmarkFolders(index: BookmarkIndex): FlatFolder[] {
   const direct = new Map<string, number>();
   for (const b of index.bookmarks) {

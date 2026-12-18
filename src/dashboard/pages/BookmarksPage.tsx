@@ -7,7 +7,7 @@ import { bookmarksInFolder, displayTitle } from '../../core/bookmarks-view';
 import { deleteBookmarksWithRecord, moveBookmarksWithRecord, tagBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { moveBookmark } from '../lib/chrome-bookmarks';
-import { hostOf } from '../../core/url';
+import { hostOf, urlKey } from '../../core/url';
 import { tagColorClass } from '../../core/tags';
 import { groupDuplicates } from '../../core/dedupe';
 import { isUnclassified } from '../../core/tree';
@@ -49,7 +49,7 @@ export function BookmarksPage() {
   const [statusFilter, setStatusFilter] = useState<string>(pendingFilter?.status ?? '全部');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; title: string; url: string; tags: string } | null>(null);
-  const [moving, setMoving] = useState<{ to: string } | null>(null);
+  const [moving, setMoving] = useState<{ id: string; to: string } | null>(null);
   const [batchTag, setBatchTag] = useState('');
   const parentRef = useRef<HTMLDivElement>(null);
   const mode = settings.ui.displayMode;
@@ -174,7 +174,8 @@ export function BookmarksPage() {
           await pushOp(rec);
           await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
         }
-        if (b.urlKey) await updateMetaEntry(b.urlKey, { tags });
+        const targetKey = changes.url !== undefined ? urlKey(editing.url) : b.urlKey;
+        if (targetKey) await updateMetaEntry(targetKey, { tags });
         await reload();
         setEditing(null);
         pushToast('已保存');
@@ -183,7 +184,7 @@ export function BookmarksPage() {
   };
 
   const doMove = (b: FlatBookmark) => {
-    if (!moving || !moving.to) return;
+    if (!moving || !moving.to || moving.id !== b.id) return;
     const target = index.foldersById.get(moving.to);
     if (!target) return;
     askConfirm(`把「${b.title || b.url}」移到「${target.path}」？`, () => {
@@ -201,7 +202,7 @@ export function BookmarksPage() {
               const rules = useAppStore.getState().rules;
               await useAppStore.getState().setRules([
                 ...rules,
-                { id: `rule-${Date.now()}`, match: { domain }, action: { folder: target.title }, enabled: true },
+                { id: `rule-${Date.now()}`, match: { domain }, action: { folder: target.path }, enabled: true },
               ]);
               pushToast('已保存为规则');
             })();
@@ -374,7 +375,17 @@ export function BookmarksPage() {
                   ))}
                 </select>
                 {pendingFilter && (
-                  <button type="button" className="btn btn-sm" onClick={() => setBookmarkFilter(null)}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setSearch('');
+                      setDomainFilter('');
+                      setTagFilter('');
+                      setStatusFilter('全部');
+                      setBookmarkFilter(null);
+                    }}
+                  >
                     清除跳转筛选
                   </button>
                 )}
@@ -402,7 +413,7 @@ export function BookmarksPage() {
                   <select
                     className="input max-w-44"
                     value={moving?.to ?? ''}
-                    onChange={(e) => setMoving({ to: e.target.value })}
+                    onChange={(e) => setMoving({ id: '', to: e.target.value })}
                     aria-label="批量移动到"
                   >
                     <option value="">选择目标文件夹…</option>
@@ -581,7 +592,7 @@ export function BookmarksPage() {
                                 type="button"
                                 className="icon-btn"
                                 aria-label="移动"
-                                onClick={() => setMoving({ to: b.parentId })}
+                                onClick={() => setMoving({ id: b.id, to: b.parentId })}
                               >
                                 <span className="text-xs">移</span>
                               </button>
@@ -591,7 +602,7 @@ export function BookmarksPage() {
                             </div>
                           )}
                         </div>
-                        {moving && !editing && selected.size === 0 && (
+                        {moving?.id === b.id && !editing && selected.size === 0 && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
                             <select
                               className="input max-w-64"

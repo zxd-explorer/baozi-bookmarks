@@ -85,7 +85,7 @@ export function buildExportDiff(
   emptyFolderCount: number,
 ): ExportDiff {
   const changes = summarizeChanges(ops);
-  const broken = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length;
+  const broken = index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored && meta[b.urlKey]?.check?.status === 'dead').length;
   return {
     currentBookmarks: index.bookmarks.length,
     deleted: changes.deletedBookmarks.length,

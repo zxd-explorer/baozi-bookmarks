@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { flattenTree, computeStats } from './tree';
 import { computeScore } from './stats';
 import { groupDuplicates, pickKeep, countDuplicateExtras } from './dedupe';
-import { findEmptyFolders, findSingleBookmarkFolders } from './folder';
+import { collectFolderTree, findEmptyFolders, findSingleBookmarkFolders, topmostFolders } from './folder';
 import { filterBookmarks, fuzzyMatch, parseQuery } from './search';
-import { deriveOverview } from './overview';
+import { computeOverviewData, deriveOverview } from './overview';
 import { appendAudit } from './audit';
-import { markUndone, canUndo, recordOp, type OpRecord } from './undo';
+import { markUndone, canUndo, recordOp, remapFolderIds, type OpRecord } from './undo';
 import type { TreeNode } from './types';
 
 function sampleTree(): TreeNode[] {
@@ -126,6 +126,22 @@ describe('tree', () => {
 
 });
 
+describe('overview', () => {
+  it('computes ignored-aware counts and self-contained score', () => {
+    const index = flattenTree(sampleTree());
+    const meta = {
+      'github.com': { tags: ['x'], check: { status: 'dead' as const, checkedAt: 1 } },
+      'example.org': { ignored: true, check: { status: 'dead' as const, checkedAt: 1 } },
+    };
+    const data = computeOverviewData(index, meta);
+    expect(data.broken).toBe(2);
+    expect(data.unclassified).toBe(0);
+    expect(data.dup).toBe(1);
+    expect(data.score).toBe(91);
+    expect(deriveOverview(index, meta).score).toBe(data.score);
+  });
+});
+
 describe('stats', () => {
   it('computes score', () => {
     expect(computeScore({ broken: 1, dup: 1, emptyFolders: 1, unclassified: 1 })).toBe(93);
@@ -151,6 +167,30 @@ describe('folder', () => {
     const index = flattenTree(sampleTree());
     expect(findEmptyFolders(index).map((f) => f.id)).toEqual(['11']);
     expect(findSingleBookmarkFolders(index).map((f) => f.id)).toEqual(['12']);
+  });
+
+  it('normalizes nested selections and collects subtree parent-first', () => {
+    const tree: TreeNode[] = [
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: '书签栏',
+            parentId: '0',
+            children: [
+              { id: '10', title: '父', parentId: '1', children: [{ id: '11', title: '子', parentId: '10', children: [] }] },
+              { id: '12', title: '独立空', parentId: '1', children: [] },
+            ],
+          },
+        ],
+      },
+    ];
+    const index = flattenTree(tree);
+    expect(findEmptyFolders(index).map((f) => f.id).sort()).toEqual(['10', '11', '12']);
+    expect(topmostFolders(index, ['10', '11', '12']).map((f) => f.id).sort()).toEqual(['10', '12']);
+    expect(collectFolderTree(index, ['10']).map((f) => f.id)).toEqual(['10', '11']);
   });
 });
 
@@ -206,5 +246,18 @@ describe('undo', () => {
     const ops = [rec(1)];
     expect(canUndo(ops[0])).toBe(true);
     expect(canUndo(markUndone(ops, 'op-1')[0])).toBe(false);
+  });
+
+  it('remaps folder ids in older ops after undo delete', () => {
+    const move: OpRecord = {
+      id: 'op-move',
+      at: 1,
+      action: 'move',
+      summary: 'move',
+      affected: [{ bookmarkId: 'b1', before: { parentId: 'old-folder' }, after: { parentId: 'keep' } }],
+    };
+    const [next] = remapFolderIds([move], { 'old-folder': 'new-folder' });
+    expect((next.affected[0].before as { parentId: string }).parentId).toBe('new-folder');
+    expect((next.affected[0].after as { parentId: string }).parentId).toBe('keep');
   });
 });

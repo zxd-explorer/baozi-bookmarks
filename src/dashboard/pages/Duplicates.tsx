@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Copy, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
@@ -11,7 +11,7 @@ import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import type { FlatBookmark } from '../../core/types';
 
-type KeepRule = 'earliest' | 'latest' | 'manual';
+type KeepRule = 'visits' | 'earliest' | 'latest';
 
 export function Duplicates() {
   const index = useAppStore((s) => s.index);
@@ -23,22 +23,43 @@ export function Duplicates() {
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
-  const [keepRule, setKeepRule] = useState<KeepRule>('earliest');
+  const [keepRule, setKeepRule] = useState<KeepRule>('visits');
   const [keepChoice, setKeepChoice] = useState<Record<string, string>>({});
 
   const groups = useMemo(() => groupDuplicates(index), [index]);
 
   const defaultKeep = (group: FlatBookmark[]): FlatBookmark => {
+    if (keepRule === 'visits') return pickKeep(group, visits);
     if (keepRule === 'latest') {
       return [...group].sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0))[0];
     }
-    if (keepRule === 'manual') return pickKeep(group, visits);
     return [...group].sort((a, b) => (a.dateAdded ?? Number.MAX_SAFE_INTEGER) - (b.dateAdded ?? Number.MAX_SAFE_INTEGER))[0];
   };
 
+  useEffect(() => {
+    setKeepChoice((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const key of Object.keys(next)) {
+        const group = groups.find((g) => g.key === key);
+        if (!group || !group.bookmarks.some((b) => b.id === next[key])) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [groups]);
+
+  const resolveKeepId = (key: string, group: FlatBookmark[]): string => {
+    const chosen = keepChoice[key];
+    if (chosen && group.some((b) => b.id === chosen)) return chosen;
+    return defaultKeep(group).id;
+  };
+
   const deleteOthers = (key: string, group: FlatBookmark[]) => {
-    const keepId = keepChoice[key] ?? defaultKeep(group).id;
-    const keep = group.find((b) => b.id === keepId);
+    const keepId = resolveKeepId(key, group);
+    const keep = group.find((b) => b.id === keepId) ?? group[0];
     const toDelete = group.filter((b) => b.id !== keepId);
     askConfirm(`保留 1 条，删除其余 ${toDelete.length} 条？删除前会自动创建恢复点，可在操作记录里撤销。`, () => {
       void (async () => {
@@ -66,9 +87,9 @@ export function Duplicates() {
         <div className="tab-strip" role="tablist" aria-label="保留规则">
           {(
             [
+              { id: 'visits' as const, label: '保留访问最多' },
               { id: 'earliest' as const, label: '保留最早添加' },
               { id: 'latest' as const, label: '保留最新添加' },
-              { id: 'manual' as const, label: '手动选择' },
             ]
           ).map((r) => (
             <button key={r.id} type="button" role="tab" aria-selected={keepRule === r.id} onClick={() => setKeepRule(r.id)}>
@@ -82,7 +103,7 @@ export function Duplicates() {
           <EmptyState icon={Copy} title="没有重复书签" />
         ) : (
           groups.map((g) => {
-            const keepId = keepChoice[g.key] ?? defaultKeep(g.bookmarks).id;
+            const keepId = resolveKeepId(g.key, g.bookmarks);
             const explain = duplicateExplain(g.bookmarks.map((b) => b.url));
             return (
               <section key={g.key} className="card">

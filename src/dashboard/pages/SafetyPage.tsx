@@ -87,7 +87,9 @@ export function SafetyPage() {
                     className="btn btn-sm"
                     onClick={() => {
                       askConfirm(`撤销「${op.summary}」？`, () => {
-                        void undo(op.id).then(() => pushToast('已撤销'));
+                        void undo(op.id)
+                          .then(() => pushToast('已撤销'))
+                          .catch((err) => pushToast(`撤销失败：${err instanceof Error ? err.message : String(err)}`));
                       });
                     }}
                   >

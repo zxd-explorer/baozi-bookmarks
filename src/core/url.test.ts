@@ -14,6 +14,11 @@ describe('url', () => {
     expect(urlKey('https://example.com/?b=2&a=1')).toBe(urlKey('https://example.com/?a=1&b=2'));
   });
 
+  it('does not collide when a query value contains separators', () => {
+    expect(urlKey('https://x.com/?a=1%26b=2')).not.toBe(urlKey('https://x.com/?a=1&b=2'));
+    expect(urlKey('https://x.com/?a=1%26b%3D2')).toBe(urlKey('https://x.com/?a=1%26b%3D2&utm_source=x'));
+  });
+
   it('returns null for non-http and invalid urls', () => {
     expect(normalizeUrl('javascript:alert(1)')).toBeNull();
     expect(normalizeUrl('chrome://settings')).toBeNull();

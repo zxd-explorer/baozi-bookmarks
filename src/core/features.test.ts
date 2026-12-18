@@ -159,6 +159,17 @@ describe('import/export', () => {
     expect(p2.newCount).toBe(1);
   });
 
+  it('previews only-new with in-file duplicate keys', () => {
+    const index = flattenTree(tree);
+    const nodes = parseBookmarksHtml(
+      '<DL><p>\n<DT><A HREF="https://new.example.com/">first</A>\n<DT><A HREF="https://www.new.example.com/?utm_source=x">dup</A>\n<DT><A HREF="https://github.com/a">existing</A>\n</DL><p>',
+    );
+    const preview = previewImport(nodes, index);
+    expect(preview.total).toBe(3);
+    expect(preview.existing).toBe(2);
+    expect(preview.newCount).toBe(1);
+  });
+
   it('exports json with meta', () => {
     const index = flattenTree(tree);
     const json = JSON.parse(exportJson(index, { k: { tags: ['t'] } }));

@@ -20,9 +20,10 @@ const STEPS = [
 
 export function Onboarding() {
   const settings = useAppStore((s) => s.settings);
+  const loaded = useAppStore((s) => s.loaded);
   const setSettings = useAppStore((s) => s.setSettings);
   const [step, setStep] = useState(0);
-  const open = !settings.ui.onboarded;
+  const open = loaded && !settings.ui.onboarded;
   useEffect(() => {
     if (open) setStep(0);
   }, [open]);

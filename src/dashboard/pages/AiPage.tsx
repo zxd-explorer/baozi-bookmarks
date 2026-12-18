@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { AI_PRESETS, callChat } from '../../core/ai/providers';
-import { hasHostPermission, requestHostPermission } from '../lib/permissions';
+import { requestHostPermission } from '../lib/permissions';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 
@@ -24,7 +24,7 @@ export function AiPage() {
     setTesting(true);
     setTestResult(null);
     try {
-      const ok = (await hasHostPermission()) || (await requestHostPermission());
+      const ok = await requestHostPermission();
       if (!ok) {
         setTestResult({ ok: false, text: '需要访问网站的权限才能连 AI 接口' });
         return;

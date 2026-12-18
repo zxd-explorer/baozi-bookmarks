@@ -11,7 +11,7 @@ import type {
 } from '../../core/types';
 import { DEFAULT_SETTINGS } from '../../core/types';
 import type { OpRecord } from '../../core/undo';
-import { recordOp, markUndone, canUndo } from '../../core/undo';
+import { recordOp, markUndone, canUndo, remapFolderIds } from '../../core/undo';
 import type { AuditEntry } from '../../core/audit';
 import { appendAudit } from '../../core/audit';
 import { STORAGE_KEYS, getStored, getSynced, setStored, setSynced } from '../../core/storage';
@@ -41,6 +41,7 @@ export interface AppState {
   snapshots: Snapshot[];
   visits: Record<string, number>;
   lastVisit: Record<string, number>;
+  historyLoaded: boolean;
   loading: boolean;
   error: string | null;
   loaded: boolean;
@@ -83,7 +84,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   snapshots: [],
   visits: {},
   lastVisit: {},
-  loading: false,
+  historyLoaded: false,
+  loading: true,
   error: null,
   loaded: false,
 
@@ -166,6 +168,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setSettings: async (settings) => {
+    if (!get().loaded) return;
     set({ settings });
     await setStored(STORAGE_KEYS.settings, settings);
     if (get().settings.sync) {
@@ -188,8 +191,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   undo: async (opId) => {
     const op = get().ops.find((o) => o.id === opId);
     if (!op || !canUndo(op)) return;
-    const meta = await undoRecord(op, get().meta);
-    const ops = markUndone(get().ops, opId);
+    const { meta, folderIdMap } = await undoRecord(op, get().meta);
+    const ops = markUndone(remapFolderIds(get().ops, folderIdMap), opId);
     set({ ops, meta });
     await Promise.all([setStored(STORAGE_KEYS.ops, ops), setStored(STORAGE_KEYS.meta, meta)]);
     await get().reload();
@@ -218,5 +221,5 @@ export const useAppStore = create<AppState>((set, get) => ({
     await setStored(STORAGE_KEYS.snapshots, snapshots);
   },
 
-  setVisits: (visits, lastVisit) => set({ visits, lastVisit }),
+  setVisits: (visits, lastVisit) => set({ visits, lastVisit, historyLoaded: true }),
 }));

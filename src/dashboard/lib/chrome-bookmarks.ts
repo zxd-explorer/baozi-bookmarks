@@ -44,6 +44,16 @@ export async function findOrCreateFolder(parentId: string, title: string): Promi
   return created.id;
 }
 
+export async function findOrCreateFolderPath(parentId: string, path: string): Promise<string> {
+  let parent = parentId;
+  for (const raw of path.split('/')) {
+    const part = raw.trim();
+    if (!part) continue;
+    parent = await findOrCreateFolder(parent, part);
+  }
+  return parent;
+}
+
 export async function firstRootFolderId(): Promise<string> {
   const tree = await chrome.bookmarks.getTree();
   const root = tree[0];

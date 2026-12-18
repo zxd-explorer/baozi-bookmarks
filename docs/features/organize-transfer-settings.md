@@ -3,7 +3,8 @@
 ## 规则引擎
 - 规则：`{ match: { domain?, keyword? }, action: { tag?, folder? }, enabled }`，至少一个 match 与一个 action。
 - 匹配：domain 按 host 相等或子域后缀；keyword 按标题+URL 包含（大小写不敏感）。
-- 应用：先算计划（`planAllRules`），确认后执行：打标签（写 meta）与移动（`findOrCreateFolder('1', 名称)`）；每条写 op。
+- 目标文件夹：统一存完整路径（如 `书签栏/开发/前端`，相对路径也兼容）；应用时按 `/` 分段 `findOrCreateFolder`，首段匹配顶层根目录时从该根开始。
+- 应用：先算计划（`planAllRules`），确认后执行：打标签（写 meta）与移动（按上述路径解析）；每条写 op。
 - 存 `baozi.rules`。
 
 ## 智能文件夹
@@ -11,7 +12,7 @@
 
 ## 导入导出
 - HTML：Netscape 书签格式；`serializeBookmarksHtml` 导出；`parseBookmarksHtml` 解析（容错 `<DT>` 前缀、实体）。
-- 导入：预览总数/已存在/新增（按 `core/url.ts` 的 `urlKey` 判重）；导入到书签栏下新建「导入的书签」，保留目录结构；可选「只导入没有的」；记 op（可撤销）+ audit。
+- 导入：预览总数/已存在/新增（按 `core/url.ts` 的 `urlKey` 判重，含文件内重复）；导入到书签栏下「导入的书签」，按路径惰性创建目录（不创建全空目录），保留目录结构；可选「只导入没有的」；记 op（可撤销）+ audit。
 - JSON：导出含 meta；导入合并标签/备注。
 - Markdown 报告：见 insight。
 

@@ -1,3 +1,22 @@
+import type { Settings } from '../../core/types';
+
+export function isAiReady(settings: Settings): boolean {
+  return Boolean(settings.ai.baseUrl && settings.ai.apiKey && settings.ai.model);
+}
+
+export async function ensureAiReady(settings: Settings, notify?: (message: string) => void): Promise<boolean> {
+  if (!isAiReady(settings)) {
+    notify?.('先去设置页填好 AI 接口和模型名');
+    return false;
+  }
+  const ok = await requestHostPermission();
+  if (!ok) {
+    notify?.('没有拿到访问网站的权限，AI 功能用不了');
+    return false;
+  }
+  return true;
+}
+
 export async function hasHostPermission(): Promise<boolean> {
   if (typeof chrome === 'undefined' || !chrome.permissions) return false;
   return chrome.permissions.contains({ origins: ['<all_urls>'] });

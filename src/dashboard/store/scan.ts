@@ -22,6 +22,7 @@ interface PersistedScan {
   pending: { id: string; url: string }[];
   done: number;
   total: number;
+  results?: Record<string, CheckResult>;
 }
 
 let activeWorker: Worker | null = null;
@@ -58,14 +59,14 @@ function spawnWorker(
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
     pendingItems = pendingItems.filter((it) => !finishedIds.has(it.id));
-    persistPending(state.done, state.total);
+    persistPending(state.done, state.total, state.results);
     set({ status: 'paused', currentUrl: '' });
   };
   worker.postMessage({ type: 'scan', items, ...scanConfig });
 }
 
-function persistPending(done: number, total: number): void {
-  const persisted: PersistedScan = { pending: pendingItems, done, total };
+function persistPending(done: number, total: number, results: Record<string, CheckResult>): void {
+  const persisted: PersistedScan = { pending: pendingItems, done, total, results };
   void setStored(STORAGE_KEYS.scanState, persisted);
 }
 
@@ -83,7 +84,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
     if (!saved || !Array.isArray(saved.pending) || saved.pending.length === 0) return;
     if (get().status !== 'idle') return;
     pendingItems = saved.pending;
-    set({ status: 'paused', done: saved.done, total: saved.total, results: {} });
+    set({ status: 'paused', done: saved.done, total: saved.total, results: saved.results ?? {} });
   },
 
   start: (items, config) => {
@@ -101,7 +102,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
     pendingItems = pendingItems.filter((it) => !finishedIds.has(it.id));
-    persistPending(state.done, state.total);
+    persistPending(state.done, state.total, state.results);
     set({ status: 'paused', currentUrl: '' });
   },
 

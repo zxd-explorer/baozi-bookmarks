@@ -7,7 +7,7 @@ import { barRootFolder, barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
 import { planFlatten } from '../../core/flatten';
 import { planFolderMerges } from '../../core/similar-folders';
 import { moveBookmark, removeFolderTree } from '../lib/chrome-bookmarks';
-import { moveBookmarksWithRecord, tagBookmarksWithRecord } from '../lib/ops';
+import { deleteFolderTreesWithRecord, moveBookmarksWithRecord, tagBookmarksWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
@@ -41,23 +41,15 @@ export function Folders() {
     askConfirm(`删除 ${ids.length} 个空文件夹？删除前会自动创建恢复点，可在操作记录里撤销。`, () => {
       void (async () => {
         await snapshotBeforeChange();
-        const affected = ids.map((id) => {
-          const f = emptyFolders.find((x) => x.id === id);
-          return { before: { parentId: f?.parentId ?? '', title: f?.title ?? '', isFolder: true }, after: null };
-        });
-        for (const id of ids) await removeFolderTree(id);
-        const rec = {
-          id: newOpId(),
-          at: Date.now(),
-          action: 'delete' as const,
-          summary: `删除 ${ids.length} 个空文件夹`,
-          affected,
-        };
-        await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: ids.length, summary: rec.summary });
+        const result = await deleteFolderTreesWithRecord(index, ids);
+        for (const rec of result.records) {
+          await pushOp(rec);
+          await pushAudit({ at: Date.now(), action: 'delete', count: rec.affected.length, summary: rec.summary });
+        }
         setSelectedEmpty(new Set());
         await reload();
-        pushToast(`已删除 ${ids.length} 个空文件夹`);
+        const failedText = result.failed > 0 ? `，${result.failed} 个失败` : '';
+        pushToast(`已删除 ${result.deleted} 个空文件夹${failedText}`);
       })();
     }, true);
   };
@@ -79,14 +71,11 @@ export function Folders() {
         const rec = await moveBookmarksWithRecord([bookmark], parentId);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: rec.summary });
-        await removeFolderTree(folderId).catch(() => {});
-        await pushOp({
-          id: newOpId(),
-          at: Date.now(),
-          action: 'delete',
-          summary: `删除空文件夹「${folder.title}」`,
-          affected: [{ before: { parentId: folder.parentId, title: folder.title, isFolder: true }, after: null }],
-        });
+        const result = await deleteFolderTreesWithRecord(index, [folderId]);
+        for (const delRec of result.records) {
+          await pushOp(delRec);
+          await pushAudit({ at: Date.now(), action: 'delete', count: 1, summary: delRec.summary });
+        }
         await reload();
         pushToast('已合并到上级文件夹');
       })();
@@ -102,14 +91,47 @@ export function Folders() {
         let moved = 0;
         for (const f of group.folders) {
           if (f.id === keep.id) continue;
-          for (const b of index.bookmarks.filter((b) => b.folderId === f.id)) {
-            await moveBookmark(b.id, keep.id);
-            moved++;
+          const bookmarks = index.bookmarks.filter((b) => b.folderId === f.id);
+          if (bookmarks.length > 0) {
+            const rec = await moveBookmarksWithRecord(bookmarks, keep.id);
+            await pushOp(rec);
+            moved += bookmarks.length;
           }
-          for (const sub of index.folders.filter((s) => s.parentId === f.id)) {
-            await moveBookmark(sub.id, keep.id);
+          const subs = index.folders.filter((s) => s.parentId === f.id);
+          if (subs.length > 0) {
+            const affected = [];
+            for (const sub of subs) {
+              await moveBookmark(sub.id, keep.id);
+              affected.push({ bookmarkId: sub.id, parentId: f.id, before: { parentId: f.id }, after: { parentId: keep.id } });
+            }
+            await pushOp({
+              id: newOpId(),
+              at: Date.now(),
+              action: 'move',
+              summary: `移动 ${subs.length} 个文件夹到「${keep.title}」`,
+              affected,
+            });
           }
-          await removeFolderTree(f.id).catch(() => {});
+          try {
+            await removeFolderTree(f.id);
+            const rec = {
+              id: newOpId(),
+              at: Date.now(),
+              action: 'delete' as const,
+              summary: `删除空文件夹「${f.title}」`,
+              affected: [
+                {
+                  folderId: f.id,
+                  before: { parentId: f.parentId, title: f.title, isFolder: true, folderPath: f.path },
+                  after: null,
+                },
+              ],
+            };
+            await pushOp(rec);
+            await pushAudit({ at: Date.now(), action: 'delete', count: 1, summary: rec.summary });
+          } catch {
+            pushToast(`删除文件夹「${f.title}」失败`);
+          }
         }
         await pushAudit({ at: Date.now(), action: 'merge-folders', count: moved, summary: `合并同义文件夹 ${group.folders.length} 个` });
         await reload();
@@ -175,10 +197,14 @@ export function Folders() {
         }
         const after = useAppStore.getState().index;
         const emptied = findEmptyFolders(after).filter((f) => affectedFolders.has(f.id));
-        for (const f of emptied) await removeFolderTree(f.id).catch(() => {});
-        if (emptied.length > 0) await reload();
-        await pushAudit({ at: Date.now(), action: 'flatten', count: flattenMoves.length, summary: `拍平深层目录 ${flattenMoves.length} 条，清理 ${emptied.length} 个空文件夹` });
-        pushToast(`已拍平 ${flattenMoves.length} 条书签，清理 ${emptied.length} 个空文件夹`);
+        const result = await deleteFolderTreesWithRecord(after, emptied.map((f) => f.id));
+        for (const delRec of result.records) {
+          await pushOp(delRec);
+          await pushAudit({ at: Date.now(), action: 'delete', count: delRec.affected.length, summary: delRec.summary });
+        }
+        if (result.deleted > 0) await reload();
+        await pushAudit({ at: Date.now(), action: 'flatten', count: flattenMoves.length, summary: `拍平深层目录 ${flattenMoves.length} 条，清理 ${result.deleted} 个空文件夹` });
+        pushToast(`已拍平 ${flattenMoves.length} 条书签，清理 ${result.deleted} 个空文件夹`);
       })();
     }, true);
   };

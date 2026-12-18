@@ -3,9 +3,7 @@ import { Activity, ArrowRight, BarChart3, Bookmark, Check, CircleAlert, Copy, Fo
 import { BarChart } from '../components/BarChart';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { deriveOverview } from '../../core/overview';
-import { countDuplicateExtras } from '../../core/dedupe';
-import { findEmptyFolders } from '../../core/folder';
+import { computeOverviewData } from '../../core/overview';
 import { barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
 import { ThreeState } from '../components/ThreeState';
 import { createBookmark, createFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
@@ -26,15 +24,19 @@ export function Overview() {
   const [demoBusy, setDemoBusy] = useState(false);
 
   const data = useMemo(() => {
-    const broken = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length;
-    const dup = countDuplicateExtras(index);
-    const empty = findEmptyFolders(index).length;
-    const ov = deriveOverview(index, meta, { broken, dup, emptyFolders: empty });
+    const ov = computeOverviewData(index, meta);
     const barCount = barTopLevelCount(index);
-    const redirected = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'redirected').length;
-    const needsReview = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'needs-review').length;
-    const unscanned = index.bookmarks.filter((b) => b.urlKey && !meta[b.urlKey]?.check && !meta[b.urlKey]?.ignored).length;
-    return { ov, broken, dup, empty, barCount, polluted: barCount > BAR_LIMIT, redirected, needsReview, unscanned };
+    return {
+      ov,
+      broken: ov.broken,
+      dup: ov.dup,
+      empty: ov.emptyFolders,
+      barCount,
+      polluted: barCount > BAR_LIMIT,
+      redirected: ov.redirected,
+      needsReview: ov.needsReview,
+      unscanned: ov.unscanned,
+    };
   }, [index, meta]);
 
   const items = [

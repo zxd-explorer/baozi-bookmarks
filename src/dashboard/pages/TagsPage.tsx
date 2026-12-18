@@ -5,7 +5,7 @@ import { useUiStore } from '../store/ui';
 import { tagColorClass } from '../../core/tags';
 import { applyTags, aiEligible, buildRenamePrompt, buildTagPrompt, callChat, parseRenameResponse, parseTagResponse } from '../../core/ai/providers';
 import { planRule } from '../../core/rules';
-import { hasHostPermission, requestHostPermission } from '../lib/permissions';
+import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { updateBookmarkWithRecord, tagBookmarksWithRecord } from '../lib/ops';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
@@ -73,24 +73,11 @@ export function TagsPage() {
     return index.bookmarks.filter((b) => (meta[b.urlKey]?.tags ?? []).includes(filterTag));
   }, [index, meta, filterTag]);
 
-  const aiReady = Boolean(settings.ai.baseUrl && settings.ai.apiKey && settings.ai.model);
+  const aiReady = isAiReady(settings);
   const eligible = useMemo(() => aiEligible(untagged.filter((b) => b.urlKey)), [untagged]);
 
-  const ensureAiReady = async (): Promise<boolean> => {
-    if (!aiReady) {
-      pushToast('先去设置页填好 AI 接口和模型名');
-      return false;
-    }
-    const ok = (await hasHostPermission()) || (await requestHostPermission());
-    if (!ok) {
-      pushToast('没有拿到访问网站的权限，AI 功能用不了');
-      return false;
-    }
-    return true;
-  };
-
   const generateTags = async (targets: FlatBookmark[]) => {
-    if (!(await ensureAiReady())) return;
+    if (!(await ensureAiReady(settings, pushToast))) return;
     const list = aiEligible(targets.filter((b) => b.urlKey));
     if (list.length === 0) {
       pushToast('没有可以发送的书签（内网地址不会发给 AI）');
@@ -122,6 +109,10 @@ export function TagsPage() {
           rows.push({ urlKey: b.urlKey, title: b.title || b.url, tags, checked: true });
         }
         setProgress({ done: Math.min(list.length, i + batchSize), total: list.length });
+      }
+      if (controller.signal.aborted) {
+        pushToast('已取消');
+        return;
       }
       if (rows.length === 0) {
         pushToast('AI 没有返回可用标签');
@@ -155,7 +146,7 @@ export function TagsPage() {
   };
 
   const aiRename = async (targets: FlatBookmark[]) => {
-    if (!(await ensureAiReady())) return;
+    if (!(await ensureAiReady(settings, pushToast))) return;
     const list = aiEligible(targets);
     if (list.length === 0) {
       pushToast('没有可以发送的书签');
@@ -181,6 +172,10 @@ export function TagsPage() {
           if (b) rows.push({ bookmark: b, oldTitle: b.title, newTitle, checked: true });
         }
         setProgress({ done: Math.min(list.length, i + 10), total: list.length });
+      }
+      if (controller.signal.aborted) {
+        pushToast('已取消');
+        return;
       }
       if (rows.length === 0) {
         pushToast('AI 没有返回可用标题');
@@ -251,6 +246,7 @@ export function TagsPage() {
           nextMeta[key] = { ...entry, tags: [...new Set(entry.tags.map((t) => (t === oldName ? next : t)))] };
         }
         await setMeta(nextMeta);
+        if (filterTag === oldName) setFilterTag(next);
         await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: `标签改名：${oldName} 改为 ${next}` });
         pushToast(`标签「${oldName}」已改名为「${next}」`);
       })();
@@ -283,6 +279,7 @@ export function TagsPage() {
           nextMeta[key] = { ...entry, tags: [...new Set(entry.tags.map((t) => (t === from ? to : t)))] };
         }
         await setMeta(nextMeta);
+        if (filterTag === from) setFilterTag(to);
         setMergeFrom('');
         setMergeTo('');
         await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: `合并标签：${from} 到 ${to}` });

@@ -110,7 +110,7 @@ export interface ImportPreview {
 }
 
 export function previewImport(nodes: ParsedNode[], index: BookmarkIndex): ImportPreview {
-  const existingKeys = new Set(index.bookmarks.map((b) => b.urlKey).filter(Boolean));
+  const seen = new Set(index.bookmarks.map((b) => b.urlKey).filter(Boolean));
   let total = 0;
   let existing = 0;
   const walk = (list: ParsedNode[]): void => {
@@ -118,7 +118,8 @@ export function previewImport(nodes: ParsedNode[], index: BookmarkIndex): Import
       if (node.url) {
         total++;
         const key = urlKey(node.url);
-        if (key && existingKeys.has(key)) existing++;
+        if (key && seen.has(key)) existing++;
+        else if (key) seen.add(key);
       } else if (node.children) walk(node.children);
     }
   };

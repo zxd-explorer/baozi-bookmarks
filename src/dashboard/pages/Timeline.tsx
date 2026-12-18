@@ -4,7 +4,7 @@ import { useUiStore } from '../store/ui';
 import { groupTimeline } from '../../core/timeline';
 import { computeHabits } from '../../core/habits';
 import { findDormant, findStaleBookmarks } from '../../core/dormant';
-import { requestHistoryPermission, hasHistoryPermission } from '../lib/permissions';
+import { requestHistoryPermission } from '../lib/permissions';
 import { collectVisits, mapVisitsToBookmarks } from '../lib/history';
 import { deleteBookmarksWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
@@ -19,6 +19,7 @@ export function Timeline() {
   const visits = useAppStore((s) => s.visits);
   const lastVisit = useAppStore((s) => s.lastVisit);
   const setVisits = useAppStore((s) => s.setVisits);
+  const historyLoaded = useAppStore((s) => s.historyLoaded);
   const trend = useAppStore((s) => s.trend);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
@@ -29,7 +30,6 @@ export function Timeline() {
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [tab, setTab] = useState<'timeline' | 'habits' | 'dormant'>('timeline');
   const [hasHistory, setHasHistory] = useState<boolean | null>(null);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [historyProgress, setHistoryProgress] = useState<{ done: number; total: number } | null>(null);
 
   const groups = useMemo(() => groupTimeline(index), [index]);
@@ -38,7 +38,7 @@ export function Timeline() {
   const stale = useMemo(() => findStaleBookmarks(index, lastVisit), [index, lastVisit]);
 
   const loadHistory = async () => {
-    const ok = (await hasHistoryPermission()) || (await requestHistoryPermission());
+    const ok = await requestHistoryPermission();
     setHasHistory(ok);
     if (!ok) {
       pushToast('没拿到历史记录权限，看不到访问次数');
@@ -50,7 +50,6 @@ export function Timeline() {
       const raw = await collectVisits(urls, (done, total) => setHistoryProgress({ done, total }));
       const mapped = mapVisitsToBookmarks(index.bookmarks, raw.visits, raw.lastVisit);
       setVisits(mapped.visits, mapped.lastVisit);
-      setHistoryLoaded(true);
       pushToast('已读取访问记录');
     } finally {
       setHistoryProgress(null);

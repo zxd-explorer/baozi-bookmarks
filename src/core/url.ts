@@ -60,7 +60,7 @@ export function urlKey(raw: string): string | null {
   const params = [...u.searchParams.entries()].sort(([ak, av], [bk, bv]) =>
     ak === bk ? av.localeCompare(bv) : ak.localeCompare(bk),
   );
-  const query = params.map(([k, v]) => `${k}=${v}`).join('&');
+  const query = params.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
   return `${u.host}${path}${query ? `?${query}` : ''}`;
 }
 

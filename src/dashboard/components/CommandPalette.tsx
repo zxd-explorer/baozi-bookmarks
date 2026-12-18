@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { NAV, useUiStore } from '../store/ui';
 import { useAppStore } from '../store/app';
-import { deriveOverview } from '../../core/overview';
+import { computeOverviewData } from '../../core/overview';
 import { snapshotFromIndex, addSnapshot } from '../../core/snapshots';
 import { filterBookmarks, parseQuery } from '../../core/search';
 import { Dialog } from './Dialog';
@@ -61,7 +61,7 @@ export function CommandPalette() {
       hint: '趋势',
       run: () => {
         const st = useAppStore.getState();
-        const ov = deriveOverview(st.index, st.meta);
+        const ov = computeOverviewData(st.index, st.meta);
         void st.addTrend(ov.score, ov.bookmarkCount).then(() => pushToast('已记录今天的整理度'));
         setOpen(false);
       },

@@ -57,8 +57,10 @@ export interface Stats {
 }
 
 export function isUnclassified(b: FlatBookmark, meta: MetaMap): boolean {
+  const entry = meta[b.urlKey];
+  if (entry?.ignored) return false;
   const rootLevel = b.folderDepth <= 0;
-  const tags = meta[b.urlKey]?.tags ?? [];
+  const tags = entry?.tags ?? [];
   return rootLevel && tags.length === 0;
 }
 

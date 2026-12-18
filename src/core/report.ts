@@ -1,37 +1,32 @@
 import type { MetaMap } from './types';
 import { groupDuplicates } from './dedupe';
-import { findEmptyFolders } from './folder';
 import type { BookmarkIndex } from './types';
-import { deriveOverview } from './overview';
+import { computeOverviewData } from './overview';
 
 export interface ReportInput {
   index: BookmarkIndex;
   meta: MetaMap;
-  broken: number;
+  broken?: number;
   generatedAt?: number;
 }
 
 export function buildMarkdownReport(input: ReportInput): string {
   const dups = groupDuplicates(input.index);
-  const dupExtras = dups.reduce((sum, g) => sum + g.bookmarks.length - 1, 0);
-  const empty = findEmptyFolders(input.index).length;
-  const ov = deriveOverview(input.index, input.meta, {
-    broken: input.broken,
-    dup: dupExtras,
-    emptyFolders: empty,
-  });
+  const data = computeOverviewData(input.index, input.meta);
+  const dupExtras = data.dup;
+  const empty = data.emptyFolders;
   const lines = [
     '# 包子书签整理报告',
     '',
     `生成时间：${new Date(input.generatedAt ?? Date.now()).toLocaleString('zh-CN')}`,
     '',
-    `- 书签总数：${ov.bookmarkCount}`,
-    `- 文件夹总数：${ov.folderCount}`,
-    `- 整理度：${ov.score} / 100`,
-    `- 失效链接：${input.broken}`,
+    `- 书签总数：${data.bookmarkCount}`,
+    `- 文件夹总数：${data.folderCount}`,
+    `- 整理度：${data.score} / 100`,
+    `- 失效链接：${data.broken}`,
     `- 重复书签：${dupExtras}`,
     `- 空文件夹：${empty}`,
-    `- 未归类书签：${ov.unclassified}`,
+    `- 未归类书签：${data.unclassified}`,
     '',
     '## 重复书签分组',
     '',

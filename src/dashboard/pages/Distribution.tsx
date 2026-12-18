@@ -46,7 +46,7 @@ export function Distribution() {
     const total = Math.max(1, index.bookmarks.length);
     const https = index.bookmarks.filter((b) => b.url.startsWith('https://')).length;
     const untagged = index.bookmarks.filter((b) => (meta[b.urlKey]?.tags?.length ?? 0) === 0).length;
-    const dead = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length;
+    const dead = index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored && meta[b.urlKey]?.check?.status === 'dead').length;
     const years = new Map<string, number>();
     for (const b of index.bookmarks) {
       const y = b.dateAdded ? String(new Date(b.dateAdded).getFullYear()) : '未知';

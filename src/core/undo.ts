@@ -1,7 +1,8 @@
-export type OpAction = 'delete' | 'move' | 'update' | 'import' | 'restore' | 'flatten' | 'tag' | 'rename';
+export type OpAction = 'delete' | 'move' | 'update' | 'import' | 'restore' | 'flatten' | 'tag' | 'rename' | 'meta';
 
 export interface AffectedItem {
   bookmarkId?: string;
+  folderId?: string;
   parentId?: string;
   index?: number;
   before: unknown;
@@ -33,4 +34,23 @@ export function canUndo(rec: OpRecord): boolean {
 
 export function newOpId(): string {
   return `op-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function remapFolderIds(ops: OpRecord[], idMap: Record<string, string>): OpRecord[] {
+  if (Object.keys(idMap).length === 0) return ops;
+  const mapValue = (value: unknown): unknown => {
+    if (!value || typeof value !== 'object') return value;
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.parentId !== 'string' || !idMap[obj.parentId]) return value;
+    return { ...obj, parentId: idMap[obj.parentId] };
+  };
+  return ops.map((op) => ({
+    ...op,
+    affected: op.affected.map((item) => ({
+      ...item,
+      parentId: typeof item.parentId === 'string' && idMap[item.parentId] ? idMap[item.parentId] : item.parentId,
+      before: mapValue(item.before),
+      after: mapValue(item.after),
+    })),
+  }));
 }

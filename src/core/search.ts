@@ -1,5 +1,6 @@
 import type { BookmarkIndex, FlatBookmark, MetaMap } from './types';
 import { hostOf } from './url';
+import { isUnclassified } from './tree';
 
 export interface SearchQuery {
   text: string;
@@ -55,9 +56,7 @@ export function matchBookmark(q: SearchQuery, b: FlatBookmark, meta: MetaMap, du
   if (q.folder && !b.folderPath.includes(q.folder)) return false;
   if (q.tag && !(m?.tags ?? []).includes(q.tag)) return false;
   if (q.is === 'dead' && m?.check?.status !== 'dead') return false;
-  if (q.is === 'untagged') {
-    if ((m?.tags?.length ?? 0) > 0 || b.folderDepth > 0) return false;
-  }
+  if (q.is === 'untagged' && !isUnclassified(b, meta)) return false;
   if (q.is === 'dup' && (!dups || !dups.has(b.urlKey))) return false;
   if (q.text) {
     const hay = `${b.title} ${b.url} ${b.folderPath}`.toLowerCase();

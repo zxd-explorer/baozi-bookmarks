@@ -52,32 +52,56 @@ export function Transfer() {
 
   const doImport = () => {
     if (!parsed || !preview) return;
-    askConfirm(`导入 ${onlyNew ? preview.newCount : preview.total} 个书签到「导入的书签」？导入前会自动创建恢复点。`, () => {
+    const targetCount = onlyNew ? preview.newCount : preview.total;
+    if (targetCount === 0) {
+      pushToast('没有需要导入的书签');
+      return;
+    }
+    askConfirm(`导入 ${targetCount} 个书签到「导入的书签」？导入前会自动创建恢复点。`, () => {
       void (async () => {
         await snapshotBeforeChange('导入书签前');
-        const barId = await firstRootFolderId();
-        const rootFolder = await findOrCreateFolder(barId, '导入的书签');
-        const affected: { bookmarkId?: string; before: unknown; after: unknown }[] = [];
         const existingKeys = new Set(index.bookmarks.map((b) => b.urlKey).filter(Boolean));
-        const totalToImport = onlyNew ? preview.newCount : preview.total;
-        let doneCount = 0;
-        setImportProgress({ done: 0, total: Math.max(1, totalToImport) });
-        const walk = async (nodes: ParsedNode[], parentId: string): Promise<void> => {
+        const planned: { title: string; url: string; folders: string[] }[] = [];
+        const plan = (nodes: ParsedNode[], folders: string[]): void => {
           for (const node of nodes) {
             if (node.url) {
               const key = urlKey(node.url);
               if (onlyNew && key && existingKeys.has(key)) continue;
-              const id = await createBookmark(parentId, node.title, node.url);
-              doneCount++;
-              setImportProgress({ done: doneCount, total: Math.max(1, totalToImport) });
-              affected.push({ bookmarkId: id, before: null, after: { url: node.url, title: node.title } });
+              if (key) existingKeys.add(key);
+              planned.push({ title: node.title, url: node.url, folders });
             } else if (node.children) {
-              const folderId = await createFolder(parentId, node.title);
-              await walk(node.children, folderId);
+              plan(node.children, [...folders, node.title]);
             }
           }
         };
-        await walk(parsed, rootFolder);
+        plan(parsed, []);
+        if (planned.length === 0) {
+          pushToast('没有需要导入的书签');
+          return;
+        }
+        const barId = await firstRootFolderId();
+        const affected: { bookmarkId?: string; before: unknown; after: unknown }[] = [];
+        const folderIds = new Map<string, string>();
+        let rootFolder: string | null = null;
+        let doneCount = 0;
+        setImportProgress({ done: 0, total: planned.length });
+        for (const item of planned) {
+          if (!rootFolder) rootFolder = await findOrCreateFolder(barId, '导入的书签');
+          let parentId = rootFolder;
+          for (let i = 0; i < item.folders.length; i++) {
+            const key = JSON.stringify(item.folders.slice(0, i + 1));
+            let folderId = folderIds.get(key);
+            if (!folderId) {
+              folderId = await createFolder(parentId, item.folders[i]);
+              folderIds.set(key, folderId);
+            }
+            parentId = folderId;
+          }
+          const id = await createBookmark(parentId, item.title, item.url);
+          doneCount++;
+          setImportProgress({ done: doneCount, total: planned.length });
+          affected.push({ bookmarkId: id, before: null, after: { url: item.url, title: item.title } });
+        }
         const rec = {
           id: newOpId(),
           at: Date.now(),
@@ -117,8 +141,6 @@ export function Transfer() {
       pushToast('JSON 解析失败');
     }
   };
-
-  const brokenCount = index.bookmarks.filter((b) => meta[b.urlKey]?.check?.status === 'dead').length;
 
   return (
     <div className="page">
@@ -188,7 +210,12 @@ export function Transfer() {
                 <span className="text-[var(--text-3)]">
                   共 {preview.total} 条，已存在 {preview.existing} 条
                 </span>
-                <button type="button" className="btn btn-sm btn-primary ml-auto" onClick={doImport}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary ml-auto"
+                  disabled={(onlyNew ? preview.newCount : preview.total) === 0}
+                  onClick={doImport}
+                >
                   导入 {onlyNew ? preview.newCount : preview.total} 条
                 </button>
               </div>
@@ -253,7 +280,7 @@ export function Transfer() {
             <button
               type="button"
               className="btn justify-start"
-              onClick={() => downloadText('包子书签报告.md', buildMarkdownReport({ index, meta, broken: brokenCount }), 'text/markdown')}
+              onClick={() => downloadText('包子书签报告.md', buildMarkdownReport({ index, meta }), 'text/markdown')}
             >
               <Download size={14} aria-hidden />
               导出整理报告

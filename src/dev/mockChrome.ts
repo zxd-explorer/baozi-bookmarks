@@ -220,7 +220,7 @@ function installMock(): void {
   ];
 
   const snapshots: Snapshot[] = [
-    { id: 'snap-demo-1', createdAt: now - 5 * day, bookmarkCount: 36, summary: '手动创建', tree: [], meta: {} },
+    { id: 'snap-demo-1', createdAt: now - 5 * day, bookmarkCount: 36, summary: '手动创建', tree: [clone(root)], meta: clone(meta) },
   ];
 
   storage['baozi.settings'] = settings;
@@ -234,6 +234,16 @@ function installMock(): void {
   storage['baozi.rules'] = rules;
   storage['baozi.smartFolders'] = smartFolders;
   storage['baozi.snapshots'] = snapshots;
+
+  const bookmarkEvents = {
+    created: new Set<() => void>(),
+    removed: new Set<() => void>(),
+    changed: new Set<() => void>(),
+    moved: new Set<() => void>(),
+  };
+  const emitBookmark = (name: keyof typeof bookmarkEvents) => {
+    for (const listener of bookmarkEvents[name]) listener();
+  };
 
   const mockChrome = {
     storage: {
@@ -261,6 +271,22 @@ function installMock(): void {
       },
     },
     bookmarks: {
+      onCreated: {
+        addListener: (fn: () => void) => bookmarkEvents.created.add(fn),
+        removeListener: (fn: () => void) => bookmarkEvents.created.delete(fn),
+      },
+      onRemoved: {
+        addListener: (fn: () => void) => bookmarkEvents.removed.add(fn),
+        removeListener: (fn: () => void) => bookmarkEvents.removed.delete(fn),
+      },
+      onChanged: {
+        addListener: (fn: () => void) => bookmarkEvents.changed.add(fn),
+        removeListener: (fn: () => void) => bookmarkEvents.changed.delete(fn),
+      },
+      onMoved: {
+        addListener: (fn: () => void) => bookmarkEvents.moved.add(fn),
+        removeListener: (fn: () => void) => bookmarkEvents.moved.delete(fn),
+      },
       getTree: async () => [clone(root)],
       get: async (id: string) => {
         const n = findNode(root, id);
@@ -285,6 +311,7 @@ function installMock(): void {
         };
         const idx = obj.index ?? parent.children.length;
         parent.children.splice(Math.max(0, Math.min(idx, parent.children.length)), 0, node);
+        emitBookmark('created');
         return clone(node);
       },
       update: async (id: string, changes: { title?: string; url?: string }) => {
@@ -292,19 +319,23 @@ function installMock(): void {
         if (!n) throw new Error('not found');
         if (changes.title !== undefined) n.title = changes.title;
         if (changes.url !== undefined) n.url = changes.url;
+        emitBookmark('changed');
         return clone(n);
       },
       move: async (id: string, dest: { parentId: string; index?: number }) => {
         const node = findNode(root, id);
+        if (!node) throw new Error('cannot move');
+        if (id === dest.parentId || findNode(node, dest.parentId)) throw new Error('cannot move into own subtree');
         const oldParent = findParent(root, id);
         const newParent = findNode(root, dest.parentId);
-        if (!node || !oldParent || !newParent || !oldParent.children) throw new Error('cannot move');
+        if (!oldParent || !newParent || !oldParent.children) throw new Error('cannot move');
         const i = oldParent.children.indexOf(node);
         if (i >= 0) oldParent.children.splice(i, 1);
         newParent.children = newParent.children ?? [];
         const idx = dest.index ?? newParent.children.length;
         node.parentId = dest.parentId;
         newParent.children.splice(Math.max(0, Math.min(idx, newParent.children.length)), 0, node);
+        emitBookmark('moved');
         return clone(node);
       },
       remove: async (id: string) => {
@@ -312,11 +343,13 @@ function installMock(): void {
         const node = findNode(root, id);
         if (!parent?.children || !node) throw new Error('not found');
         parent.children = parent.children.filter((c) => c.id !== id);
+        emitBookmark('removed');
       },
       removeTree: async (id: string) => {
         const parent = findParent(root, id);
         if (!parent?.children) throw new Error('not found');
         parent.children = parent.children.filter((c) => c.id !== id);
+        emitBookmark('removed');
       },
       search: async (query: string | Record<string, never>) => {
         const all: MockNode[] = [];

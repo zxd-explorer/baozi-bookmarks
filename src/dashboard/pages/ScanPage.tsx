@@ -9,6 +9,7 @@ import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { reasonLabel, statusLabel } from '../../core/scanner/classify';
 import { hostOf } from '../../core/url';
 import { computeTaskCounts } from '../../core/tasks';
+import { newOpId } from '../../core/undo';
 import { waybackUrl } from '../../core/wayback';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
@@ -208,8 +209,20 @@ export function ScanPage() {
   };
 
   const markUsable = (b: FlatBookmark) => {
-    void updateMetaEntry(b.urlKey, { check: { status: 'ok', checkedAt: Date.now() } });
-    pushToast('已标记为能用，下次扫描不会再判失效');
+    const prevCheck = meta[b.urlKey]?.check ?? null;
+    void (async () => {
+      const nextCheck = { status: 'ok' as const, checkedAt: Date.now() };
+      await updateMetaEntry(b.urlKey, { check: nextCheck });
+      await pushOp({
+        id: newOpId(),
+        at: Date.now(),
+        action: 'meta',
+        summary: `标记为其实能用「${b.title || b.url}」`,
+        affected: [{ before: { urlKey: b.urlKey, check: prevCheck }, after: { urlKey: b.urlKey, check: nextCheck } }],
+      });
+      await pushAudit({ at: Date.now(), action: 'meta', count: 1, summary: `标记为其实能用：${b.title || b.url}` });
+      pushToast('已标记为能用，下次扫描不会再判失效');
+    })();
   };
 
   const ignoreSelected = (g: Group) => {

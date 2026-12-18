@@ -4,9 +4,10 @@ import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { planAllRules, planRule } from '../../core/rules';
 import { buildNlCommandPrompt, callChat, parseNlCommand, type NlCommand } from '../../core/ai/providers';
-import { findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
+import { findOrCreateFolderPath, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { moveBookmarksWithRecord, tagBookmarksWithRecord, deleteBookmarksWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
+import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { filterBookmarks, parseQuery } from '../../core/search';
 import { downloadText } from '../lib/download';
 import type { FlatBookmark, Rule } from '../../core/types';
@@ -60,9 +61,18 @@ export function RulesPage() {
   const [nlPreview, setNlPreview] = useState<{ cmd: NlCommand; targets: FlatBookmark[] } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
-  const aiReady = Boolean(settings.ai.baseUrl && settings.ai.apiKey && settings.ai.model);
+  const aiReady = isAiReady(settings);
 
   const plans = useMemo(() => planAllRules(rules, index), [rules, index]);
+
+  const resolveRuleFolder = async (path: string): Promise<string> => {
+    const parts = path.split('/').map((part) => part.trim()).filter(Boolean);
+    const rootFolder = parts[0] ? useAppStore.getState().index.folders.find((f) => f.depth === 0 && f.title === parts[0]) : undefined;
+    if (rootFolder) {
+      return parts.length === 1 ? rootFolder.id : findOrCreateFolderPath(rootFolder.id, parts.slice(1).join('/'));
+    }
+    return findOrCreateFolderPath(await firstRootFolderId(), path);
+  };
 
   const resetForm = () => {
     setEditId(null);
@@ -157,7 +167,6 @@ export function RulesPage() {
         let nextMeta = { ...meta };
         let moved = 0;
         let tagged = 0;
-        const rootId = await firstRootFolderId();
         for (const rule of rules) {
           if (!rule.enabled) continue;
           const items = planRule(rule, index);
@@ -169,7 +178,7 @@ export function RulesPage() {
             tagged += res.record.affected.length;
           }
           if (rule.action.folder) {
-            const folderId = await findOrCreateFolder(rootId, rule.action.folder);
+            const folderId = await resolveRuleFolder(rule.action.folder);
             const rec = await moveBookmarksWithRecord(items.map((i) => i.bookmark), folderId);
             await pushOp(rec);
             moved += items.length;
@@ -185,10 +194,7 @@ export function RulesPage() {
 
   const previewNl = async () => {
     if (!nl.trim()) return;
-    if (!aiReady) {
-      pushToast('先去设置页填好 AI 接口和模型名');
-      return;
-    }
+    if (!(await ensureAiReady(settings, pushToast))) return;
     setBusy(true);
     try {
       const content = await callChat(settings.ai, buildNlCommandPrompt(nl));
@@ -234,7 +240,7 @@ export function RulesPage() {
       void (async () => {
         await snapshotBeforeChange('自然语言指令前');
         if (cmd.action === 'move' && cmd.to) {
-          const folderId = await findOrCreateFolder(await firstRootFolderId(), cmd.to);
+          const folderId = await resolveRuleFolder(cmd.to);
           const rec = await moveBookmarksWithRecord(targets, folderId);
           await pushOp(rec);
         } else if (cmd.action === 'tag' && cmd.tag) {

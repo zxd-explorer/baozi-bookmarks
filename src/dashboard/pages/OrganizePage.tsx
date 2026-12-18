@@ -5,9 +5,9 @@ import { useUiStore } from '../store/ui';
 import { callChat } from '../../core/ai/providers';
 import { buildOrganizePrompt, countTaxonomy, flattenTaxonomyPaths, parseTaxonomy, type TaxonomyNode } from '../../core/organize';
 import { bookmarksInFolder } from '../../core/bookmarks-view';
-import { hasHostPermission, requestHostPermission } from '../lib/permissions';
-import { createFolder, findOrCreateFolder, firstRootFolderId, removeFolderTree } from '../lib/chrome-bookmarks';
-import { moveBookmarksWithRecord } from '../lib/ops';
+import { requestHostPermission } from '../lib/permissions';
+import { findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
+import { deleteFolderTreesWithRecord, moveBookmarksWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { findEmptyFolders } from '../../core/folder';
 import { PageHeader } from '../components/PageHeader';
@@ -45,7 +45,7 @@ export function OrganizePage() {
       pushToast('先去设置页填好 AI 接口和模型名');
       return;
     }
-    const ok = (await hasHostPermission()) || (await requestHostPermission());
+    const ok = await requestHostPermission();
     if (!ok) {
       pushToast('没有获得访问 AI 服务地址的权限');
       return;
@@ -125,7 +125,7 @@ export function OrganizePage() {
         const ensurePath = async (path: string): Promise<string> => {
           const cached = folderIdByPath.get(path);
           if (cached) return cached;
-          const parts = path.split('/');
+          const parts = path.split('/').filter(Boolean);
           let parent = rootId;
           let acc = '';
           for (const part of parts) {
@@ -135,17 +135,25 @@ export function OrganizePage() {
               parent = existing;
               continue;
             }
-            const created = await createFolder(parent, part);
-            folderIdByPath.set(acc, created);
-            parent = created;
+            const id = await findOrCreateFolder(parent, part);
+            folderIdByPath.set(acc, id);
+            parent = id;
           }
           return parent;
         };
         let moved = 0;
+        const affectedSourceFolders = new Set<string>();
         for (const { path, bookmarkIds } of paths) {
-          const targetFolder = await ensurePath(path);
           const targets = index.bookmarks.filter((b) => bookmarkIds.includes(b.id));
           if (targets.length === 0) continue;
+          for (const b of targets) {
+            let folder = index.foldersById.get(b.folderId);
+            while (folder && folder.depth >= 1) {
+              affectedSourceFolders.add(folder.id);
+              folder = index.foldersById.get(folder.parentId);
+            }
+          }
+          const targetFolder = await ensurePath(path);
           const rec = await moveBookmarksWithRecord(targets, targetFolder);
           await pushOp(rec);
           moved += targets.length;
@@ -154,12 +162,19 @@ export function OrganizePage() {
         const after = useAppStore.getState().index;
         const scopeFolder = scopeId === 'all' ? null : after.foldersById.get(scopeId);
         const emptyInScope = findEmptyFolders(after).filter(
-          (f) => f.depth >= 1 && (!scopeFolder || f.path.startsWith(`${scopeFolder.path}/`)),
+          (f) =>
+            affectedSourceFolders.has(f.id) &&
+            (!scopeFolder || f.path.startsWith(`${scopeFolder.path}/`)),
         );
-        for (const f of emptyInScope) await removeFolderTree(f.id).catch(() => {});
-        await pushAudit({ at: Date.now(), action: 'organize', count: moved, summary: `AI 整理：移动 ${moved} 条书签，删除 ${emptyInScope.length} 个空目录` });
+        const result = await deleteFolderTreesWithRecord(after, emptyInScope.map((f) => f.id));
+        for (const delRec of result.records) {
+          await pushOp(delRec);
+          await pushAudit({ at: Date.now(), action: 'delete', count: delRec.affected.length, summary: delRec.summary });
+        }
+        if (result.deleted > 0) await reload();
+        await pushAudit({ at: Date.now(), action: 'organize', count: moved, summary: `AI 整理：移动 ${moved} 条书签，删除 ${result.deleted} 个空目录` });
         setTaxonomy(null);
-        pushToast(`已分配 ${moved} 条书签，删除 ${emptyInScope.length} 个空目录`);
+        pushToast(`已分配 ${moved} 条书签，删除 ${result.deleted} 个空目录`);
       })();
     }, true);
   };

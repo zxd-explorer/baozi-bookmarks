@@ -1,7 +1,40 @@
 import type { AffectedItem, OpRecord } from '../../core/undo';
 import { newOpId } from '../../core/undo';
-import type { FlatBookmark, MetaMap } from '../../core/types';
-import { createBookmark, createFolder, moveBookmark, removeBookmark, updateBookmark } from './chrome-bookmarks';
+import type { BookmarkIndex, FlatBookmark, MetaMap } from '../../core/types';
+import { collectFolderTree, topmostFolders } from '../../core/folder';
+import { createBookmark, createFolder, moveBookmark, removeBookmark, removeFolderTree, updateBookmark } from './chrome-bookmarks';
+
+export async function deleteFolderTreesWithRecord(
+  index: BookmarkIndex,
+  ids: Iterable<string>,
+): Promise<{ records: OpRecord[]; deleted: number; failed: number }> {
+  const roots = topmostFolders(index, ids);
+  const records: OpRecord[] = [];
+  let deleted = 0;
+  let failed = 0;
+  for (const root of roots) {
+    const tree = collectFolderTree(index, [root.id]);
+    try {
+      await removeFolderTree(root.id);
+    } catch {
+      failed++;
+      continue;
+    }
+    deleted += tree.length;
+    records.push({
+      id: newOpId(),
+      at: Date.now(),
+      action: 'delete',
+      summary: tree.length > 1 ? `删除空文件夹「${root.title}」及 ${tree.length - 1} 个子目录` : `删除空文件夹「${root.title}」`,
+      affected: tree.map((f) => ({
+        folderId: f.id,
+        before: { parentId: f.parentId, title: f.title, isFolder: true, folderPath: f.path },
+        after: null,
+      })),
+    });
+  }
+  return { records, deleted, failed };
+}
 
 export async function deleteBookmarksWithRecord(bookmarks: FlatBookmark[]): Promise<OpRecord> {
   const affected: AffectedItem[] = [];
@@ -99,8 +132,14 @@ async function currentBookmark(id: string): Promise<chrome.bookmarks.BookmarkTre
   }
 }
 
-export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<MetaMap> {
+export interface UndoResult {
+  meta: MetaMap;
+  folderIdMap: Record<string, string>;
+}
+
+export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResult> {
   let nextMeta = meta;
+  const folderIdMap: Record<string, string> = {};
   if (rec.action === 'delete') {
     for (const item of rec.affected) {
       const before = item.before as {
@@ -110,10 +149,13 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<MetaMap>
         isFolder?: boolean;
       };
       if (!before || !before.parentId) continue;
+      const mappedParent = folderIdMap[before.parentId] ?? before.parentId;
       if (before.isFolder) {
-        await createFolder(before.parentId, before.title ?? '未命名').catch(() => {});
+        const oldId = item.folderId ?? item.bookmarkId;
+        const newId = await createFolder(mappedParent, before.title ?? '未命名');
+        if (oldId) folderIdMap[oldId] = newId;
       } else if (before.url) {
-        await createBookmark(before.parentId, before.title ?? '', before.url).catch(() => {});
+        await createBookmark(mappedParent, before.title ?? '', before.url);
       }
     }
   } else if (rec.action === 'move') {
@@ -123,7 +165,7 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<MetaMap>
       const after = item.after as { parentId: string } | null;
       const node = await currentBookmark(item.bookmarkId);
       if (!node || !after || node.parentId !== after.parentId) continue;
-      await moveBookmark(item.bookmarkId, before.parentId).catch(() => {});
+      await moveBookmark(item.bookmarkId, before.parentId);
     }
   } else if (rec.action === 'update' || rec.action === 'rename') {
     for (const item of rec.affected) {
@@ -134,7 +176,7 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<MetaMap>
       if (!node || !after) continue;
       const unchanged = (after.title === undefined || node.title === after.title) && (after.url === undefined || node.url === after.url);
       if (!unchanged) continue;
-      await updateBookmark(item.bookmarkId, before).catch(() => {});
+      await updateBookmark(item.bookmarkId, before);
     }
   } else if (rec.action === 'tag') {
     nextMeta = { ...nextMeta };
@@ -145,6 +187,19 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<MetaMap>
       if (after && JSON.stringify(entry.tags ?? []) !== JSON.stringify(after.tags)) continue;
       nextMeta[before.urlKey] = { ...entry, tags: before.tags };
     }
+  } else if (rec.action === 'meta') {
+    nextMeta = { ...nextMeta };
+    for (const item of rec.affected) {
+      const before = item.before as { urlKey?: string; check?: MetaMap[string]['check'] | null } | null;
+      const after = item.after as { urlKey?: string; check?: MetaMap[string]['check'] | null } | null;
+      if (!before?.urlKey || !after || before.urlKey !== after.urlKey) continue;
+      const entry = nextMeta[before.urlKey] ?? {};
+      if (JSON.stringify(entry.check ?? null) !== JSON.stringify(after.check ?? null)) continue;
+      const restored = { ...entry };
+      if (before.check === null || before.check === undefined) delete restored.check;
+      else restored.check = before.check;
+      nextMeta[before.urlKey] = restored;
+    }
   } else if (rec.action === 'import') {
     for (const item of rec.affected) {
       if (item.bookmarkId) {
@@ -154,5 +209,5 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<MetaMap>
   } else if (rec.action === 'restore') {
     // restore creates its own safety snapshot before running; nothing to reverse here
   }
-  return nextMeta;
+  return { meta: nextMeta, folderIdMap };
 }
