@@ -228,7 +228,7 @@ export function OrganizePage() {
                 取消
               </button>
             )}
-            <span className="text-xs text-[var(--text-3)]">范围内 {scopeBookmarks.length} 条（内网地址不发送）</span>
+            <span className="text-xs text-[var(--text-3)]">将处理 {scopeBookmarks.length} 条（内网地址不会上传）</span>
           </div>
         </Section>
 

@@ -294,9 +294,9 @@ export function BookmarksPage() {
     });
   };
 
-  const statusLabelOf = (b: FlatBookmark): { text: string; tone: 'ok' | 'danger' | 'accent' | 'muted' } => {
+  const statusLabelOf = (b: FlatBookmark): { text: string; tone: 'ok' | 'danger' | 'accent' | 'muted' | 'purple' } => {
     const entry = meta[b.urlKey];
-    if (dupKeys.has(b.urlKey)) return { text: '重复', tone: 'accent' };
+    if (dupKeys.has(b.urlKey)) return { text: '重复', tone: 'purple' };
     const st = entry?.check?.status;
     if (st === 'dead') return { text: '失效', tone: 'danger' };
     if (st === 'needs-review' || st === 'redirected') return { text: '待确认', tone: 'accent' };
@@ -407,7 +407,7 @@ export function BookmarksPage() {
             </div>
 
             {selected.size > 0 && (
-              <div className="card card-sub">
+              <div className="card card-sub sticky bottom-4 z-20">
                 <div className="card-body flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium">已选 {selected.size} 条</span>
                   <select
@@ -547,7 +547,7 @@ export function BookmarksPage() {
                                         {t}
                                       </span>
                                     ))}
-                                    <span className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : ''}`}>
+                                    <span className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'purple' ? 'badge-purple' : ''}`}>
                                       {st.text}
                                     </span>
                                   </span>
@@ -565,7 +565,7 @@ export function BookmarksPage() {
                                   ))}
                                 </span>
                                 <span className="w-16">
-                                  <span className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'danger' ? 'badge-danger' : ''}`}>
+                                  <span className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'danger' ? 'badge-danger' : st.tone === 'purple' ? 'badge-purple' : ''}`}>
                                     {st.text}
                                   </span>
                                 </span>

@@ -136,3 +136,20 @@ describe('similar folders and tag colors', () => {
     expect(html).toContain('https://example.com/?a=1&amp;b=2');
   });
 });
+
+import { reasonHint } from './scanner/classify';
+import { keepReason } from './changes';
+
+describe('human copy helpers', () => {
+  it('gives hints for reasons', () => {
+    expect(reasonHint('not_found')).toContain('已删除');
+    expect(reasonHint('login')).toContain('其实能用');
+    expect(reasonHint('unknown')).toBe('');
+  });
+
+  it('explains why to keep one duplicate', () => {
+    expect(keepReason(['https://www.example.com/a?utm_source=x', 'https://example.com/a'], [1, 2], [0, 0])).toContain('跟踪参数');
+    expect(keepReason(['https://example.com/a', 'https://example.com/a/'], [1, 2], [0, 0])).toContain('斜杠');
+    expect(keepReason(['https://a.com/', 'https://a.com/'], [1, 2], [5, 0])).toContain('访问');
+  });
+});

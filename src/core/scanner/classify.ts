@@ -96,3 +96,38 @@ export function statusLabel(status: CheckStatus): string {
 export function shouldSkipScan(url: string, isIntranet: (u: string) => boolean, hasCreds: (u: string) => boolean): boolean {
   return isIntranet(url) || hasCreds(url);
 }
+
+export function reasonHint(code?: string): string {
+  switch (code) {
+    case 'not_found':
+    case 'gone':
+      return '页面可能已删除，可删除或留档';
+    case 'login':
+      return '可能需要登录，确认可用请点「其实能用」';
+    case 'forbidden':
+      return '网站拒绝访问，确认可用请点「其实能用」';
+    case 'rate_limit':
+      return '被网站限流，建议稍后重试';
+    case 'timeout':
+      return '网络慢或服务器无响应，可稍后重新检测';
+    case 'refused':
+    case 'dns':
+      return '连不上网站，可能是网络或 VPN 问题';
+    case 'server_error':
+      return '网站暂时故障，可稍后重试';
+    case 'homepage':
+      return '跳到了首页，原页面可能已删除';
+    case 'loop':
+      return '网址反复跳转，可能配置错误';
+    case 'insecure':
+      return '跳到了不安全的 http 页面';
+    case 'cert':
+      return '证书有问题，可能不安全';
+    case 'intranet':
+      return '内网地址，已跳过';
+    case 'credentials':
+      return '带登录凭据的链接，已跳过';
+    default:
+      return '';
+  }
+}

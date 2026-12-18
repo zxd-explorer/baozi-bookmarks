@@ -165,3 +165,20 @@ export function duplicateExplain(urls: string[]): string[] {
   if (reasons.length === 0) reasons.push('规范化后网址相同');
   return reasons;
 }
+
+export function keepReason(urls: string[], dates: (number | undefined)[], visits: (number | undefined)[]): string {
+  const reasons = duplicateExplain(urls);
+  if (reasons.some((r) => r.includes('跟踪参数'))) return '地址更简洁（无跟踪参数）';
+  if (reasons.some((r) => r.includes('www'))) return '主域名（无 www 前缀）';
+  if (reasons.some((r) => r.includes('协议'))) return 'https 地址更安全';
+  if (reasons.some((r) => r.includes('末尾斜杠'))) return '路径更规范（无多余斜杠）';
+  if (reasons.some((r) => r.includes('锚点'))) return '地址更简洁（无锚点）';
+  const vs = visits.filter((v): v is number => typeof v === 'number');
+  if (vs.some((v) => v > 0)) return '访问次数最多';
+  const ds = dates.filter((d): d is number => typeof d === 'number');
+  if (ds.length > 1) {
+    const diffDays = Math.round(Math.abs(Math.max(...ds) - Math.min(...ds)) / 86400000);
+    return diffDays > 0 ? `最早添加（早于另一条 ${diffDays} 天）` : '最早添加';
+  }
+  return '地址更规范';
+}

@@ -118,7 +118,7 @@ export function Distribution() {
                     >
                       {key}
                     </button>
-                    <div className="h-3 overflow-hidden rounded-full" style={{ background: 'var(--sub)' }}>
+                    <div className="h-2.5 overflow-hidden rounded-full" style={{ background: 'var(--sub)' }}>
                       <div className="h-full rounded-full" style={{ width: `${(count / max) * 100}%`, background: 'var(--accent)' }} />
                     </div>
                     <div className="text-right text-xs tabular-nums text-[var(--text-2)]">

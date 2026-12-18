@@ -49,9 +49,15 @@ export function toHash(r: Route): string {
   return `#/${r}`;
 }
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface ToastItem {
   id: number;
   text: string;
+  action?: ToastAction;
 }
 
 export interface ConfirmState {
@@ -75,7 +81,7 @@ export interface UiState {
   confirm: ConfirmState | null;
   paletteOpen: boolean;
   setRoute: (r: Route) => void;
-  pushToast: (text: string) => void;
+  pushToast: (text: string, action?: ToastAction) => void;
   dismissToast: (id: number) => void;
   askConfirm: (text: string, onOk: () => void, danger?: boolean) => void;
   closeConfirm: () => void;
@@ -107,10 +113,10 @@ export const useUiStore = create<UiState>((set, get) => ({
       location.hash = toHash(route);
     }
   },
-  pushToast: (text) => {
+  pushToast: (text, action) => {
     const id = toastSeq++;
-    set({ toasts: [...get().toasts, { id, text }] });
-    setTimeout(() => get().dismissToast(id), 3200);
+    set({ toasts: [...get().toasts, { id, text, action }] });
+    setTimeout(() => get().dismissToast(id), action ? 6000 : 3200);
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   askConfirm: (text, onOk, danger = false) => set({ confirm: { text, onOk, danger } }),

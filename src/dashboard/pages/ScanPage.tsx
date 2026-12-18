@@ -6,7 +6,7 @@ import { useUiStore } from '../store/ui';
 import { hasHostPermission, requestHostPermission } from '../lib/permissions';
 import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
-import { reasonLabel, statusLabel } from '../../core/scanner/classify';
+import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classify';
 import { hostOf } from '../../core/url';
 import { computeTaskCounts } from '../../core/tasks';
 import { newOpId } from '../../core/undo';
@@ -40,6 +40,7 @@ export function ScanPage() {
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const undo = useAppStore((s) => s.undo);
 
   const scan = useScanStore();
   const hydrate = useScanStore((s) => s.hydrate);
@@ -49,6 +50,7 @@ export function ScanPage() {
   const [reasonFilter, setReasonFilter] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [scope, setScope] = useState<Set<string>>(new Set(['dead']));
+  const [groupFilter, setGroupFilter] = useState<string>('all');
 
   const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta]);
 
@@ -182,7 +184,7 @@ export function ScanPage() {
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
         setSelected(new Set());
         await reload();
-        pushToast(`已删除 ${targets.length} 个书签`);
+        pushToast(`已删除 ${targets.length} 个书签`, { label: '撤销', run: () => void undo(rec.id) });
       })();
     }, true);
   };
@@ -262,7 +264,10 @@ export function ScanPage() {
     tone: st === 'dead' ? 'var(--danger)' : st === 'ok' ? 'var(--ok)' : 'var(--text)',
   }));
 
+  const renderGroupFilter = (g: Group): boolean => groupFilter === 'all' || groupFilter === g;
+
   const renderGroup = (g: Group, title: string) => {
+    if (!renderGroupFilter(g)) return null;
     const items = visible(g);
     if (items.length === 0) return null;
     const ids = items.map((b) => b.id);
@@ -281,6 +286,9 @@ export function ScanPage() {
                 <button type="button" className="btn btn-sm btn-danger" disabled={count === 0} onClick={removeSelected}>
                   <Trash2 size={13} aria-hidden />
                   删除所选{count > 0 ? ` ${count}` : ''}
+                </button>
+                <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
+                  重新检测
                 </button>
                 <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
                   忽略
@@ -331,12 +339,15 @@ export function ScanPage() {
                       {result?.code ? <span>HTTP {result.code}</span> : null}
                       {g === 'redirected' && result?.finalUrl ? <span>新地址：{result.finalUrl}</span> : null}
                     </span>
+                    {g !== 'redirected' && reasonHint(result?.reasonCode) && (
+                      <span className="block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
+                    )}
                   </span>
                 </label>
                 <div className="flex shrink-0 items-center gap-2">
                   {g === 'dead' && waybackUrl(b.url) && (
                     <button type="button" className="btn btn-sm" onClick={() => void chrome.tabs.create({ url: waybackUrl(b.url)! })}>
-                      快照
+                      查看快照
                     </button>
                   )}
                   {g === 'redirected' && result?.finalUrl && (
@@ -430,12 +441,19 @@ export function ScanPage() {
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             {statCards.map((c) => (
-              <div key={c.st} className="stat-tile !p-4">
+              <button
+                key={c.st}
+                type="button"
+                onClick={() => setGroupFilter(groupFilter === c.st ? 'all' : c.st)}
+                className="stat-tile !p-4 text-left"
+                style={groupFilter === c.st ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px var(--accent-soft)' } : undefined}
+                aria-pressed={groupFilter === c.st}
+              >
                 <div className="label">{c.label}</div>
                 <div className="value !text-2xl" style={{ color: c.count > 0 ? c.tone : 'var(--text-3)' }}>
                   {c.count}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
 
@@ -472,7 +490,7 @@ export function ScanPage() {
 
           {renderGroup('dead', '打不开的书签')}
           {renderGroup('redirected', '网址已搬家')}
-          {renderGroup('needs-review', '疑似失效，需人工确认')}
+          {renderGroup('needs-review', '需要你确认是否可用')}
 
           {byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length === 0 && (
             <div className="empty-state">还没有需要处理的链接</div>

@@ -23,6 +23,7 @@ export function Folders() {
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
+  const undo = useAppStore((s) => s.undo);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const meta = useAppStore((s) => s.meta);
   const setMeta = useAppStore((s) => s.setMeta);
@@ -49,7 +50,8 @@ export function Folders() {
         setSelectedEmpty(new Set());
         await reload();
         const failedText = result.failed > 0 ? `，${result.failed} 个失败` : '';
-        pushToast(`已删除 ${result.deleted} 个空文件夹${failedText}`);
+        const lastRec = result.records[result.records.length - 1];
+        pushToast(`已删除 ${result.deleted} 个空文件夹${failedText}`, lastRec ? { label: '撤销', run: () => void undo(lastRec.id) } : undefined);
       })();
     }, true);
   };
@@ -290,7 +292,7 @@ export function Folders() {
                   <div key={f.id} className="row">
                     <span className="truncate text-sm">{f.path}</span>
                     <button type="button" className="btn btn-sm" onClick={() => mergeSingle(f.id, f.parentId)}>
-                      合并到上级
+                      合并到「{index.foldersById.get(f.parentId)?.title ?? '上级'}」
                     </button>
                   </div>
                 ))}
@@ -302,7 +304,7 @@ export function Folders() {
             title={`深层书签提到上一层 ${flattenMoves.length} 条`}
             action={
               flattenMoves.length > 0 && (
-                <button type="button" className="btn btn-sm btn-danger" onClick={applyFlatten}>
+                <button type="button" className="btn btn-sm btn-danger" title="执行前会确认，可撤销" onClick={applyFlatten}>
                   提到顶层
                 </button>
               )
@@ -324,7 +326,7 @@ export function Folders() {
                         <span className="min-w-0">
                           <span className="block truncate text-sm">{mv.bookmark.title || mv.bookmark.url}</span>
                           <span className="block truncate text-xs text-[var(--text-3)]">
-                            {mv.bookmark.folderPath} → {target?.path ?? '顶层'}，标签 {mv.tag}
+                            {mv.bookmark.folderPath} → {target?.path ?? '顶层'}，将新增标签：{mv.tag}
                           </span>
                         </span>
                       </div>
@@ -335,9 +337,9 @@ export function Folders() {
             )}
           </Section>
 
-          <Section title={`同义文件夹合并 ${mergeGroups.length} 组`}>
+          <Section title={`同类文件夹合并 ${mergeGroups.length} 组`}>
             {mergeGroups.length === 0 ? (
-              <EmptyState icon={Layers} title="没有同义文件夹" />
+              <EmptyState icon={Layers} title="没有可合并的同类文件夹" />
             ) : (
               <div className="panel">
                 {mergeGroups.map((g) => (

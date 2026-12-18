@@ -752,7 +752,7 @@ html.dark .tag-c7 { background: rgba(236, 72, 153, 0.18); color: #f9a8d4; }
 }
 .search-field:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15);
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.18);
 }
 .search-field input {
   flex: 1;
@@ -783,4 +783,13 @@ html.dark .tag-c7 { background: rgba(236, 72, 153, 0.18); color: #f9a8d4; }
 .badge-danger {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.badge-purple {
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+}
+html.dark .badge-purple {
+  background: rgba(139, 92, 246, 0.22);
+  color: #c4b5fd;
 }

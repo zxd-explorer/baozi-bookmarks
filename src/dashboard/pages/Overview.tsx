@@ -8,6 +8,10 @@ import { barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
 import { ThreeState } from '../components/ThreeState';
 import { createBookmark, createFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { PageHeader } from '../components/PageHeader';
+import { groupDuplicates, pickKeep } from '../../core/dedupe';
+import { findEmptyFolders } from '../../core/folder';
+import { deleteBookmarksWithRecord, deleteFolderTreesWithRecord, updateBookmarkWithRecord } from '../lib/ops';
+import { snapshotBeforeChange } from '../lib/autoSnapshot';
 
 export function Overview() {
   const index = useAppStore((s) => s.index);
@@ -21,6 +25,9 @@ export function Overview() {
   const setRoute = useUiStore((s) => s.setRoute);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const visits = useAppStore((s) => s.visits);
+  const pushOp = useAppStore((s) => s.pushOp);
+  const pushAudit = useAppStore((s) => s.pushAudit);
   const [demoBusy, setDemoBusy] = useState(false);
 
   const data = useMemo(() => {
@@ -50,6 +57,56 @@ export function Overview() {
 
   const totalPending = data.broken + data.dup + data.empty + data.ov.unclassified + data.redirected + data.needsReview;
   const scoreColor = data.ov.score >= 80 ? 'var(--ok)' : data.ov.score >= 50 ? 'var(--warn)' : 'var(--danger)';
+  const scoreLabel = data.ov.score >= 80 ? '良好' : data.ov.score >= 50 ? '一般' : '较差';
+  const scannedPct = data.ov.bookmarkCount > 0 ? Math.round(((data.ov.bookmarkCount - data.unscanned) / data.ov.bookmarkCount) * 100) : 0;
+
+  const safeClean = () => {
+    const dupToDelete = groupDuplicates(index).flatMap((g) => {
+      const keep = pickKeep(g.bookmarks, visits);
+      return g.bookmarks.filter((b) => b.id !== keep.id);
+    });
+    const empty = findEmptyFolders(index);
+    const redirected = index.bookmarks.filter((b) => {
+      const c = meta[b.urlKey]?.check;
+      return c?.status === 'redirected' && !!c.finalUrl;
+    });
+    if (dupToDelete.length + empty.length + redirected.length === 0) {
+      pushToast('没有可安全清理的项目');
+      return;
+    }
+    askConfirm(
+      `安全清理：删除 ${dupToDelete.length} 条重复书签、${empty.length} 个空文件夹，更新 ${redirected.length} 条搬家网址（疑似失效不动）。执行前自动创建恢复点。`,
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('安全清理前');
+          let deleted = 0;
+          let updated = 0;
+          let folders = 0;
+          if (dupToDelete.length > 0) {
+            const rec = await deleteBookmarksWithRecord(dupToDelete);
+            await pushOp(rec);
+            deleted = dupToDelete.length;
+          }
+          for (const b of redirected) {
+            const finalUrl = meta[b.urlKey]?.check?.finalUrl;
+            if (!finalUrl) continue;
+            const rec = await updateBookmarkWithRecord(b, { url: finalUrl });
+            await pushOp(rec);
+            updated++;
+          }
+          if (empty.length > 0) {
+            const res = await deleteFolderTreesWithRecord(index, empty.map((f) => f.id));
+            for (const r of res.records) await pushOp(r);
+            folders = res.deleted;
+          }
+          await pushAudit({ at: Date.now(), action: 'safe-clean', count: deleted + updated + folders, summary: `安全清理：删 ${deleted} 条重复、${folders} 个空文件夹、更新 ${updated} 条网址` });
+          await reload();
+          pushToast(`安全清理完成：删 ${deleted} 条重复、${folders} 个空文件夹、更新 ${updated} 条网址`);
+        })();
+      },
+      true,
+    );
+  };
   const noBookmarks = data.ov.bookmarkCount === 0;
 
   return (
@@ -99,6 +156,11 @@ export function Overview() {
             加载示例数据
           </button>
         )}
+        {data.ov.bookmarkCount > 0 && data.dup + data.empty + data.redirected > 0 && (
+          <button type="button" className="btn" onClick={safeClean}>
+            安全清理
+          </button>
+        )}
         <button type="button" className="btn btn-primary" onClick={() => setRoute('scan')}>
           <Play size={14} strokeWidth={1.75} aria-hidden />
           开始扫描
@@ -139,7 +201,7 @@ export function Overview() {
             <div className="label">整理度</div>
             <div className="value">
               {noBookmarks ? '--' : data.ov.score}
-              {!noBookmarks && <span className="ml-1.5 text-sm font-normal text-[var(--text-3)]">/ 100</span>}
+              {!noBookmarks && <span className="ml-1.5 text-sm font-normal text-[var(--text-3)]">/ 100 · {scoreLabel}</span>}
             </div>
             <div className="progress mt-4">
               <span style={{ width: `${noBookmarks ? 0 : data.ov.score}%`, background: scoreColor }} />
@@ -150,6 +212,17 @@ export function Overview() {
               <span>空文件夹 {data.empty}</span>
               <span>未归类 {data.ov.unclassified}</span>
             </div>
+            {!noBookmarks && (
+              <details className="mt-2 text-xs text-[var(--text-3)]">
+                <summary className="cursor-pointer">扣分明细</summary>
+                <ul className="mt-1 space-y-0.5">
+                  <li>失效 {data.broken} 条 × 3 = -{data.broken * 3}</li>
+                  <li>重复 {data.dup} 条 × 2 = -{data.dup * 2}</li>
+                  <li>空文件夹 {data.empty} 个 × 1 = -{data.empty}</li>
+                  <li>未归类 {data.ov.unclassified} 条 × 1 = -{data.ov.unclassified}</li>
+                </ul>
+              </details>
+            )}
           </div>
           <div className="stat-tile">
             <Bookmark size={46} strokeWidth={1.25} className="watermark" aria-hidden />
@@ -162,10 +235,10 @@ export function Overview() {
             <div className="label">书签栏顶层</div>
             <div className="value">{data.barCount}</div>
             <div className="footer text-xs text-[var(--text-3)]">
+              <span>{data.barCount} 条</span>
               <span className={`badge ${data.polluted ? 'badge-accent' : 'badge-ok'}`}>
-                {data.polluted ? '偏多' : '清爽'}
+                {data.polluted ? `偏多（建议不超过 ${BAR_LIMIT} 条）` : '清爽'}
               </span>
-              <span>建议不超过 {BAR_LIMIT} 条</span>
             </div>
           </div>
         </div>
@@ -242,17 +315,19 @@ export function Overview() {
         </section>
 
         {data.unscanned > 0 && (
-          <button
-            type="button"
-            onClick={() => setRoute('scan')}
-            className="flex items-center justify-between gap-2 rounded-[var(--radius)] px-4 py-3 text-left text-xs text-[var(--text-3)] transition-colors hover:bg-[var(--sub)]"
-            style={{ border: '1px dashed var(--border-strong)' }}
-          >
-            <span className="flex items-center gap-2">
-              <Play size={13} strokeWidth={1.75} aria-hidden />
-              还有 {data.unscanned} 条书签没扫描过
-            </span>
-            <span>去扫描 →</span>
+          <button type="button" onClick={() => setRoute('scan')} className="card text-left transition-colors hover:bg-[var(--sub)]">
+            <div className="card-body">
+              <div className="mb-2 flex items-center justify-between text-xs text-[var(--text-3)]">
+                <span className="flex items-center gap-2">
+                  <Play size={13} strokeWidth={1.75} aria-hidden />
+                  已扫描 {data.ov.bookmarkCount - data.unscanned}/{data.ov.bookmarkCount} 条，还有 {data.unscanned} 条没扫描
+                </span>
+                <span>去扫描 →</span>
+              </div>
+              <div className="progress">
+                <span style={{ width: `${scannedPct}%` }} />
+              </div>
+            </div>
           </button>
         )}
 

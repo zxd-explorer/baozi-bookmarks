@@ -3,7 +3,7 @@ import { Copy, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { groupDuplicates, pickKeep } from '../../core/dedupe';
-import { duplicateExplain } from '../../core/changes';
+import { duplicateExplain, keepReason } from '../../core/changes';
 import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { ThreeState } from '../components/ThreeState';
@@ -23,6 +23,7 @@ export function Duplicates() {
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const undo = useAppStore((s) => s.undo);
   const [keepRule, setKeepRule] = useState<KeepRule>('visits');
   const [keepChoice, setKeepChoice] = useState<Record<string, string>>({});
 
@@ -76,7 +77,7 @@ export function Duplicates() {
           }
         }
         await reload();
-        pushToast(`已删除 ${toDelete.length} 条重复书签`);
+        pushToast(`已删除 ${toDelete.length} 条重复书签`, { label: '撤销', run: () => void undo(rec.id) });
       })();
     }, true);
   };
@@ -105,16 +106,23 @@ export function Duplicates() {
           groups.map((g) => {
             const keepId = resolveKeepId(g.key, g.bookmarks);
             const explain = duplicateExplain(g.bookmarks.map((b) => b.url));
+            const reason = keepReason(
+              g.bookmarks.map((b) => b.url),
+              g.bookmarks.map((b) => b.dateAdded),
+              g.bookmarks.map((b) => visits[b.id]),
+            );
             return (
               <section key={g.key} className="card">
                 <div className="card-head">
                   <div className="min-w-0">
                     <h2 className="truncate text-sm font-semibold">{g.bookmarks[0].title || g.key}</h2>
-                    <p className="mt-0.5 truncate text-xs text-[var(--text-3)]">判重原因：{explain.join('、')}</p>
+                    <p className="mt-0.5 truncate text-xs text-[var(--text-3)]">
+                      判重原因：{explain.join('、')} · 推荐保留：{reason}
+                    </p>
                   </div>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteOthers(g.key, g.bookmarks)}>
                     <Trash2 size={13} aria-hidden />
-                    删除其余 {g.bookmarks.length - 1} 条
+                    保留此条，删除其余 {g.bookmarks.length - 1} 条
                   </button>
                 </div>
                 <div className="card-body space-y-1">
@@ -132,7 +140,10 @@ export function Duplicates() {
                         className="mt-1 accent-[var(--accent)]"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm">{b.title || b.url}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-sm">{b.title || b.url}</span>
+                          {b.id === keepId && <span className="badge badge-ok">推荐保留</span>}
+                        </span>
                         <span className="meta-sep block truncate text-xs text-[var(--text-3)]">
                           <span>{b.url}</span>
                           <span>{b.folderPath}</span>

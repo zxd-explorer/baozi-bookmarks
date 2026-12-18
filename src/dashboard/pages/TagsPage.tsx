@@ -482,7 +482,7 @@ export function TagsPage() {
           )}
         </Section>
 
-        <Section title={filterTag ? `标签「${filterTag}」下的书签 ${shown.length} 条` : `书签（显示前 ${shown.length} 条）`}>
+        <Section title={filterTag ? `标签「${filterTag}」下的书签 ${shown.length} 条` : `全部书签 (${shown.length})`}>
           {shown.length === 0 ? (
             <EmptyState icon={Tag} title={filterTag ? '这个标签下还没有书签' : '还没有书签'} />
           ) : (

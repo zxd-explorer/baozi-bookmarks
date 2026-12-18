@@ -11,10 +11,10 @@ export function AiNotice() {
     <div className="notice">
       <span className="flex items-center gap-2">
         <Info size={15} strokeWidth={1.75} aria-hidden />
-        还没配置 AI 助手，AI 功能暂不可用，其他功能不受影响
+        未配置 AI 助手；不影响本地整理
       </span>
-      <button type="button" className="btn btn-sm" onClick={() => setRoute('settings')}>
-        去设置
+      <button type="button" className="btn btn-sm" onClick={() => setRoute('ai')}>
+        去配置 →
       </button>
     </div>
   );
