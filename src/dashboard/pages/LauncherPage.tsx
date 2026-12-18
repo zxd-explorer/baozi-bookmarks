@@ -27,9 +27,10 @@ function webSearch(q: string) {
 
 function Tile({ b, mode }: { b: FlatBookmark; mode: 'title' | 'title_domain' | 'title_url' }) {
   return (
-    <button
-      type="button"
-      onClick={() => openBookmark(b.url)}
+    <a
+      href={b.url}
+      target="_blank"
+      rel="noopener noreferrer"
       className="group flex items-center gap-3 rounded-[var(--radius)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--sub)]"
       title={b.url}
     >
@@ -42,7 +43,7 @@ function Tile({ b, mode }: { b: FlatBookmark; mode: 'title' | 'title_domain' | '
           </span>
         )}
       </span>
-    </button>
+    </a>
   );
 }
 

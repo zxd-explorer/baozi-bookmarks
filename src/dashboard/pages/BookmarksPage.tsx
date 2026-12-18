@@ -529,13 +529,14 @@ export function BookmarksPage() {
                                 </span>
                               ) : (
                                 <>
-                                  <button
-                                    type="button"
+                                  <a
+                                    href={b.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
                                     className="block max-w-full truncate text-left text-sm font-medium hover:underline"
-                                    onClick={() => open(b.url)}
                                   >
                                     {displayTitle(b, mode)}
-                                  </button>
+                                  </a>
                                   <span className="meta-sep block truncate text-xs text-[var(--text-3)]">
                                     <span>{b.url}</span>
                                     {b.dateAdded && <span>{new Date(b.dateAdded).toLocaleDateString('zh-CN')}</span>}

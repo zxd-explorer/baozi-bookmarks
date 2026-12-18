@@ -362,7 +362,7 @@ function installMock(): void {
     },
     tabs: {
       create: async (opts: { url: string }) => {
-        console.log('[mock] open', opts.url);
+        window.open(opts.url, '_blank', 'noopener');
         return { id: 1 };
       },
     },
