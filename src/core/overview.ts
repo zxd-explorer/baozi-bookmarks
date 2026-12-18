@@ -44,19 +44,18 @@ function countStatuses(index: BookmarkIndex, meta: MetaMap) {
 }
 
 export function deriveOverview(index: BookmarkIndex, meta: MetaMap, extra?: OverviewExtra): Overview {
-  const stats = computeStats(index, meta);
-  const counts = countStatuses(index, meta);
+  const data = computeOverviewData(index, meta);
   const score = computeScore({
-    broken: extra?.broken ?? counts.broken,
-    dup: extra?.dup ?? countDuplicateExtras(index),
-    emptyFolders: extra?.emptyFolders ?? findEmptyFolders(index).length,
-    unclassified: stats.unclassified,
+    broken: extra?.broken ?? data.broken,
+    dup: extra?.dup ?? data.dup,
+    emptyFolders: extra?.emptyFolders ?? data.emptyFolders,
+    unclassified: data.unclassified,
   });
   return {
-    bookmarkCount: stats.bookmarkCount,
-    folderCount: stats.folderCount,
+    bookmarkCount: data.bookmarkCount,
+    folderCount: data.folderCount,
     score,
-    unclassified: stats.unclassified,
+    unclassified: data.unclassified,
   };
 }
 
