@@ -3,3 +3,4 @@ dist/
 bookmark-checkup/
 *.local
 .DS_Store
+dist-firefox/
