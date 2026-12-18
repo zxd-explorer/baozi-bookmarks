@@ -152,3 +152,36 @@ M1 + M2 + M3 + v2 + v3 功能已全部实现，`npm test`（57 项）、`npm run
 - 文件夹：网格 items-start、书签栏顶层改细条、深层列表标数量
 - 标签：合并表单折叠、预设分类可点击筛选、备注按钮 hover 显示
 - 时间线：行加时间轴圆点、路径截断 hover 显示
+
+## 上下文快照（压缩用，2026-12-18）
+
+### 项目
+- 名称：包子书签整理（MV3 扩展，Edge/Chrome；`npm run build:firefox` 出 Firefox 版）
+- 仓库：本地 git，`main`；最近提交 `7571465`
+- 技术栈：Vite 8 + Preact（alias react→preact/compat）+ TS strict + Tailwind v4 + zustand + @tanstack/react-virtual + lucide-react + vitest + sharp(仅生成图标)
+- 体积：`dist/` JS 263KB / gzip 80KB
+
+### 命令
+- `npm test`（70 项）/ `npm run typecheck` / `npm run build`
+- `npm run dev` → `http://localhost:5173/`（`src/dev/mockChrome.ts` 提供 32 条示例数据，仅 DEV 生效，不进构建）
+- `npm run build:firefox` → `dist-firefox/`
+- `npm run icons`（`scripts/gen-icons.mjs` 从 `scripts/icon.svg` 生成 16/32/48/128 PNG）
+
+### 结构
+- `src/core/*` 纯函数（url/tree/search/dedupe/folder/tasks/overview/changes/organize/rules/snapshots/similar-folders/tags/importexport/ai/providers/scanner/classify/storage/undo/audit/trend/report/wayback/dormant/pollute/flatten/timeline/habits）
+- `src/dashboard/store/{app,ui,scan}.ts`；`lib/{chrome-bookmarks,ops,snapshot-ops,permissions,history,autoSnapshot,download}.ts`
+- `src/dashboard/components/`：Sidebar、PageHeader、Dialog、EmptyState、AiNotice、Guide(Section/Steps)、BarChart、Favicon、Progress、CommandPalette、Onboarding、ConfirmDialog、Toast、ThreeState、BaoziLogo
+- `src/dashboard/pages/`：Overview、LauncherPage、BookmarksPage、OrganizePage、ScanPage、Duplicates、Folders、TagsPage、Distribution、Timeline、RulesPage、SmartFolders、Transfer、SafetyPage、AiPage、SettingsPage、GuidePage
+- 路由：`#/<route>`；侧栏分组：总览置顶 / 书签 / 整理 / 分析 / 工具 / 底部（AI 助手、设置、指南、版本、反馈）
+- 反馈邮箱：`src/config.ts` → `FEEDBACK_EMAIL = '785454339@qq.com'`
+
+### 关键决策
+- meta 按 `urlKey` 存（不按 bookmarkId）；存储键前缀 `baozi.`
+- 破坏性操作：确认 + 自动快照（`snapshotBeforeChange`）+ op（可撤销）+ audit
+- 扫描在 Web Worker，结果写 `meta[urlKey].check`，`baozi.scanState` 存 pending+results
+- AI：OpenAI 兼容 `/chat/completions`，BYOK，脱敏（去 query/hash/凭据），内网不上送；预设 14 家
+- 同步：`settings.sync` 开关，`chrome.storage.sync` 同步 meta/rules/smartFolders/settings（不含 apiKey）
+- UI 规范：中性色板 + 橙色 `#f97316` 强调；`--ok #10b981`；一屏一个主按钮；危险红；禁用灰；6px 细滚动条；主题 `system|light|dark`（顶栏三段图标一键）
+
+### 未做（低优先级）
+- optional `webRequest` 捕获真实重定向链；站点级聚合已做部分；AI 工具调用式多轮 agent；独立搜索页；自定义快捷键；窄屏侧栏折叠；本地直写回写（需 Electron/Tauri）
