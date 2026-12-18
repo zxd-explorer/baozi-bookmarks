@@ -60,3 +60,49 @@ describe('url', () => {
     expect(hostOf('https://www.Example.com/x')).toBe('www.example.com');
   });
 });
+
+import { cleanUrl } from './url-clean';
+import { flattenTree } from './tree';
+import { planUrlCleanup } from './url-clean';
+
+describe('url clean', () => {
+  it('removes tracking params only', () => {
+    const res = cleanUrl('https://example.com/a?id=7&utm_source=x&fbclid=abc#top');
+    expect(res?.cleaned).toBe('https://example.com/a?id=7#top');
+    expect(res?.removed.sort()).toEqual(['fbclid', 'utm_source']);
+  });
+
+  it('drops empty query mark when all params removed', () => {
+    expect(cleanUrl('https://example.com/a?utm_medium=mail')?.cleaned).toBe('https://example.com/a');
+  });
+
+  it('returns null when nothing to remove or invalid', () => {
+    expect(cleanUrl('https://example.com/a?id=7')).toBeNull();
+    expect(cleanUrl('javascript:alert(1)')).toBeNull();
+    expect(cleanUrl('not a url')).toBeNull();
+  });
+
+  it('plans cleanup for bookmarks', () => {
+    const index = flattenTree([
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: '书签栏',
+            parentId: '0',
+            children: [
+              { id: 'a', title: 'A', url: 'https://example.com/a?utm_source=x', parentId: '1' },
+              { id: 'b', title: 'B', url: 'https://example.com/b?id=2', parentId: '1' },
+            ],
+          },
+        ],
+      },
+    ]);
+    const plan = planUrlCleanup(index);
+    expect(plan.length).toBe(1);
+    expect(plan[0].bookmark.id).toBe('a');
+    expect(plan[0].cleaned).toBe('https://example.com/a');
+  });
+});

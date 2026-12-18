@@ -9,6 +9,7 @@ export type Route =
   | 'duplicates'
   | 'folders'
   | 'tags'
+  | 'url-clean'
   | 'distribution'
   | 'timeline'
   | 'rules'
@@ -27,6 +28,7 @@ export const NAV: { id: Route; label: string; group: string }[] = [
   { id: 'duplicates', label: '重复书签', group: '整理' },
   { id: 'folders', label: '文件夹', group: '整理' },
   { id: 'tags', label: '标签', group: '整理' },
+  { id: 'url-clean', label: '网址优化', group: '整理' },
   { id: 'organize', label: '智能整理', group: '整理' },
   { id: 'distribution', label: '分布', group: '分析' },
   { id: 'timeline', label: '时间线', group: '分析' },

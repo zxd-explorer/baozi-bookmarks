@@ -194,3 +194,8 @@ M1 + M2 + M3 + v2 + v3 功能已全部实现，`npm test`（57 项）、`npm run
 - 文案：AiNotice「未配置 AI 助手；不影响本地整理 / 去配置 →」（修正跳转 ai 页）；标签「全部书签 (N)」；智能整理「将处理 N 条（内网地址不会上传）」
 - 视觉：重复状态胶囊紫色 badge-purple；全部书签多选栏吸底 sticky；分布条 2.5px；搜索框聚焦环 2px
 - Toast 支持撤销按钮（Duplicates/Scan/Folders）
+
+## 2026-12-18 第十六轮：网址优化
+- 新增 `core/url-clean.ts`：`cleanUrl`（去掉 utm_*/fbclid/gclid/msclkid/yclid/igshid/mc_cid/mc_eid/_ga，保留其他参数与锚点）、`planUrlCleanup`
+- 新增页面 `UrlCleanPage`（路由 `#/url-clean`，侧栏「整理」组「网址优化」+ 数量徽标）：列出 旧网址 → 新网址 + 移除的参数 chips，支持全选/逐条/批量优化（自动快照 + op + audit + toast 撤销）
+- 测试 76 项

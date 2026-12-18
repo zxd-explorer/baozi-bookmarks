@@ -23,6 +23,7 @@ import { Transfer } from './pages/Transfer';
 import { SettingsPage } from './pages/SettingsPage';
 import { GuidePage } from './pages/GuidePage';
 import { AiPage } from './pages/AiPage';
+import { UrlCleanPage } from './pages/UrlCleanPage';
 import { SafetyPage } from './pages/SafetyPage';
 
 const THEMES = [
@@ -163,6 +164,7 @@ export function App() {
           {route === 'duplicates' && <Duplicates />}
           {route === 'folders' && <Folders />}
           {route === 'tags' && <TagsPage />}
+          {route === 'url-clean' && <UrlCleanPage />}
           {route === 'distribution' && <Distribution />}
           {route === 'timeline' && <Timeline />}
           {route === 'rules' && <RulesPage />}

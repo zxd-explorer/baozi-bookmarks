@@ -16,12 +16,14 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Scissors,
   Tags,
 } from 'lucide-react';
 import { NAV, useUiStore, type Route } from '../store/ui';
 import { useAppStore } from '../store/app';
 import { evaluateSmartFolder } from '../../core/smart-folders';
 import { computeTaskCounts } from '../../core/tasks';
+import { planUrlCleanup } from '../../core/url-clean';
 import { BaoziLogo } from './BaoziLogo';
 import { FEEDBACK_EMAIL, APP_VERSION } from '../../config';
 
@@ -34,6 +36,7 @@ const ICONS: Record<Route, typeof LayoutDashboard> = {
   duplicates: Copy,
   folders: FolderTree,
   tags: Tags,
+  'url-clean': Scissors,
   distribution: BarChart3,
   timeline: Clock,
   rules: Filter,
@@ -92,6 +95,7 @@ export function Sidebar() {
     duplicates: counts.duplicates > 0 ? { count: counts.duplicates, tone: 'muted' } : null,
     folders: counts.emptyFolders + counts.singleFolders > 0 ? { count: counts.emptyFolders + counts.singleFolders, tone: 'muted' } : null,
     tags: counts.unclassified > 0 ? { count: counts.unclassified, tone: 'muted' } : null,
+    'url-clean': planUrlCleanup(index).length > 0 ? { count: planUrlCleanup(index).length, tone: 'muted' } : null,
     bookmarks: { count: index.bookmarks.length, tone: 'muted' },
   };
 
