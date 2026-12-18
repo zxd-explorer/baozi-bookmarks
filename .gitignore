@@ -4,3 +4,4 @@ bookmark-checkup/
 *.local
 .DS_Store
 dist-firefox/
+.tmp-edit.cjs
