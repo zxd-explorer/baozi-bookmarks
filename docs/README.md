@@ -8,4 +8,5 @@
 | `features/*.md` | 各功能行为契约 |
 | `decisions/ADR-*.md` | 关键决策记录 |
 | `handoff.md` | 当前状态 / 下一步 / 坑 |
+| `handoff-user-review.md` | 用户视角审查问题清单（新 session 待办） |
 | `../CHANGELOG.md` | 版本变更 |
