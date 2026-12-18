@@ -5,6 +5,8 @@
 import type { MetaMap, Rule, Settings, SmartFolder, Snapshot, TrendPoint, TreeNode } from '../core/types';
 import type { OpRecord } from '../core/undo';
 
+import { urlKey } from '../core/url';
+
 interface MockNode {
   id: string;
   parentId?: string;
@@ -14,21 +16,16 @@ interface MockNode {
   children?: MockNode[];
 }
 
+const day = 24 * 60 * 60 * 1000;
+const now = Date.now();
+
+function d(y: number, m: number, dd: number): number {
+  return Date.UTC(y, m - 1, dd);
+}
+
 function buildTree(): MockNode {
-  let seq = 100;
-  const day = 24 * 60 * 60 * 1000;
-  const base = Date.now() - 400 * day;
-  const bm = (title: string, url: string, added = base + seq * day): MockNode => ({
-    id: `b${seq++}`,
-    title,
-    url,
-    dateAdded: added,
-  });
-  const folder = (title: string, children: MockNode[]): MockNode => ({
-    id: `f${seq++}`,
-    title,
-    children,
-  });
+  const bm = (id: string, title: string, url: string, added: number): MockNode => ({ id, title, url, dateAdded: added });
+  const folder = (id: string, title: string, children: MockNode[]): MockNode => ({ id, title, children });
   return {
     id: '0',
     title: '',
@@ -38,53 +35,63 @@ function buildTree(): MockNode {
         title: '书签栏',
         parentId: '0',
         children: [
-          folder('开发', [
-            folder('前端', [
-              bm('React 官方文档', 'https://react.dev/learn'),
-              bm('Vite 指南', 'https://vite.dev/guide/'),
-              bm('TypeScript 手册', 'https://www.typescriptlang.org/docs/'),
-              bm('MDN Web 文档', 'https://developer.mozilla.org/zh-CN/'),
-              bm('Tailwind CSS', 'https://tailwindcss.com/docs'),
+          folder('f101', '开发', [
+            folder('f102', '前端', [
+              bm('b1', 'React 官方文档', 'https://react.dev/learn', d(2025, 3, 12)),
+              bm('b2', 'Vite 指南', 'https://vite.dev/guide/', d(2025, 4, 2)),
+              bm('b3', 'TypeScript 手册', 'https://www.typescriptlang.org/docs/', d(2025, 2, 18)),
+              bm('b4', 'MDN Web 文档', 'https://developer.mozilla.org/zh-CN/', d(2024, 11, 6)),
+              bm('b5', 'Tailwind CSS', 'https://tailwindcss.com/docs', d(2024, 8, 21)),
             ]),
-            folder('后端', [
-              bm('Node.js 文档', 'https://nodejs.org/docs/latest/api/'),
-              bm('Rust 程序设计语言', 'https://doc.rust-lang.org/book/'),
-              bm('Go by Example', 'https://gobyexample.com/'),
-              bm('PostgreSQL 文档', 'https://www.postgresql.org/docs/'),
+            folder('f103', '后端', [
+              bm('b6', 'Node.js 文档', 'https://nodejs.org/docs/latest/api/', d(2025, 1, 9)),
+              bm('b7', 'Rust 程序设计语言', 'https://doc.rust-lang.org/book/', d(2024, 5, 14)),
+              bm('b8', 'Go by Example', 'https://gobyexample.com/', d(2023, 12, 1)),
+              bm('b9', 'PostgreSQL 文档', 'https://www.postgresql.org/docs/', d(2023, 6, 17)),
             ]),
-            folder('工程化', [
-              bm('Git 手册', 'https://git-scm.com/docs'),
-              bm('Docker 入门', 'https://docs.docker.com/get-started/'),
-              bm('GitHub', 'https://github.com/'),
+            folder('f104', '工程化', [
+              bm('b10', 'Git 手册', 'https://git-scm.com/docs', d(2024, 2, 3)),
+              bm('b11', 'Docker 入门', 'https://docs.docker.com/get-started/', d(2024, 6, 22)),
+              bm('b12', 'GitHub', 'https://github.com/', d(2022, 9, 5)),
             ]),
           ]),
-          folder('设计', [
-            bm('Figma 社区', 'https://www.figma.com/community'),
-            bm('Dribbble', 'https://dribbble.com/'),
-            bm('Coolors 配色', 'https://coolors.co/'),
+          folder('f105', 'Dev', [
+            bm('b13', 'GitHub（旧）', 'https://www.github.com/', d(2022, 10, 5)),
+            bm('b14', 'Vite 旧版指南', 'https://vite.dev/guide/', d(2024, 3, 2)),
           ]),
-          folder('阅读', [
-            bm('Hacker News', 'https://news.ycombinator.com/'),
-            bm('少数派', 'https://sspai.com/'),
-            bm('阮一峰的网络日志', 'https://www.ruanyifeng.com/blog/'),
+          folder('f106', '设计', [
+            bm('b15', 'Figma 社区', 'https://www.figma.com/community', d(2023, 3, 8)),
+            bm('b16', 'Dribbble', 'https://dribbble.com/', d(2023, 4, 19)),
+            bm('b17', 'Coolors 配色', 'https://coolors.co/', d(2023, 5, 27)),
+            bm('b18', '设计灵感图库', 'https://example.com/design-inspiration?utm_source=pinterest&utm_medium=social', d(2025, 5, 11)),
           ]),
-          folder('工具', [
-            bm('Excalidraw', 'https://excalidraw.com/'),
-            bm('Carbon 代码截图', 'https://carbon.now.sh/'),
-            bm('TinyPNG', 'https://tinypng.com/'),
+          folder('f107', '阅读', [
+            bm('b19', 'Hacker News', 'https://news.ycombinator.com/', d(2022, 5, 2)),
+            bm('b20', '少数派', 'https://sspai.com/', d(2022, 8, 15)),
+            bm('b21', '阮一峰的网络日志', 'https://www.ruanyifeng.com/blog/', d(2021, 11, 20)),
+            bm('b22', '一篇好文章', 'https://example.com/article?utm_campaign=spring&id=42', d(2025, 6, 3)),
           ]),
-          folder('空文件夹', []),
-          folder('单条书签文件夹', [bm('只收藏了一个', 'https://example.com/only-one')]),
-          folder('深层目录', [
-            folder('第二层', [
-              folder('第三层', [
-                bm('很深的书签', 'https://example.com/deep/one'),
-                bm('另一个很深的书签', 'https://example.com/deep/two'),
+          folder('f108', '工具', [
+            bm('b23', 'Excalidraw', 'https://excalidraw.com/', d(2024, 1, 12)),
+            bm('b24', 'Carbon 代码截图', 'https://carbon.now.sh/', d(2024, 2, 8)),
+            bm('b25', 'TinyPNG', 'https://tinypng.com/', d(2024, 3, 30)),
+            bm('b26', '在线工具集', 'https://example.com/tools?gclid=xyz123', d(2025, 4, 21)),
+          ]),
+          folder('f109', '空文件夹', []),
+          folder('f110', '空文件夹2', [folder('f111', '空子目录', [])]),
+          folder('f112', '单条书签文件夹', [
+            bm('b27', '只收藏了一个', 'https://example.com/only-one', d(2025, 5, 20)),
+          ]),
+          folder('f113', '深层目录', [
+            folder('f114', '第二层', [
+              folder('f115', '第三层', [
+                bm('b28', '很深的书签', 'https://example.com/deep/one', d(2025, 5, 25)),
+                bm('b29', '另一个很深的书签', 'https://example.com/deep/two', d(2025, 5, 26)),
               ]),
             ]),
           ]),
-          bm('GitHub 重复收藏', 'https://www.github.com/'),
-          bm('散落在书签栏的书签', 'https://example.org/loose'),
+          bm('b30', '散落在书签栏的书签', 'https://example.org/loose', d(2025, 6, 10)),
+          bm('b31', '带参数的散落书签', 'https://example.org/page?utm_source=bookmark&utm_content=bar', d(2025, 6, 12)),
         ],
       },
       {
@@ -92,13 +99,35 @@ function buildTree(): MockNode {
         title: '其他书签',
         parentId: '0',
         children: [
-          folder('待看', [
-            bm('MDN 重复', 'https://developer.mozilla.org/zh-CN/?utm_source=newsletter'),
-            bm('一个失效的页面', 'https://example.com/not-found'),
-            bm('另一个失效页面', 'https://old-blog.example.com/2015/post'),
-            bm('网址已搬家', 'https://example.com/old-address'),
-            bm('需要登录的页面', 'https://example.com/private'),
-            bm('公司内网工具', 'http://192.168.1.20:8080/dashboard'),
+          folder('f120', '待看', [
+            bm('b40', 'GitHub 重复收藏', 'https://github.com/?utm_source=newsletter', d(2025, 1, 15)),
+            bm('b41', 'MDN 重复', 'https://developer.mozilla.org/zh-CN/?utm_source=newsletter', d(2025, 2, 6)),
+            bm('b42', 'Dribbble 重复', 'http://dribbble.com/', d(2025, 3, 9)),
+            bm('b43', '一个失效的页面', 'https://example.com/not-found', d(2024, 4, 4)),
+            bm('b44', '已删除的页面', 'https://example.com/removed-page', d(2024, 4, 5)),
+            bm('b45', '旧博客', 'https://old-blog.example.com/2015/post', d(2021, 7, 7)),
+            bm('b46', '很慢的页面', 'https://slow.example.com/very-slow', d(2023, 8, 8)),
+            bm('b47', '连不上的网站', 'https://down.example.com/', d(2023, 9, 9)),
+            bm('b48', '证书过期的站点', 'https://expired-cert.example.com/', d(2023, 10, 10)),
+            bm('b49', '无限跳转的网址', 'https://loop.example.com/', d(2023, 11, 11)),
+            bm('b50', '死站点 A', 'https://dead-site.example.com/a', d(2022, 1, 1)),
+            bm('b51', '死站点 B', 'https://dead-site.example.com/b', d(2022, 1, 2)),
+            bm('b52', '死站点 C', 'https://dead-site.example.com/c', d(2022, 1, 3)),
+            bm('b53', '网址已搬家', 'https://example.com/old-address', d(2024, 7, 7)),
+            bm('b54', 'GitHub 仓库旧地址', 'https://github.com/old-repo', d(2024, 8, 8)),
+            bm('b55', '需要登录的页面', 'https://example.com/private', d(2024, 9, 9)),
+            bm('b56', '被限流的接口', 'https://example.com/rate-limited', d(2024, 10, 10)),
+            bm('b57', '网站暂时故障', 'https://example.com/down-503', d(2024, 11, 11)),
+            bm('b58', '跳回首页的链接', 'https://example.com/article-gone', d(2024, 12, 1)),
+            bm('b59', '不安全的跳转', 'https://example.com/secure-page', d(2025, 1, 2)),
+            bm('b60', '被拒绝访问', 'https://example.com/forbidden', d(2025, 2, 3)),
+            bm('b61', '公司内网工具', 'http://192.168.1.20:8080/dashboard', d(2024, 3, 3)),
+            bm('b62', '带登录凭据的链接', 'https://user:pass@example.com/private-doc', d(2024, 5, 5)),
+            bm('b63', '已忽略的失效链接', 'https://example.com/ignored-dead', d(2024, 6, 6)),
+            bm('b64', '一个正常页面', 'https://example.com/normal', d(2025, 4, 4)),
+            bm('b65', '带跟踪参数的文章', 'https://example.com/docs?utm_source=twitter&utm_medium=social&gclid=abc', d(2025, 6, 15)),
+            bm('b66', '还有一条待看', 'https://sspai.com/post/123?utm_source=wechat', d(2025, 6, 18)),
+            bm('b67', '浏览器扩展开发文档', 'https://developer.chrome.com/docs/extensions/', d(2025, 5, 30)),
           ]),
         ],
       },
@@ -134,42 +163,74 @@ function findParent(root: MockNode, id: string): MockNode | null {
 function installMock(): void {
   const root = buildTree();
   let seq = 5000;
-  const day = 24 * 60 * 60 * 1000;
-  const now = Date.now();
   const storage: Record<string, unknown> = {};
+  const k = (url: string) => urlKey(url) ?? url;
+
+  const ok = (daysAgo = 2) => ({ status: 'ok' as const, code: 200, checkedAt: now - daysAgo * day, reasonCode: 'unknown' });
+  const dead = (reasonCode: string, code?: number) => ({ status: 'dead' as const, code, checkedAt: now - 2 * day, reasonCode });
+  const review = (reasonCode: string, code?: number, finalUrl?: string) => ({
+    status: 'needs-review' as const,
+    code,
+    finalUrl,
+    checkedAt: now - 2 * day,
+    reasonCode,
+  });
 
   const meta: MetaMap = {
-    'github.com': { tags: ['开发', '工具'] },
-    'vite.dev/guide': { tags: ['开发', '工具'] },
-    'developer.mozilla.org/zh-CN': { tags: ['开发', '学习'] },
-    'typescriptlang.org/docs': { tags: ['开发'] },
-    'tailwindcss.com/docs': { tags: ['开发', '设计'] },
-    'nodejs.org/docs/latest/api': { tags: ['开发'] },
-    'doc.rust-lang.org/book': { tags: ['开发', '学习'] },
-    'gobyexample.com': { tags: ['开发', '学习'] },
-    'postgresql.org/docs': { tags: ['开发'] },
-    'git-scm.com/docs': { tags: ['开发', '工具'] },
-    'docs.docker.com/get-started': { tags: ['开发', '工具'] },
-    'figma.com/community': { tags: ['设计'] },
-    'dribbble.com': { tags: ['设计'] },
-    'coolors.co': { tags: ['设计', '工具'] },
-    'sspai.com': { tags: ['阅读'] },
-    'ruanyifeng.com/blog': { tags: ['阅读', '开发'] },
-    'excalidraw.com': { tags: ['工具'] },
-    'carbon.now.sh': { tags: ['工具'] },
-    'tinypng.com': { tags: ['工具'] },
-    'example.com/only-one': {},
-    'example.com/deep/one': {},
-    'example.com/deep/two': {},
-    'example.org/loose': {},
-    'example.com/not-found': { check: { status: 'dead', code: 404, checkedAt: now - 2 * day, reasonCode: 'not_found' } },
-    'old-blog.example.com/2015/post': { check: { status: 'dead', checkedAt: now - 2 * day, reasonCode: 'timeout' } },
-    'example.com/old-address': { check: { status: 'redirected', code: 200, finalUrl: 'https://example.com/new-address', checkedAt: now - 2 * day, reasonCode: 'unknown' } },
-    'example.com/private': { check: { status: 'needs-review', code: 401, checkedAt: now - 2 * day, reasonCode: 'login' } },
-    '192.168.1.20:8080/dashboard': { check: { status: 'skipped', checkedAt: now - 2 * day, reasonCode: 'intranet' } },
-    'example.com/new-address': { tags: ['阅读'] },
-    'news.ycombinator.com': { tags: ['阅读'], check: { status: 'ok', code: 200, checkedAt: now - 2 * day, reasonCode: 'unknown' } },
-    'react.dev/learn': { tags: ['开发', '学习'], check: { status: 'ok', code: 200, checkedAt: now - 2 * day, reasonCode: 'unknown' } },
+    [k('https://react.dev/learn')]: { tags: ['开发', '前端'], check: ok(), visits: 9 },
+    [k('https://vite.dev/guide/')]: { tags: ['开发', '工具'], check: ok(), visits: 4 },
+    [k('https://www.typescriptlang.org/docs/')]: { tags: ['开发'], visits: 1 },
+    [k('https://developer.mozilla.org/zh-CN/')]: { tags: ['开发', '学习'], check: ok(), visits: 12 },
+    [k('https://tailwindcss.com/docs')]: { tags: ['开发', '设计'] },
+    [k('https://nodejs.org/docs/latest/api/')]: { tags: ['开发'], visits: 3 },
+    [k('https://doc.rust-lang.org/book/')]: { tags: ['开发', '学习'] },
+    [k('https://gobyexample.com/')]: { tags: ['开发', '学习'] },
+    [k('https://www.postgresql.org/docs/')]: { tags: ['开发'] },
+    [k('https://git-scm.com/docs')]: { tags: ['开发', '工具'], visits: 6 },
+    [k('https://docs.docker.com/get-started/')]: { tags: ['开发', '工具'] },
+    [k('https://github.com/')]: { tags: ['开发', '工具'], check: ok(), visits: 30 },
+    [k('https://www.figma.com/community')]: { tags: ['设计'] },
+    [k('https://dribbble.com/')]: { tags: ['设计'] },
+    [k('https://coolors.co/')]: { tags: ['设计', '工具'] },
+    [k('https://example.com/design-inspiration?utm_source=pinterest&utm_medium=social')]: { tags: ['设计'] },
+    [k('https://news.ycombinator.com/')]: { tags: ['阅读'], check: ok(), visits: 20 },
+    [k('https://sspai.com/')]: { tags: ['阅读'], visits: 2 },
+    [k('https://www.ruanyifeng.com/blog/')]: { tags: ['阅读', '开发'], visits: 8, note: '每周五更新，常看', alias: '阮一峰博客' },
+    [k('https://example.com/article?utm_campaign=spring&id=42')]: {},
+    [k('https://excalidraw.com/')]: { tags: ['工具'] },
+    [k('https://carbon.now.sh/')]: { tags: ['工具'] },
+    [k('https://tinypng.com/')]: { tags: ['工具'] },
+    [k('https://example.com/tools?gclid=xyz123')]: { tags: ['工具'] },
+    [k('https://example.com/only-one')]: {},
+    [k('https://example.com/deep/one')]: {},
+    [k('https://example.com/deep/two')]: {},
+    [k('https://example.org/loose')]: {},
+    [k('https://example.org/page?utm_source=bookmark&utm_content=bar')]: {},
+    [k('https://example.com/not-found')]: { check: dead('not_found', 404) },
+    [k('https://example.com/removed-page')]: { check: dead('gone', 410) },
+    [k('https://old-blog.example.com/2015/post')]: { check: dead('dns') },
+    [k('https://slow.example.com/very-slow')]: { check: dead('timeout') },
+    [k('https://down.example.com/')]: { check: dead('refused') },
+    [k('https://expired-cert.example.com/')]: { check: dead('cert') },
+    [k('https://loop.example.com/')]: { check: dead('loop') },
+    [k('https://dead-site.example.com/a')]: { check: dead('refused') },
+    [k('https://dead-site.example.com/b')]: { check: dead('not_found', 404) },
+    [k('https://dead-site.example.com/c')]: { check: dead('not_found', 404) },
+    [k('https://example.com/old-address')]: { check: { status: 'redirected', code: 200, finalUrl: 'https://example.com/new-address', checkedAt: now - 2 * day, reasonCode: 'unknown' } },
+    [k('https://github.com/old-repo')]: { check: { status: 'redirected', code: 200, finalUrl: 'https://github.com/new-repo', checkedAt: now - 2 * day, reasonCode: 'unknown' } },
+    [k('https://example.com/private')]: { check: review('login', 401) },
+    [k('https://example.com/rate-limited')]: { check: review('rate_limit', 429) },
+    [k('https://example.com/down-503')]: { check: review('server_error', 503) },
+    [k('https://example.com/article-gone')]: { check: review('homepage', 200, 'https://example.com/') },
+    [k('https://example.com/secure-page')]: { check: review('insecure', 200, 'http://example.com/secure-page') },
+    [k('https://example.com/forbidden')]: { check: review('forbidden', 403) },
+    [k('http://192.168.1.20:8080/dashboard')]: { check: { status: 'skipped', checkedAt: now - 2 * day, reasonCode: 'intranet' } },
+    [k('https://user:pass@example.com/private-doc')]: { check: { status: 'skipped', checkedAt: now - 2 * day, reasonCode: 'credentials' } },
+    [k('https://example.com/ignored-dead')]: { check: dead('not_found', 404), ignored: true },
+    [k('https://example.com/normal')]: { check: ok() },
+    [k('https://example.com/docs?utm_source=twitter&utm_medium=social&gclid=abc')]: {},
+    [k('https://sspai.com/post/123?utm_source=wechat')]: {},
+    [k('https://developer.chrome.com/docs/extensions/')]: { tags: ['开发', '学习'], visits: 5 },
   } as MetaMap;
 
   const settings: Settings = {
@@ -181,14 +242,20 @@ function installMock(): void {
 
   const ops: OpRecord[] = [
     {
+      id: 'op-demo-3',
+      at: now - 1 * day,
+      action: 'update',
+      summary: '修改「GitHub」',
+      affected: [{ bookmarkId: 'b12', before: { url: 'http://github.com/' }, after: { url: 'https://github.com/' } }],
+    },
+    {
       id: 'op-demo-2',
       at: now - 3 * day,
       action: 'move',
-      summary: '移动 3 个书签到其他目录',
+      summary: '移动 2 个书签到待看',
       affected: [
-        { bookmarkId: 'b103', before: { parentId: '1' }, after: { parentId: 'f107' } },
-        { bookmarkId: 'b104', before: { parentId: '1' }, after: { parentId: 'f107' } },
-        { bookmarkId: 'b105', before: { parentId: '1' }, after: { parentId: 'f107' } },
+        { bookmarkId: 'b65', before: { parentId: '1' }, after: { parentId: 'f120' } },
+        { bookmarkId: 'b66', before: { parentId: '1' }, after: { parentId: 'f120' } },
       ],
     },
     {
@@ -197,30 +264,53 @@ function installMock(): void {
       action: 'delete',
       summary: '删除 2 个书签',
       affected: [
-        { bookmarkId: 'b999', before: { parentId: '2', title: '已删除的旧页面', url: 'https://example.com/removed' }, after: null },
-        { bookmarkId: 'b998', before: { parentId: '2', title: '重复的收藏', url: 'https://dribbble.com/' }, after: null },
+        { bookmarkId: 'b999', before: { parentId: '2', title: '已删除的旧页面', url: 'https://example.com/removed-old', folderPath: '其他书签' }, after: null },
+        { bookmarkId: 'b998', before: { parentId: 'f120', title: '重复的收藏', url: 'https://dribbble.com/', folderPath: '其他书签/待看' }, after: null },
       ],
     },
   ];
 
   const trend: TrendPoint[] = [
-    { at: now - 6 * day, score: 62, bookmarkCount: 36 },
-    { at: now - 4 * day, score: 71, bookmarkCount: 36 },
-    { at: now - 2 * day, score: 78, bookmarkCount: 36 },
+    { at: now - 7 * day, score: 58, bookmarkCount: 60 },
+    { at: now - 6 * day, score: 62, bookmarkCount: 60 },
+    { at: now - 4 * day, score: 68, bookmarkCount: 60 },
+    { at: now - 3 * day, score: 72, bookmarkCount: 60 },
+    { at: now - 2 * day, score: 80, bookmarkCount: 60 },
+    { at: now - 1 * day, score: 86, bookmarkCount: 60 },
   ];
 
   const rules: Rule[] = [
     { id: 'rule-demo-1', match: { domain: 'github.com' }, action: { tag: '开发' }, enabled: true },
     { id: 'rule-demo-2', match: { keyword: '教程' }, action: { tag: '学习' }, enabled: true },
+    { id: 'rule-demo-3', match: { domain: 'figma.com' }, action: { folder: '设计' }, enabled: true },
+    { id: 'rule-demo-4', match: { urlContains: '/docs/' }, action: { tag: '文档' }, enabled: false },
   ];
 
   const smartFolders: SmartFolder[] = [
-    { id: 'sf-demo-1', name: 'GitHub 收藏', query: 'site:github.com' },
+    { id: 'sf-demo-1', name: 'GitHub 收藏', query: 'site:github.com', pinned: true },
     { id: 'sf-demo-2', name: '没贴标签', query: 'is:untagged' },
+    { id: 'sf-demo-3', name: '失效链接', query: 'is:dead', pinned: true },
   ];
 
   const snapshots: Snapshot[] = [
-    { id: 'snap-demo-1', createdAt: now - 5 * day, bookmarkCount: 36, summary: '手动创建', tree: [clone(root)], meta: clone(meta) },
+    {
+      id: 'snap-demo-1',
+      createdAt: now - 5 * day,
+      bookmarkCount: 60,
+      summary: '手动创建',
+      changes: ['手动创建', '删除 2 个书签', '移动 2 个书签到待看'],
+      tree: [clone(root)],
+      meta: clone(meta),
+    },
+    {
+      id: 'snap-demo-2',
+      createdAt: now - 10 * day,
+      bookmarkCount: 62,
+      summary: '每日自动快照',
+      changes: ['每日自动快照'],
+      tree: [clone(root)],
+      meta: clone(meta),
+    },
   ];
 
   storage['baozi.settings'] = settings;
@@ -228,12 +318,27 @@ function installMock(): void {
   storage['baozi.ops'] = ops;
   storage['baozi.audit'] = [
     { at: now - 5 * day, action: 'delete', count: 2, summary: '删除 2 个书签' },
-    { at: now - 3 * day, action: 'move', count: 3, summary: '移动 3 个书签到其他目录' },
+    { at: now - 3 * day, action: 'move', count: 2, summary: '移动 2 个书签到待看' },
+    { at: now - 1 * day, action: 'update', count: 1, summary: '修改「GitHub」' },
   ];
   storage['baozi.trend'] = trend;
   storage['baozi.rules'] = rules;
   storage['baozi.smartFolders'] = smartFolders;
   storage['baozi.snapshots'] = snapshots;
+
+  const visitsByUrl: Record<string, number> = {
+    'https://github.com/': 30,
+    'https://news.ycombinator.com/': 20,
+    'https://developer.mozilla.org/zh-CN/': 12,
+    'https://react.dev/learn': 9,
+    'https://www.ruanyifeng.com/blog/': 8,
+    'https://git-scm.com/docs': 6,
+    'https://developer.chrome.com/docs/extensions/': 5,
+    'https://vite.dev/guide/': 4,
+    'https://nodejs.org/docs/latest/api/': 3,
+    'https://sspai.com/': 2,
+    'https://www.typescriptlang.org/docs/': 1,
+  };
 
   const bookmarkEvents = {
     created: new Set<() => void>(),
@@ -376,9 +481,8 @@ function installMock(): void {
     },
     history: {
       getVisits: async ({ url }: { url: string }) => {
-        const hash = [...url].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-        const count = hash % 7;
-        return Array.from({ length: count }, (_, i) => ({ visitTime: now - i * day * 7 }));
+        const count = visitsByUrl[url] ?? 0;
+        return Array.from({ length: count }, (_, i) => ({ visitTime: now - (i + 1) * day * 9 }));
       },
     },
     search: {

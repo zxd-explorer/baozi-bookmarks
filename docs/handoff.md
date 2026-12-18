@@ -199,3 +199,7 @@ M1 + M2 + M3 + v2 + v3 功能已全部实现，`npm test`（57 项）、`npm run
 - 新增 `core/url-clean.ts`：`cleanUrl`（去掉 utm_*/fbclid/gclid/msclkid/yclid/igshid/mc_cid/mc_eid/_ga，保留其他参数与锚点）、`planUrlCleanup`
 - 新增页面 `UrlCleanPage`（路由 `#/url-clean`，侧栏「整理」组「网址优化」+ 数量徽标）：列出 旧网址 → 新网址 + 移除的参数 chips，支持全选/逐条/批量优化（自动快照 + op + audit + toast 撤销）
 - 测试 76 项
+
+## 2026-12-18 第十七轮：模拟数据重做
+- `src/dev/mockChrome.ts` 重写数据：59 条书签 / 18 个文件夹，覆盖：3 组重复（github/mdn/dribbble，含 http、www、utm 差异）、10 条失效（not_found/gone/dns/timeout/refused/cert/loop + dead-site 3 条触发站点级聚合）、2 条已搬家、6 条待确认（login/rate_limit/server_error/homepage/insecure/forbidden）、内网+凭据跳过、1 条已忽略、2 条空文件夹（含嵌套空子目录）、1 个单条文件夹、2 条三层深层书签、2 条散落未归类、8 条 URL 可优化、4 条规则、3 个智能文件夹（2 个固定侧栏）、2 份快照（含树与变更明细）、6 个趋势点、3 条操作记录、明确访问次数 map（部分 0 用于沉睡书签）、2021-2026 跨年份收藏时间
+- 移除原 hash 随机访问次数，改为固定 visitsByUrl
