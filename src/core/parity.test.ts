@@ -88,6 +88,12 @@ describe('organize taxonomy', () => {
     expect(parseTaxonomy('not json', new Set(['1']))).toEqual([]);
     expect(buildOrganizePrompt([])).toContain('书签格式');
   });
+
+  it('organize prompt respects privacy flag', () => {
+    const bm = { id: '1', parentId: '10', title: 'T', url: 'https://example.com/a?secret=1', urlKey: 'k', folderId: '10', folderPath: '开发', folderDepth: 1 };
+    expect(buildOrganizePrompt([bm])).not.toContain('secret=1');
+    expect(buildOrganizePrompt([bm], false)).toContain('secret=1');
+  });
 });
 
 import { canonicalFolderName, planFolderMerges } from './similar-folders';

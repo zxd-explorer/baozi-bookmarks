@@ -173,6 +173,10 @@ export function parseNlCommand(text: string): NlCommand | null {
   }
 }
 
+export function isAiConfigured(cfg: AiConfig): boolean {
+  return Boolean(cfg.baseUrl.trim() && cfg.apiKey.trim() && cfg.model.trim());
+}
+
 const OPENCODE_SESSION_ID =
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -185,8 +189,9 @@ export function aiRequestHeaders(baseUrl: string, apiKey: string): Record<string
     Authorization: `Bearer ${apiKey}`,
   };
   try {
-    const u = new URL(baseUrl);
-    if (u.hostname === 'opencode.ai' && u.pathname.includes('/inference/go/')) {
+    const u = new URL(baseUrl.trim());
+    const isOpenCodeHost = u.hostname === 'opencode.ai' || u.hostname === 'www.opencode.ai';
+    if (isOpenCodeHost && u.pathname.includes('/inference/go/')) {
       headers['x-opencode-session'] = OPENCODE_SESSION_ID;
     }
   } catch {
@@ -195,29 +200,90 @@ export function aiRequestHeaders(baseUrl: string, apiKey: string): Record<string
   return headers;
 }
 
-export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSignal): Promise<string> {
-  if (!cfg.baseUrl) throw new Error('请填写 Base URL');
-  if (!cfg.apiKey) throw new Error('请填写 API Key');
-  if (!cfg.model) throw new Error('请填写模型名');
-  const base = cfg.baseUrl.replace(/\/+$/, '');
-  const res = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: aiRequestHeaders(cfg.baseUrl, cfg.apiKey),
-    body: JSON.stringify({
-      model: cfg.model,
-      temperature: 0.2,
-      messages: [{ role: 'user', content: prompt }],
-    }),
-    signal,
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`AI 接口返回 ${res.status}${body ? `：${body.slice(0, 120)}` : ''}`);
+const AI_TIMEOUT_MS = 120_000;
+
+function aiErrorDetail(body: string): string {
+  try {
+    const obj = JSON.parse(body) as { error?: { message?: unknown } };
+    const msg = obj.error?.message;
+    if (typeof msg === 'string' && msg) return msg.slice(0, 120);
+  } catch {
+    // 非 JSON 错误体按原文截断
   }
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error('AI 返回内容为空');
-  return content;
+  return body.slice(0, 120);
+}
+
+function aiHttpError(status: number, body: string): Error {
+  const hint =
+    status === 401 || status === 403
+      ? '密钥无效或没有权限'
+      : status === 404
+        ? '接口地址或模型名不对（接口地址通常到 /v1 这一级）'
+        : status === 429
+          ? '请求太频繁或额度用完了，稍后再试'
+          : status >= 500
+            ? '服务商暂时故障，稍后再试'
+            : '';
+  const detail = body ? aiErrorDetail(body) : '';
+  return new Error(`AI 接口返回 ${status}${hint ? `：${hint}` : ''}${detail ? `（${detail}）` : ''}`);
+}
+
+function chatSignal(timeoutMs: number, signal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeoutMs);
+  const onAbort = () => controller.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) controller.abort(signal.reason);
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSignal): Promise<string> {
+  const baseUrl = cfg.baseUrl.trim();
+  const apiKey = cfg.apiKey.trim();
+  const model = cfg.model.trim();
+  if (!baseUrl) throw new Error('请填写 Base URL');
+  if (!apiKey) throw new Error('请填写 API Key');
+  if (!model) throw new Error('请填写模型名');
+  const base = baseUrl.replace(/\/+$/, '');
+  const { signal: requestSignal, cleanup } = chatSignal(AI_TIMEOUT_MS, signal);
+  try {
+    const res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: aiRequestHeaders(baseUrl, apiKey),
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+      signal: requestSignal,
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw aiHttpError(res.status, body);
+    }
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) throw new Error('AI 返回内容为空');
+    return content;
+  } catch (err) {
+    if (signal?.aborted && !(err instanceof Error && err.message.startsWith('AI 接口返回'))) {
+      throw new DOMException('aborted', 'AbortError');
+    }
+    if (requestSignal.aborted && (requestSignal.reason as DOMException | undefined)?.name === 'TimeoutError') {
+      throw new Error('AI 服务超过 2 分钟没有响应，请稍后再试');
+    }
+    throw err;
+  } finally {
+    cleanup();
+  }
 }
 
 export function applyTags(meta: Record<string, MetaEntry>, urlKey: string, tags: string[]): Record<string, MetaEntry> {

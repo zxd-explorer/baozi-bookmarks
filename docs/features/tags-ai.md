@@ -1,9 +1,11 @@
 # 功能契约：标签与 AI
 
 ## AI 接口（BYOK）
-- 预设：OpenAI / DeepSeek / 通义千问 / OpenCode Go / Ollama / 自定义；协议 OpenAI 兼容 `POST {baseUrl}/chat/completions`。
-- 必填 baseUrl、apiKey、model；设置页「测试连接」；调用前需已授权 `<all_urls>`（未授权会自动申请）。
-- 脱敏：设置项 `ai.privacy`（默认开）控制发送前是否 `redactUrl`（去用户名密码、query、hash）；内网地址永不上送（`aiEligible` / `aiSafeUrl`）。
+- 预设见 `AI_PRESETS`（含 OpenCode Go）；协议 OpenAI 兼容 `POST {baseUrl}/chat/completions`。
+- 必填 baseUrl、apiKey、model（判空统一走 `isAiConfigured`，忽略首尾空白）；AI 页「测试连接」先校验配置再申请权限；其它 AI 入口统一走 `ensureAiReady`（校验配置 + 申请 `<all_urls>`）。
+- 请求头：`opencode.ai` 的 `/inference/go/` 端点自动带 `x-opencode-session`（否则网关报 `400 MissingSessionID`）。
+- 超时 120s（不依赖 `AbortSignal.any`，兼容旧版 Chrome/Firefox）；外部取消保留 AbortError；HTTP 错误按状态码映射中文提示并优先提取服务端 `error.message`（截断 120 字）。
+- 脱敏：设置项 `ai.privacy`（默认开）控制发送前是否 `redactUrl`（去用户名密码、query、hash）；内网地址永不上送（`aiEligible` / `aiSafeUrl`）；打标签、改标题、智能整理三处提示词都遵守该开关。
 - API Key 只存 `baozi.settings.ai.apiKey`，不进导出、不进日志。
 
 ## AI 打标签

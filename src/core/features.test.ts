@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS, getStored, setStored } from './storage';
 import { classifyError, classifyHttp, shouldSkipScan, statusLabel } from './scanner/classify';
-import { applyTags, aiEligible, aiRequestHeaders, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
+import { applyTags, aiEligible, aiRequestHeaders, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, callChat, isAiConfigured, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
 import { addSnapshot, mergeMetaOnRestore } from './snapshots';
 import { matchRule, planAllRules, planRule } from './rules';
@@ -128,6 +128,61 @@ describe('ai providers', () => {
     const other = aiRequestHeaders('https://api.openai.com/v1', 'key');
     expect(other['x-opencode-session']).toBeUndefined();
     expect(aiRequestHeaders('https://opencode.ai/inference/go/openai/v1', 'k')['x-opencode-session']).toBe(go['x-opencode-session']);
+    expect(aiRequestHeaders('https://www.opencode.ai/inference/go/openai/v1', 'key')['x-opencode-session']).toBeTruthy();
+    expect(aiRequestHeaders('https://opencode.ai/docs', 'key')['x-opencode-session']).toBeUndefined();
+  });
+
+  it('detects incomplete ai config', () => {
+    expect(isAiConfigured({ baseUrl: '', apiKey: 'k', model: 'm', privacy: true })).toBe(false);
+    expect(isAiConfigured({ baseUrl: 'https://x/v1', apiKey: '  ', model: 'm', privacy: true })).toBe(false);
+    expect(isAiConfigured({ baseUrl: ' https://x/v1 ', apiKey: 'k', model: 'm', privacy: true })).toBe(true);
+  });
+
+  it('sends opencode session header and maps http errors', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { type: 'MissingSessionID', message: 'Request is missing x-opencode-session' } }), { status: 400 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const cfg = { baseUrl: 'https://opencode.ai/inference/go/openai/v1', apiKey: 'k', model: 'm', privacy: true };
+    await expect(callChat(cfg, 'hi')).rejects.toThrow('Request is missing x-opencode-session');
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>)['x-opencode-session']).toBeTruthy();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Invalid credential' } }), { status: 401 })),
+    );
+    await expect(callChat(cfg, 'hi')).rejects.toThrow('密钥无效或没有权限（Invalid credential）');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })));
+    await expect(callChat({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true }, 'hi')).rejects.toThrow(
+      '服务商暂时故障',
+    );
+  });
+
+  it('keeps user abort as AbortError and times out stalled requests', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+      ),
+    );
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const aborted = callChat({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true }, 'hi', controller.signal);
+      controller.abort();
+      await expect(aborted).rejects.toMatchObject({ name: 'AbortError' });
+
+      const stalled = callChat({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true }, 'hi');
+      const assertion = expect(stalled).rejects.toThrow('AI 服务超过 2 分钟没有响应');
+      await vi.advanceTimersByTimeAsync(120_001);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('parses tag json with code fences', () => {

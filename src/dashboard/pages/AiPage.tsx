@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { AI_PRESETS, callChat } from '../../core/ai/providers';
+import { AI_PRESETS, callChat, isAiConfigured } from '../../core/ai/providers';
 import { requestHostPermission } from '../lib/permissions';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
@@ -24,6 +24,10 @@ export function AiPage() {
     setTesting(true);
     setTestResult(null);
     try {
+      if (!isAiConfigured(settings.ai)) {
+        setTestResult({ ok: false, text: '先填好接口地址、模型名和密钥再测试' });
+        return;
+      }
       const ok = await requestHostPermission();
       if (!ok) {
         setTestResult({ ok: false, text: '需要访问网站的权限才能连 AI 接口' });
@@ -39,7 +43,7 @@ export function AiPage() {
     }
   };
 
-  const preset = AI_PRESETS.find((p) => p.baseUrl === settings.ai.baseUrl);
+  const preset = AI_PRESETS.find((p) => p.baseUrl === settings.ai.baseUrl.trim());
 
   return (
     <div className="page">
@@ -60,7 +64,10 @@ export function AiPage() {
                 value={preset?.id ?? 'custom'}
                 onChange={(e) => {
                   const p = AI_PRESETS.find((x) => x.id === e.target.value);
-                  if (p) patchAi({ baseUrl: p.baseUrl, model: p.model || settings.ai.model });
+                  if (p) {
+                    setTestResult(null);
+                    patchAi({ baseUrl: p.baseUrl, model: p.model || settings.ai.model });
+                  }
                 }}
               >
                 {AI_PRESETS.map((p) => (
@@ -142,7 +149,7 @@ export function AiPage() {
             <div className="text-[var(--text-3)]">原始网址</div>
             <div className="truncate">https://example.com/article?id=42&amp;utm_source=weixin#comments</div>
             <div className="mt-3 text-[var(--text-3)]">发给 AI 的网址</div>
-            <div className="truncate">{settings.ai.privacy ? 'https://example.com/article?id=42' : 'https://example.com/article?id=42&utm_source=weixin#comments'}</div>
+            <div className="truncate">{settings.ai.privacy ? 'https://example.com/article' : 'https://example.com/article?id=42&utm_source=weixin#comments'}</div>
             <div className="mt-3 text-[var(--text-3)]">不会发给 AI：内网地址、带账号密码的链接</div>
           </div>
         </Section>

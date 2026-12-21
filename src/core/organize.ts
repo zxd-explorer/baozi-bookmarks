@@ -1,4 +1,4 @@
-import { redactUrl, aiEligible, extractJson } from './ai/providers';
+import { aiEligible, aiSafeUrl, extractJson, redactUrl } from './ai/providers';
 import type { FlatBookmark } from './types';
 
 export interface TaxonomyNode {
@@ -7,10 +7,10 @@ export interface TaxonomyNode {
   bookmarkIds: string[];
 }
 
-export function buildOrganizePrompt(bookmarks: FlatBookmark[]): string {
+export function buildOrganizePrompt(bookmarks: FlatBookmark[], privacy = true): string {
   const lines = aiEligible(bookmarks)
     .slice(0, 300)
-    .map((b) => `${b.id} | ${b.title} | ${redactUrl(b.url)} | ${b.folderPath}`)
+    .map((b) => `${b.id} | ${b.title} | ${aiSafeUrl(b.url, privacy) ?? redactUrl(b.url)} | ${b.folderPath}`)
     .join('\n');
   return [
     '你是一个书签整理助手。请把下面的书签按主题重新整理成清晰的分类体系。',

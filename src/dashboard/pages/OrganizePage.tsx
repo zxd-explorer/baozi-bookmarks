@@ -5,7 +5,7 @@ import { useUiStore } from '../store/ui';
 import { callChat } from '../../core/ai/providers';
 import { buildOrganizePrompt, countTaxonomy, flattenTaxonomyPaths, parseTaxonomy, type TaxonomyNode } from '../../core/organize';
 import { bookmarksInFolder } from '../../core/bookmarks-view';
-import { requestHostPermission } from '../lib/permissions';
+import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { deleteFolderTreesWithRecord, moveBookmarksWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
@@ -30,7 +30,7 @@ export function OrganizePage() {
   const [busy, setBusy] = useState(false);
   const [taxonomy, setTaxonomy] = useState<TaxonomyNode[] | null>(null);
   const [refineText, setRefineText] = useState('');
-  const aiReady = Boolean(settings.ai.baseUrl && settings.ai.apiKey && settings.ai.model);
+  const aiReady = isAiReady(settings);
   const abortRef = useRef<AbortController | null>(null);
 
   const folders = useMemo(() => index.folders.filter((f) => f.depth <= 1), [index]);
@@ -40,15 +40,7 @@ export function OrganizePage() {
   );
 
   const propose = async () => {
-    if (!settings.ai.baseUrl || !settings.ai.apiKey || !settings.ai.model) {
-      pushToast('先去「AI 助手」页填好接口地址、密钥和模型名');
-      return;
-    }
-    const ok = await requestHostPermission();
-    if (!ok) {
-      pushToast('没拿到联网权限，连不上 AI 服务');
-      return;
-    }
+    if (!(await ensureAiReady(settings, pushToast))) return;
     if (scopeBookmarks.length === 0) {
       pushToast('整理范围内没有书签');
       return;
@@ -57,7 +49,7 @@ export function OrganizePage() {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const content = await callChat(settings.ai, buildOrganizePrompt(scopeBookmarks), controller.signal);
+      const content = await callChat(settings.ai, buildOrganizePrompt(scopeBookmarks, settings.ai.privacy), controller.signal);
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
       const nodes = parseTaxonomy(content, allowed);
       if (nodes.length === 0) {
@@ -77,10 +69,7 @@ export function OrganizePage() {
 
   const refine = async () => {
     if (!taxonomy || !refineText.trim()) return;
-    if (!settings.ai.baseUrl || !settings.ai.apiKey || !settings.ai.model) {
-      pushToast('先去「AI 助手」页填好接口地址、密钥和模型名');
-      return;
-    }
+    if (!(await ensureAiReady(settings, pushToast))) return;
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;

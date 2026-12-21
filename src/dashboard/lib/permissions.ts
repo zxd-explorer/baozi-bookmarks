@@ -1,7 +1,8 @@
 import type { Settings } from '../../core/types';
+import { isAiConfigured } from '../../core/ai/providers';
 
 export function isAiReady(settings: Settings): boolean {
-  return Boolean(settings.ai.baseUrl && settings.ai.apiKey && settings.ai.model);
+  return isAiConfigured(settings.ai);
 }
 
 export async function ensureAiReady(settings: Settings, notify?: (message: string) => void): Promise<boolean> {

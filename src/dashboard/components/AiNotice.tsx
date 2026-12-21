@@ -1,11 +1,12 @@
 import { Info } from 'lucide-react';
+import { isAiConfigured } from '../../core/ai/providers';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 
 export function AiNotice() {
   const settings = useAppStore((s) => s.settings);
   const setRoute = useUiStore((s) => s.setRoute);
-  const ready = Boolean(settings.ai.baseUrl && settings.ai.apiKey && settings.ai.model);
+  const ready = isAiConfigured(settings.ai);
   if (ready) return null;
   return (
     <div className="notice">
