@@ -21,5 +21,4 @@
 - 触屏（`hover: none` / `pointer: coarse`）下 `.hover-reveal` 常显（原悬停才出现的重命名/删除/改分类按钮）。
 
 ## 主题切换动效
-- 颜色过渡 `html.theme-transition` 0.22s。
-- 支持 View Transitions 的浏览器（Edge/Chrome）在点击主题按钮时以点击坐标为圆心做 `circle()` 圆形揭示（`runThemeReveal`，坐标由 `e.clientX/clientY` 取，默认右上角），过渡 0.32s，结束后清理 `theme-reveal` 类与 CSS 变量；不支持或 `prefers-reduced-motion` 时退回普通 0.22s 颜色过渡。
+- 颜色过渡 `html.theme-transition` 0.35s（默认实现，不做圆形揭示）。

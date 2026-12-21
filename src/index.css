@@ -95,7 +95,7 @@ html.theme-transition,
 html.theme-transition *,
 html.theme-transition *::before,
 html.theme-transition *::after {
-  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, fill 0.22s ease, stroke 0.22s ease, box-shadow 0.22s ease !important;
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, fill 0.35s ease, stroke 0.35s ease, box-shadow 0.35s ease !important;
 }
 @media (prefers-reduced-motion: reduce) {
   html.theme-transition,
@@ -968,24 +968,6 @@ select.input {
 ::view-transition-new(root) {
   animation-duration: 0.18s;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-/* 主题切换：以点击点（--theme-reveal-x/y，默认右上角）为圆心圆形揭示新主题 */
-html.theme-reveal::view-transition-old(root) {
-  animation: none;
-  z-index: 1;
-}
-html.theme-reveal::view-transition-new(root) {
-  z-index: 2;
-  animation: theme-reveal 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes theme-reveal {
-  from {
-    clip-path: circle(0 at var(--theme-reveal-x, calc(100% - 24px)) var(--theme-reveal-y, 24px));
-  }
-  to {
-    clip-path: circle(var(--theme-reveal-r, 150vmax) at var(--theme-reveal-x, calc(100% - 24px)) var(--theme-reveal-y, 24px));
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

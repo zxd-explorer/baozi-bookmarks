@@ -5,7 +5,6 @@ import { useScanStore } from './store/scan';
 import { useUiStore, parseRoute } from './store/ui';
 import { computeOverviewData } from '../core/overview';
 import { requestHostPermission } from './lib/permissions';
-import { runThemeReveal, takeThemeOrigin } from './lib/theme-transition';
 import { Sidebar } from './components/Sidebar';
 import { Toasts } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -73,7 +72,7 @@ function useTheme() {
         root.classList.add('theme-transition');
         void root.offsetWidth;
         window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => root.classList.remove('theme-transition'), 220);
+        timer.current = window.setTimeout(() => root.classList.remove('theme-transition'), 380);
       }
       root.classList.toggle('dark', dark);
       root.style.colorScheme = dark ? 'dark' : 'light';
@@ -104,12 +103,7 @@ function ThemeSwitch() {
             aria-selected={theme === t.id}
             title={t.label}
             aria-label={t.label}
-            onClick={(e) => {
-              takeThemeOrigin();
-              runThemeReveal(() => {
-                void setSettings({ ...settings, ui: { ...settings.ui, theme: t.id } });
-              }, { x: e.clientX, y: e.clientY });
-            }}
+            onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, theme: t.id } })}
             className="inline-flex items-center gap-1"
           >
             <TIcon size={14} strokeWidth={1.75} aria-hidden />
