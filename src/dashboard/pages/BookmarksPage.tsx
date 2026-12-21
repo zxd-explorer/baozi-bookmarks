@@ -582,7 +582,10 @@ export function BookmarksPage() {
                                   ))}
                                 </div>
                                 <div className="hidden md:block">
-                                  <span className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'danger' ? 'badge-danger' : st.tone === 'purple' ? 'badge-purple' : ''}`}>
+                                  <span
+                                    className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'danger' ? 'badge-danger' : st.tone === 'purple' ? 'badge-purple' : ''}`}
+                                    title={st.text === '未扫描' ? '未扫描（还没检查过）' : undefined}
+                                  >
                                     {st.text}
                                   </span>
                                 </div>

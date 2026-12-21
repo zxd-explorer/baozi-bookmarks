@@ -11,7 +11,7 @@
 - [x] 提交改动并打 `v0.3.0-rc1` tag
 
 ## 2. 视觉与资产
-- [x] 最终 logo：极简橙色圆角方块 + 奶油色书签与包子褶线（无卡通脸/蒸汽）→ 已更新 `BaoziLogo.tsx`、`scripts/icon.svg`、`npm run icons`
+- [x] 最终 logo：不用 SVG 图片 logo；界面左上角是带边框的「包子」文字框（`BaoziLogo.tsx`），扩展图标为橙底圆角框 + 「包子」PNG（`npm run icons`）
 - [x] 检查 `public/icons/` 生成并进入 `dist/icons/`
 - [x] 商店截图（1280×800，6 张）：`docs/store/screenshots/01-overview.png` ～ `06-guide.png`
 - [x] 宣传图：`docs/store/promo-small-440x280.png`、`docs/store/promo-marquee-1400x560.png`

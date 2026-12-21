@@ -35,5 +35,5 @@ npm run build     # 产物在 dist/
 ## 说明
 
 - `bookmark-checkup/` 是旧版构建产物，仅作行为参考，已 gitignore，不参与构建。
-- 图标由 `scripts/gen-icons.mjs` 从 `scripts/icon.svg` 生成到 `public/icons/`。
+- 图标由 `npm run icons`（`scripts/gen-icons.mjs`）生成到 `public/icons/`：橙色圆角框 + 「包子」文字。
 - 发布前清单见 `docs/release-checklist.md`。

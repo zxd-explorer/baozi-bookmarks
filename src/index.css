@@ -503,10 +503,10 @@ select.input {
   transition: background-color 0.15s, color 0.15s;
 }
 .tab-strip button[aria-selected="true"] {
-  background: var(--card);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: var(--shadow);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 700;
+  box-shadow: none;
 }
 
 .progress {

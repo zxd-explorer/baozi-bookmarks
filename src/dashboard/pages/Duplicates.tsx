@@ -100,6 +100,9 @@ export function Duplicates() {
           ))}
         </div>
       </PageHeader>
+      <p className="text-xs text-[var(--text-3)]">
+        这几条其实是同一个网页，推荐留下带「推荐保留」的那条；删错了可在左侧「恢复与撤销」里点撤销。
+      </p>
       <ThreeState loading={loading} error={error} empty={groups.length === 0} emptyText="没有重复书签，很干净" onRetry={() => void reload()}>
         {groups.length === 0 ? (
           <EmptyState icon={Copy} title="没有重复书签" />

@@ -1,20 +1,22 @@
 export function BaoziLogo({ size = 40 }: { size?: number }) {
+  const fontSize = Math.max(10, Math.round(size * 0.32));
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>
-      <defs>
-        <linearGradient id="bz-bg" x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor="#fb923c" />
-          <stop offset="1" stopColor="#ea580c" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="15" fill="url(#bz-bg)" />
-      <path d="M21 11h22a4 4 0 0 1 4 4v37L32 42.5 17 52V15a4 4 0 0 1 4-4Z" fill="#fff7ed" />
-      <path
-        d="M32 13v16.5M25.6 16c-1.7 3.4-2.8 7.2-3.2 11.5M38.4 16c1.7 3.4 2.8 7.2 3.2 11.5"
-        stroke="#f97316"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-    </svg>
+    <span
+      aria-hidden
+      className="inline-flex shrink-0 items-center justify-center font-bold leading-none"
+      style={{
+        width: size,
+        height: size,
+        fontSize,
+        letterSpacing: 0.5,
+        whiteSpace: 'nowrap',
+        borderRadius: Math.max(6, Math.round(size * 0.24)),
+        border: `1.5px solid var(--accent)`,
+        background: 'var(--accent-soft)',
+        color: 'var(--accent-ink)',
+      }}
+    >
+      包子
+    </span>
   );
 }

@@ -131,7 +131,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const today = new Date().toDateString();
       const hasToday = snapshots.some((s) => new Date(s.createdAt).toDateString() === today);
       if (index.bookmarks.length > 0 && !hasToday) {
-        const next = addSnapshot(snapshots, snapshotFromIndex(index, mergedMeta, tree, '每日自动快照'));
+        const next = addSnapshot(snapshots, snapshotFromIndex(index, mergedMeta, tree, '每日自动恢复点'));
         set({ snapshots: next });
         await setStored(STORAGE_KEYS.snapshots, next);
       }

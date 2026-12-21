@@ -11,7 +11,7 @@
 - 确认框补充具体对象（重复/失效批量删除、空文件夹、网址优化）；书签导航失效标「已失效」并排末尾、提示在新标签页打开；智能文件夹删除文案区分
 - 导入导出按钮/说明改为白话；恢复与撤销顶部补说明；`npm run dev` 用 `scripts/dev.mjs` 强制 `NODE_ENV=development`（已验证 `NODE_ENV=production` 下 200）
 - 文档：更新 `CHANGELOG.md`、`README.md`，新增 `docs/release-checklist.md`
-- 上一版 10 个卡通包子 logo preview 已被用户否决并删除；已换成极简方向：橙色圆角方块 + 奶油色书签与三道包子褶线（无卡通脸/蒸汽），已写入 `BaoziLogo.tsx` / `scripts/icon.svg` 并生成全套 icons
+- 上一版 10 个卡通包子 logo preview 已被用户否决并删除；最终按用户要求改为「框框里的包子文字」：`BaoziLogo.tsx` 为带边框的「包子」文字框，扩展图标用 `npm run icons` 生成橙色圆角框 + 「包子」PNG；商店截图/宣传图已同步重拍
 - 商店材料：`docs/store/listing.md`、`privacy-policy.md/.html`、`screenshots/01..06.png`、`promo-*.png` 已齐
 - 已提交并打 `v0.3.0-rc1` tag；剩余仅用户真实扩展手工验收
 
@@ -27,7 +27,7 @@
 - 命令：
   - `npm test` / `npm run typecheck` / `npm run build`
   - `npm run dev` → `http://localhost:5173/`（`src/dev/mockChrome.ts` 提供 59 条示例数据，仅 DEV 生效）
-  - `npm run icons`（`scripts/icon.svg` → `public/icons/` 16/32/48/128 PNG）
+  - `npm run icons`（内联生成 → `public/icons/` 16/32/48/128 PNG）
   - 若已有 dev server 占用 5173，再起会报 `vite:command-lock`，加 `--bypass-lock` 或直接用现有进程
 - 目录：
   - `src/core/*` 纯函数（新逻辑必须有单测）
@@ -99,13 +99,14 @@
 
 ## 4. 还没做的（优先级参考）
 
+### 发布前清单
+- `docs/release-checklist.md` 已完成除「真实扩展手工验收」外的全部项；验收由用户做
+- 若验收后需正式发版：可把 `v0.3.0-rc1` 改为正式版本 tag
+
 ### 上一份用户审查清单 `docs/handoff-user-review.md` 里仍未做的
-- 全站去术语：扫描页 HTTP 码降级小字、「快照」改「网页存档」、AI 页字段说明、导入导出白话等
-- 总览/侧栏部分数字口径与说明（侧栏徽标 title 说明、未扫描表述等）
-- 删除/优化确认框列出具体书签名（重复书签、失效链接批量删除、文件夹删除、网址优化批量）
-- 总览空状态重做：0 书签文案、加载示例数据在真实扩展中隐藏
-- AI 未配置引导细化、AI 页顶部说明
-- 书签导航页失效书签「已失效」标记与排末尾
+- 全站去术语：「快照」已改成「恢复点」/「存档」基本完成；扫描页 HTTP 码已为次要比小字
+- 侧栏徽标 title 说明（低优先级）
+- 标签页 AI 未配置提示已补；总览空状态、确认框对象、失效标记已完成
 
 ### 长期 backlog（见 `docs/handoff.md` 末尾）
 - 增量索引（>20k 书签）

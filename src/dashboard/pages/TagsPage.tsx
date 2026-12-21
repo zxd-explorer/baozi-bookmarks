@@ -348,6 +348,9 @@ export function TagsPage() {
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <AiNotice />
+        {!aiReady && (
+          <p className="text-xs text-[var(--text-3)]">不配 AI 也能用：点下面的标签筛选书签，或给书签编辑别名和备注。</p>
+        )}
 
         {preview && (
           <section className="card card-sub">
