@@ -43,9 +43,8 @@ export async function findChildFolder(parentId: string, title: string): Promise<
 }
 
 export async function findOrCreateFolder(parentId: string, title: string): Promise<string> {
-  const children = await chrome.bookmarks.getChildren(parentId);
-  const existing = children.find((c) => !c.url && c.title === title);
-  if (existing) return existing.id;
+  const existing = await findChildFolder(parentId, title);
+  if (existing) return existing;
   const created = await chrome.bookmarks.create({ parentId, title });
   return created.id;
 }
@@ -64,6 +63,6 @@ export async function firstRootFolderId(): Promise<string> {
   const tree = await chrome.bookmarks.getTree();
   const root = tree[0];
   const children = root.children ?? [];
-  const bar = children.find((c) => !c.url && (c.title === '书签栏' || c.title === 'Bookmarks bar')) ?? children[0];
+  const bar = children.find((c) => !c.url && (c.title === '书签栏' || c.title === 'Bookmarks bar' || c.title === 'Barra de favoritos' || c.title === 'ブックマーク バー')) ?? children[0];
   return bar?.id ?? '1';
 }

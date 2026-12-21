@@ -49,8 +49,6 @@ export function bookmarksInFolder(index: BookmarkIndex, folderId: string | null)
   if (!folderId) return index.bookmarks;
   const folder = index.foldersById.get(folderId);
   if (!folder) return [];
-  return index.bookmarks.filter((b) => {
-    const f = index.foldersById.get(b.folderId);
-    return f !== undefined && (f.id === folderId || f.path.startsWith(`${folder.path}/`));
-  });
+  const prefix = `${folder.path}/`;
+  return index.bookmarks.filter((b) => b.folderPath === folder.path || b.folderPath.startsWith(prefix));
 }

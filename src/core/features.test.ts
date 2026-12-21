@@ -199,6 +199,24 @@ describe('ai providers', () => {
     );
     expect(fallback).toBe('完整回复');
     expect(fallbackDeltas).toEqual(['完整回复']);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(`${JSON.stringify({ choices: [{ message: { content: '带换行' } }] })}\n`, { status: 200 }),
+      ),
+    );
+    await expect(
+      callChat({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true }, 'hi', undefined, () => {}),
+    ).resolves.toBe('带换行');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('data: {"choices":[{"delta":{"content":"尾"}}]}', { status: 200 })),
+    );
+    await expect(
+      callChat({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true }, 'hi', undefined, () => {}),
+    ).resolves.toBe('尾');
   });
 
   it('keeps user abort as AbortError and times out stalled requests', async () => {

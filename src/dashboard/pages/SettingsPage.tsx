@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { useScanStore } from '../store/scan';
@@ -7,13 +6,9 @@ import { STORAGE_KEYS, clearAllStored, setStored } from '../../core/storage';
 import { DEFAULT_SETTINGS } from '../../core/types';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
+import { THEMES } from '../lib/theme';
+import { t, type LangPref } from '../../core/i18n';
 import type { MetaMap } from '../../core/types';
-
-const THEMES = [
-  { id: 'system' as const, label: '跟随系统', icon: Monitor },
-  { id: 'light' as const, label: '浅色', icon: Sun },
-  { id: 'dark' as const, label: '深色', icon: Moon },
-];
 
 export function SettingsPage() {
   const settings = useAppStore((s) => s.settings);
@@ -26,9 +21,7 @@ export function SettingsPage() {
 
   const resetAll = () => {
     void (async () => {
-      useScanStore.getState().cancel();
-      // cancel() 内部的 setStored 是异步的，让它在清理前先写完
-      await new Promise((r) => setTimeout(r, 0));
+      await useScanStore.getState().cancel();
       await clearAllStored();
       useAppStore.setState({
         settings: DEFAULT_SETTINGS,
@@ -63,41 +56,65 @@ export function SettingsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="设置" subtitle="显示、扫描与帮助">
-        {savedAt && <span className="text-xs text-[var(--text-3)]">已自动保存</span>}
+      <PageHeader title={t('设置')} subtitle={t('显示、扫描与帮助')}>
+        {savedAt && <span className="text-xs text-[var(--text-3)]">{t('已自动保存')}</span>}
       </PageHeader>
 
-      <Section title="外观与显示">
+      <Section title={t('外观与显示')}>
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
           <div>
-            <div className="mb-3 text-xs text-[var(--text-3)]">主题</div>
-            <div className="tab-strip" role="tablist" aria-label="主题">
-              {THEMES.map((t) => {
-                const Icon = t.icon;
+            <div className="mb-3 text-xs text-[var(--text-3)]">{t('主题')}</div>
+            <div className="tab-strip" role="tablist" aria-label={t('主题')}>
+              {THEMES.map((th) => {
+                const Icon = th.icon;
                 return (
                   <button
-                    key={t.id}
+                    key={th.id}
                     type="button"
                     role="tab"
-                    aria-selected={settings.ui.theme === t.id}
-                    onClick={() => patch({ ui: { ...settings.ui, theme: t.id } })}
+                    aria-selected={settings.ui.theme === th.id}
+                    onClick={() => patch({ ui: { ...settings.ui, theme: th.id } })}
                     className="inline-flex items-center gap-1.5"
                   >
                     <Icon size={14} strokeWidth={1.75} aria-hidden />
-                    {t.label}
+                    {t(th.label)}
                   </button>
                 );
               })}
             </div>
           </div>
           <div>
-            <div className="mb-3 text-xs text-[var(--text-3)]">书签显示方式</div>
-            <div className="tab-strip" role="tablist" aria-label="书签显示方式">
+            <div className="mb-3 text-xs text-[var(--text-3)]">{t('界面语言')}</div>
+            <div className="tab-strip" role="tablist" aria-label={t('界面语言')}>
               {(
                 [
-                  { id: 'title' as const, label: '仅标题' },
-                  { id: 'title_domain' as const, label: '标题 + 域名' },
-                  { id: 'title_url' as const, label: '标题 + 网址' },
+                  { id: 'auto' as const, label: t('跟随浏览器') },
+                  { id: 'zh' as const, label: '中文' },
+                  { id: 'en' as const, label: 'English' },
+                  { id: 'es' as const, label: 'Español' },
+                  { id: 'ja' as const, label: '日本語' },
+                ] satisfies { id: LangPref; label: string }[]
+              ).map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={(settings.ui.lang ?? 'auto') === l.id}
+                  onClick={() => patch({ ui: { ...settings.ui, lang: l.id } })}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="mb-3 text-xs text-[var(--text-3)]">{t('书签显示方式')}</div>
+            <div className="tab-strip" role="tablist" aria-label={t('书签显示方式')}>
+              {(
+                [
+                  { id: 'title' as const, label: t('仅标题') },
+                  { id: 'title_domain' as const, label: t('标题 + 域名') },
+                  { id: 'title_url' as const, label: t('标题 + 网址') },
                 ]
               ).map((m) => (
                 <button
@@ -116,12 +133,12 @@ export function SettingsPage() {
       </Section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Section title="扫描方式">
+        <Section title={t('扫描方式')}>
           <details>
-            <summary className="cursor-pointer py-1 text-sm text-[var(--text-2)]">高级设置</summary>
+            <summary className="cursor-pointer py-1 text-sm text-[var(--text-2)]">{t('高级设置')}</summary>
             <div className="mt-5 grid grid-cols-1 gap-5">
               <label className="block">
-                <span className="mb-2 block text-xs text-[var(--text-3)]">同时检查几个网站（1–16）</span>
+                <span className="mb-2 block text-xs text-[var(--text-3)]">{t('同时检查几个网站（1–16）')}</span>
                 <input
                   className="input"
                   type="number"
@@ -134,7 +151,7 @@ export function SettingsPage() {
                 />
               </label>
               <label className="block">
-                <span className="mb-2 block text-xs text-[var(--text-3)]">每个网站最多等多久（毫秒）</span>
+                <span className="mb-2 block text-xs text-[var(--text-3)]">{t('每个网站最多等多久（毫秒）')}</span>
                 <input
                   className="input"
                   type="number"
@@ -153,8 +170,7 @@ export function SettingsPage() {
                   checked={settings.scan.checkIntranet}
                   onChange={(e) => patch({ scan: { ...settings.scan, checkIntranet: e.target.checked } })}
                 />
-                检查内网与本地地址（默认跳过）
-              </label>
+                {t('检查内网与本地地址（默认跳过）')}</label>
               <label className="flex items-center gap-2.5 text-sm">
                 <input
                   type="checkbox"
@@ -162,13 +178,12 @@ export function SettingsPage() {
                   checked={settings.scan.followRedirects}
                   onChange={(e) => patch({ scan: { ...settings.scan, followRedirects: e.target.checked } })}
                 />
-                跟随重定向（关闭则把跳转标记为已搬家）
-              </label>
+                {t('跟随重定向（关闭则把跳转标记为已搬家）')}</label>
             </div>
           </details>
         </Section>
 
-        <Section title="多设备同步">
+        <Section title={t('多设备同步')}>
           <div className="space-y-3">
             <label className="flex items-start gap-2.5 text-sm">
               <input
@@ -177,15 +192,15 @@ export function SettingsPage() {
                 checked={settings.sync}
                 onChange={(e) => patch({ sync: e.target.checked })}
               />
-              <span>通过浏览器账号同步标签、规则与智能文件夹</span>
+              <span>{t('通过浏览器账号同步标签、规则与智能文件夹')}</span>
             </label>
           </div>
         </Section>
 
-        <Section title="已忽略的链接">
+        <Section title={t('已忽略的链接')}>
           {(() => {
             const ignored = Object.entries(meta).filter(([, e]) => e.ignored);
-            if (ignored.length === 0) return <p className="text-sm text-[var(--text-3)]">没有忽略的链接</p>;
+            if (ignored.length === 0) return <p className="text-sm text-[var(--text-3)]">{t('没有忽略的链接')}</p>;
             return (
               <div className="panel">
                 {ignored.map(([key]) => (
@@ -199,8 +214,7 @@ export function SettingsPage() {
                         void setMeta(next);
                       }}
                     >
-                      取消忽略
-                    </button>
+                      {t('取消忽略')}</button>
                   </div>
                 ))}
               </div>
@@ -208,38 +222,35 @@ export function SettingsPage() {
           })()}
         </Section>
 
-        <Section title="帮助与数据">
+        <Section title={t('帮助与数据')}>
           <div className="flex flex-wrap gap-3">
             <button type="button" className="btn" onClick={() => patch({ ui: { ...settings.ui, onboarded: false } })}>
-              重新看一遍新手引导
-            </button>
+              {t('重新看一遍新手引导')}</button>
             <button
               type="button"
               className="btn btn-danger"
               onClick={() =>
                 askConfirm(
-                  '恢复出厂设置？会清空 AI 配置（密钥/模型）、标签与备注、规则、智能文件夹、恢复点、操作记录和同步设置；书签本身不受影响，且无法撤销。',
+                  t('恢复出厂设置？会清空 AI 配置（密钥/模型）、标签与备注、规则、智能文件夹、恢复点、操作记录和同步设置；书签本身不受影响，且无法撤销。'),
                   resetAll,
                   true,
                 )
               }
             >
-              恢复出厂设置
-            </button>
+              {t('恢复出厂设置')}</button>
             <button
               type="button"
               className="btn btn-danger"
               onClick={() =>
-                askConfirm('清除所有操作记录？清除后之前的操作不能再撤销。', () => {
+                askConfirm(t('清除所有操作记录？清除后之前的操作不能再撤销。'), () => {
                   void Promise.all([setStored(STORAGE_KEYS.ops, []), setStored(STORAGE_KEYS.audit, [])]).then(() => {
                     useAppStore.setState({ ops: [], audit: [] });
-                    pushToast('已清除操作记录');
+                    pushToast(t('已清除操作记录'));
                   });
                 }, true)
               }
             >
-              清除操作记录
-            </button>
+              {t('清除操作记录')}</button>
           </div>
         </Section>
       </div>

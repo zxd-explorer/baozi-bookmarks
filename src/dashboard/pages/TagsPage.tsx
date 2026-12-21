@@ -1,11 +1,12 @@
+import { t } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, MessageSquare, Pencil, Plus, Sparkles, Tag, Wand2, X } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { tagColorClass } from '../../core/tags';
-import { applyTags, aiEligible, buildRenamePrompt, buildTagPrompt, callChat, parseRenameResponse, parseTagResponse } from '../../core/ai/providers';
+import { mergeTags, tagColorClass } from '../../core/tags';
+import { aiEligible, buildRenamePrompt, buildTagPrompt, callChat, parseRenameResponse, parseTagResponse } from '../../core/ai/providers';
 import { planRule } from '../../core/rules';
-import { newOpId } from '../../core/undo';
+import { newOpId, type AffectedItem } from '../../core/undo';
 import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { updateBookmarkWithRecord, tagBookmarksWithRecord } from '../lib/ops';
 import { ThreeState } from '../components/ThreeState';
@@ -32,6 +33,22 @@ interface RenameRow {
   checked: boolean;
 }
 
+function rewriteTagEntries(meta: MetaMap, from: string, to: string | null): { nextMeta: MetaMap; affected: AffectedItem[] } {
+  const nextMeta: MetaMap = { ...meta };
+  const affected: AffectedItem[] = [];
+  for (const [key, entry] of Object.entries(nextMeta)) {
+    if (!entry.tags?.includes(from)) continue;
+    const beforeTags = entry.tags;
+    const nextTags =
+      to === null
+        ? beforeTags.filter((t) => t !== from)
+        : [...new Set(beforeTags.map((t) => (t === from ? to : t)))];
+    nextMeta[key] = { ...entry, tags: nextTags };
+    affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
+  }
+  return { nextMeta, affected };
+}
+
 export function TagsPage() {
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
@@ -53,6 +70,7 @@ export function TagsPage() {
   const [noteDraft, setNoteDraft] = useState('');
   const [aliasDraft, setAliasDraft] = useState('');
   const [mergeDialog, setMergeDialog] = useState<{ from: string; to: string; name: string } | null>(null);
+  const [renameDialog, setRenameDialog] = useState<{ from: string; name: string } | null>(null);
   const [newTagOpen, setNewTagOpen] = useState(false);
   const [tagExpanded, setTagExpanded] = useState(false);
   const [newTag, setNewTag] = useState('');
@@ -127,7 +145,7 @@ export function TagsPage() {
     if (!(await ensureAiReady(settings, pushToast))) return;
     const list = aiEligible(targets.filter((b) => b.urlKey));
     if (list.length === 0) {
-      pushToast('没有可以发送的书签（内网地址不会发给 AI）');
+      pushToast(t('没有可以发送的书签（内网地址不会发给 AI）'));
       return;
     }
     setBusy('tags');
@@ -157,18 +175,18 @@ export function TagsPage() {
         setProgress({ done: Math.min(list.length, i + batchSize), total: list.length });
       }
       if (controller.signal.aborted) {
-        pushToast('已取消');
+        pushToast(t('已取消'));
         return;
       }
       if (rows.length === 0) {
-        pushToast('AI 没有返回可用标签');
+        pushToast(t('AI 没有返回可用标签'));
         return;
       }
       setPreview(rows);
     } catch (err) {
       const e = err as { name?: string; message?: string };
-      if (e.name === 'AbortError') pushToast('已取消生成');
-      else pushToast(`生成标签失败：${e.message ?? String(err)}`);
+      if (e.name === 'AbortError') pushToast(t('已取消生成'));
+      else pushToast(t('生成标签失败：{v0}', { v0: e.message ?? String(err) }));
     } finally {
       abortRef.current = null;
       setProgress(null);
@@ -178,24 +196,25 @@ export function TagsPage() {
 
   const applyPreview = async () => {
     if (!preview) return;
-    let nextMeta: MetaMap = { ...meta };
+    const nextMeta: MetaMap = { ...meta };
     let applied = 0;
     for (const row of preview) {
       if (!row.checked) continue;
-      nextMeta = applyTags(nextMeta, row.urlKey, row.tags);
+      const entry = nextMeta[row.urlKey] ?? {};
+      nextMeta[row.urlKey] = { ...entry, tags: mergeTags(entry.tags, row.tags) };
       applied++;
     }
     await setMeta(nextMeta);
-    await pushAudit({ at: Date.now(), action: 'tag', count: applied, summary: `AI 打标签 ${applied} 条` });
+    await pushAudit({ at: Date.now(), action: 'tag', count: applied, summary: t('AI 打标签 {v0} 条', { v0: applied }) });
     setPreview(null);
-    pushToast(`已为 ${applied} 个书签写入标签`);
+    pushToast(t('已为 {v0} 个书签写入标签', { v0: applied }));
   };
 
   const aiRename = async (targets: FlatBookmark[]) => {
     if (!(await ensureAiReady(settings, pushToast))) return;
     const list = aiEligible(targets);
     if (list.length === 0) {
-      pushToast('没有可以发送的书签');
+      pushToast(t('没有可以发送的书签'));
       return;
     }
     setBusy('rename');
@@ -220,18 +239,18 @@ export function TagsPage() {
         setProgress({ done: Math.min(list.length, i + 10), total: list.length });
       }
       if (controller.signal.aborted) {
-        pushToast('已取消');
+        pushToast(t('已取消'));
         return;
       }
       if (rows.length === 0) {
-        pushToast('AI 没有返回可用标题');
+        pushToast(t('AI 没有返回可用标题'));
         return;
       }
       setRenamePreview(rows);
     } catch (err) {
       const e = err as { name?: string; message?: string };
-      if (e.name === 'AbortError') pushToast('已取消');
-      else pushToast(`重命名失败：${e.message ?? String(err)}`);
+      if (e.name === 'AbortError') pushToast(t('已取消'));
+      else pushToast(t('重命名失败：{v0}', { v0: e.message ?? String(err) }));
     } finally {
       abortRef.current = null;
       setProgress(null);
@@ -242,7 +261,7 @@ export function TagsPage() {
   const applyRenamePreview = () => {
     if (!renamePreview) return;
     const selected = renamePreview.filter((r) => r.checked);
-    askConfirm(`把 ${selected.length} 条书签改成 AI 建议的标题？可以在操作记录里撤销。`, () => {
+    askConfirm(t('把 {v0} 条书签改成 AI 建议的标题？可以在操作记录里撤销。', { v0: selected.length }), () => {
       void (async () => {
         let count = 0;
         for (const row of selected) {
@@ -251,10 +270,10 @@ export function TagsPage() {
           await pushOp(rec);
           count++;
         }
-        await pushAudit({ at: Date.now(), action: 'rename', count, summary: `AI 重命名 ${count} 条` });
+        await pushAudit({ at: Date.now(), action: 'rename', count, summary: t('AI 重命名 {v0} 条', { v0: count }) });
         await reload();
         setRenamePreview(null);
-        pushToast(`已重命名 ${count} 条书签`);
+        pushToast(t('已重命名 {v0} 条书签', { v0: count }));
       })();
     });
   };
@@ -265,7 +284,7 @@ export function TagsPage() {
       .map((rule) => ({ rule, targets: planRule(rule, index).map((p) => p.bookmark) }))
       .filter((x) => x.targets.length > 0);
     if (planned.length === 0) {
-      pushToast('还没有带「贴标签」动作的规则');
+      pushToast(t('还没有带「贴标签」动作的规则'));
       return;
     }
     let nextMeta = { ...meta };
@@ -277,71 +296,56 @@ export function TagsPage() {
       tagged += res.record.affected.length;
     }
     await setMeta(nextMeta);
-    await pushAudit({ at: Date.now(), action: 'tag', count: tagged, summary: `按规则打标签 ${tagged} 条` });
-    pushToast(`已按规则打标签 ${tagged} 条`);
+    await pushAudit({ at: Date.now(), action: 'tag', count: tagged, summary: t('按规则打标签 {v0} 条', { v0: tagged }) });
+    pushToast(t('已按规则打标签 {v0} 条', { v0: tagged }));
   };
 
   const createTag = async () => {
     const name = newTag.trim();
     if (!name) return;
     if (tagCounts.some(([t]) => t === name)) {
-      pushToast(`标签「${name}」已经存在`);
+      pushToast(t('标签「{v0}」已经存在', { v0: name }));
       return;
     }
     await setSettings({ ...settings, customTags: [...(settings.customTags ?? []), name] });
     setNewTag('');
     setNewTagOpen(false);
-    pushToast(`已新建标签「${name}」`);
+    pushToast(t('已新建标签「{v0}」', { v0: name }));
   };
 
-  const renameTag = (oldName: string) => {
-    const next = window.prompt('新的标签名', oldName)?.trim();
+  const executeRename = (oldName: string, rawNext: string) => {
+    const next = rawNext.trim();
     if (!next || next === oldName) return;
-    askConfirm(`把标签「${oldName}」改名为「${next}」？`, () => {
+    askConfirm(t('把标签「{v0}」改名为「{v1}」？', { v0: oldName, v1: next }), () => {
       void (async () => {
-        const nextMeta: MetaMap = { ...meta };
-        const affected = [];
-        for (const [key, entry] of Object.entries(nextMeta)) {
-          if (!entry.tags?.includes(oldName)) continue;
-          const beforeTags = entry.tags;
-          const nextTags = [...new Set(entry.tags.map((t) => (t === oldName ? next : t)))];
-          nextMeta[key] = { ...entry, tags: nextTags };
-          affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
-        }
+        const { nextMeta, affected } = rewriteTagEntries(meta, oldName, next);
         await setMeta(nextMeta);
         const custom = settings.customTags ?? [];
         if (custom.includes(oldName)) {
           await setSettings({ ...settings, customTags: [...new Set(custom.map((t) => (t === oldName ? next : t)))] });
         }
-        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `标签改名：${oldName} 改为 ${next}`, affected };
+        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: t('标签改名：{v0} 改为 {v1}', { v0: oldName, v1: next }), affected };
         await pushOp(rec);
         if (filterTag === oldName) setFilterTag(next);
         await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
-        pushToast(`标签「${oldName}」已改名为「${next}」`, { label: '撤销', run: () => void undo(rec.id) });
+        setRenameDialog(null);
+        pushToast(t('标签「{v0}」已改名为「{v1}」', { v0: oldName, v1: next }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     });
   };
 
   const deleteTag = (name: string) => {
-    askConfirm(`删除标签「${name}」？书签本身不受影响。`, () => {
+    askConfirm(t('删除标签「{v0}」？书签本身不受影响。', { v0: name }), () => {
       void (async () => {
-        const nextMeta: MetaMap = { ...meta };
-        const affected = [];
-        for (const [key, entry] of Object.entries(nextMeta)) {
-          if (!entry.tags?.includes(name)) continue;
-          const beforeTags = entry.tags;
-          const nextTags = entry.tags.filter((t) => t !== name);
-          nextMeta[key] = { ...entry, tags: nextTags };
-          affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
-        }
+        const { nextMeta, affected } = rewriteTagEntries(meta, name, null);
         await setMeta(nextMeta);
         const custom = settings.customTags ?? [];
         if (custom.includes(name)) await setSettings({ ...settings, customTags: custom.filter((t) => t !== name) });
-        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `删除标签「${name}」`, affected };
+        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: t('删除标签「{v0}」', { v0: name }), affected };
         await pushOp(rec);
         if (filterTag === name) setFilterTag(null);
         await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
-        pushToast(`已删除标签「${name}」`, { label: '撤销', run: () => void undo(rec.id) });
+        pushToast(t('已删除标签「{v0}」', { v0: name }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     }, true);
   };
@@ -350,26 +354,18 @@ export function TagsPage() {
     const target = to.trim();
     if (!from || !target || from === target) return;
     void (async () => {
-      const nextMeta: MetaMap = { ...meta };
-      const affected = [];
-      for (const [key, entry] of Object.entries(nextMeta)) {
-        if (!entry.tags?.includes(from)) continue;
-        const beforeTags = entry.tags;
-        const nextTags = [...new Set(entry.tags.map((t) => (t === from ? target : t)))];
-        nextMeta[key] = { ...entry, tags: nextTags };
-        affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
-      }
+      const { nextMeta, affected } = rewriteTagEntries(meta, from, target);
       await setMeta(nextMeta);
       const custom = settings.customTags ?? [];
       if (custom.includes(from) || custom.includes(target)) {
         await setSettings({ ...settings, customTags: [...new Set([...custom.filter((t) => t !== from), target])] });
       }
-      const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `合并标签：${from} 到 ${target}`, affected };
+      const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: t('合并标签：{v0} 到 {v1}', { v0: from, v1: target }), affected };
       await pushOp(rec);
       if (filterTag === from) setFilterTag(target);
       setMergeDialog(null);
       await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
-      pushToast(`已把「${from}」合并到「${target}」`, { label: '撤销', run: () => void undo(rec.id) });
+      pushToast(t('已把「{v0}」合并到「{v1}」', { v0: from, v1: target }), { label: t('撤销'), run: () => void undo(rec.id) });
     })();
   };
 
@@ -377,66 +373,63 @@ export function TagsPage() {
     const entry = meta[b.urlKey] ?? {};
     await setMeta({ ...meta, [b.urlKey]: { ...entry, note: noteDraft || undefined, alias: aliasDraft || undefined } });
     setEditingId(null);
-    pushToast('已保存备注');
+    pushToast(t('已保存备注'));
   };
 
   const applyTagToBookmark = async (b: FlatBookmark, tag: string) => {
     const res = await tagBookmarksWithRecord([b], meta, tag);
     if (res.record.affected.length === 0) {
-      pushToast(`已经有「${tag}」标签了`);
+      pushToast(t('已经有「{v0}」标签了', { v0: tag }));
       return;
     }
     await setMeta(res.meta);
     await pushOp(res.record);
     await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: res.record.summary });
-    pushToast(`已给「${b.title || b.url}」打标签「${tag}」`, { label: '撤销', run: () => void undo(res.record.id) });
+    pushToast(t('已给「{v0}」打标签「{v1}」', { v0: b.title || b.url, v1: tag }), { label: t('撤销'), run: () => void undo(res.record.id) });
   };
 
   return (
     <div className="page">
-      <PageHeader title="标签" subtitle="给书签贴标签，按标签快速找到">
+      <PageHeader title={t('标签')} subtitle={t('给书签贴标签，按标签快速找到')}>
         <button
           type="button"
           className={`btn ${aiReady ? 'btn-primary' : 'btn'}`}
           disabled={busy !== null || !aiReady || untagged.length === 0}
-          title={aiReady ? undefined : '需先配置 AI 助手'}
+          title={aiReady ? undefined : t('需先配置 AI 助手')}
           onClick={() => void generateTags(eligible)}
         >
           {aiReady ? <Sparkles size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
-          {busy === 'tags' ? '生成中…' : `AI 打标签（${untagged.length} 条未打）`}
+          {busy === 'tags' ? t('生成中…') : t('AI 打标签（{v0} 条未打）', { v0: untagged.length })}
         </button>
         <button
           type="button"
           className="btn"
           disabled={busy !== null || !aiReady || eligible.length === 0}
-          title={aiReady ? undefined : '需先配置 AI 助手'}
+          title={aiReady ? undefined : t('需先配置 AI 助手')}
           onClick={() => void generateTags(eligible.slice(0, 10))}
         >
-          先试 10 条
-        </button>
+          {t('先试 10 条')}</button>
         <button
           type="button"
           className="btn"
           disabled={busy !== null || !aiReady}
-          title={aiReady ? undefined : '需先配置 AI 助手'}
+          title={aiReady ? undefined : t('需先配置 AI 助手')}
           onClick={() => void aiRename(untagged.length > 0 ? untagged : index.bookmarks)}
         >
-          {busy === 'rename' ? '重命名中…' : 'AI 改标题'}
+          {busy === 'rename' ? t('重命名中…') : t('AI 改标题')}
         </button>
         <button type="button" className="btn" disabled={rules.filter((r) => r.action.tag).length === 0} onClick={() => void applyLocalRules()}>
           <Wand2 size={14} aria-hidden />
-          按规则打标签
-        </button>
+          {t('按规则打标签')}</button>
       </PageHeader>
 
       {progress && (
         <div className="card">
           <div className="card-body">
             <div className="mb-2 flex items-center justify-between text-xs text-[var(--text-3)]">
-              <span>AI 生成中 {progress.done} / {progress.total}</span>
+              <span>{t('AI 生成中 {v0} / {v1}', { v0: progress.done, v1: progress.total })}</span>
               <button type="button" className="btn btn-sm" onClick={() => abortRef.current?.abort()}>
-                取消
-              </button>
+                {t('取消')}</button>
             </div>
             <ProgressBar percent={Math.round((progress.done / progress.total) * 100)} />
           </div>
@@ -450,16 +443,14 @@ export function TagsPage() {
           <section className="card card-sub">
             <div className="card-head">
               <div>
-                <h2 className="text-sm font-semibold">AI 标签预览</h2>
-                <p className="mt-0.5 text-xs text-[var(--text-3)]">勾选要写入的标签，已选 {preview.filter((r) => r.checked).length} / {preview.length}</p>
+                <h2 className="text-sm font-semibold">{t('AI 标签预览')}</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">{t('勾选要写入的标签，已选 {v0} / {v1}', { v0: preview.filter((r) => r.checked).length, v1: preview.length })}</p>
               </div>
               <div className="flex gap-2">
                 <button type="button" className="btn btn-sm" onClick={() => setPreview(null)}>
-                  取消
-                </button>
+                  {t('取消')}</button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => void applyPreview()}>
-                  写入选中标签
-                </button>
+                  {t('写入选中标签')}</button>
               </div>
             </div>
             <div className="card-body space-y-1">
@@ -496,16 +487,14 @@ export function TagsPage() {
           <section className="card card-sub">
             <div className="card-head">
               <div>
-                <h2 className="text-sm font-semibold">AI 改标题对比</h2>
-                <p className="mt-0.5 text-xs text-[var(--text-3)]">已选 {renamePreview.filter((r) => r.checked).length} / {renamePreview.length}</p>
+                <h2 className="text-sm font-semibold">{t('AI 改标题对比')}</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">{t('已选 {v0} / {v1}', { v0: renamePreview.filter((r) => r.checked).length, v1: renamePreview.length })}</p>
               </div>
               <div className="flex gap-2">
                 <button type="button" className="btn btn-sm" onClick={() => setRenamePreview(null)}>
-                  取消
-                </button>
+                  {t('取消')}</button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={applyRenamePreview}>
-                  应用选中标题
-                </button>
+                  {t('应用选中标题')}</button>
               </div>
             </div>
             <div className="card-body space-y-1">
@@ -533,7 +522,7 @@ export function TagsPage() {
         )}
 
         <Section
-          title={`全部标签 ${tagCounts.length} 个`}
+          title={t('全部标签 {v0} 个', { v0: tagCounts.length })}
           className={`origin-top transition-[transform,box-shadow,border-color] duration-[400ms] ease-out ${
             mainScrolled ? 'sticky top-2 z-30 shadow-xl' : ''
           }`}
@@ -620,8 +609,8 @@ export function TagsPage() {
                       type="button"
                       draggable={false}
                       className="icon-btn !h-6 !w-6"
-                      onClick={() => renameTag(name)}
-                      aria-label={`重命名标签 ${name}`}
+                      onClick={() => setRenameDialog({ from: name, name })}
+                      aria-label={t('重命名标签 {v0}', { v0: name })}
                     >
                       <Pencil size={12} aria-hidden />
                     </button>
@@ -630,7 +619,7 @@ export function TagsPage() {
                       draggable={false}
                       className="icon-btn !h-6 !w-6 hover:!text-[var(--danger)]"
                       onClick={() => deleteTag(name)}
-                      aria-label={`删除标签 ${name}`}
+                      aria-label={t('删除标签 {v0}', { v0: name })}
                     >
                       <X size={12} aria-hidden />
                     </button>
@@ -645,10 +634,10 @@ export function TagsPage() {
                 setNewTag('');
                 setNewTagOpen(true);
               }}
-              aria-label="新建标签"
+              aria-label={t('新建标签')}
             >
               <Plus size={16} strokeWidth={1.75} aria-hidden />
-              <span className="text-[13px]">新建标签</span>
+              <span className="text-[13px]">{t('新建标签')}</span>
             </button>
             {mustCollapse && (
               <button
@@ -656,35 +645,33 @@ export function TagsPage() {
                 className="tag-add-card"
                 onClick={() => setTagExpanded((v) => !v)}
                 aria-expanded={tagExpanded}
-                aria-label={tagExpanded ? '收起标签' : `展开其余 ${hiddenCount} 个标签`}
+                aria-label={tagExpanded ? t('收起标签') : t('展开其余 {v0} 个标签', { v0: hiddenCount })}
               >
-                <span className="text-[13px]">{tagExpanded ? '收起' : `还有 ${hiddenCount} 个`}</span>
+                <span className="text-[13px]">{tagExpanded ? t('收起') : t('还有 {v0} 个', { v0: hiddenCount })}</span>
               </button>
             )}
           </div>
 
           {filterTag && (
             <div className="mt-3 flex items-center gap-2 text-xs text-[var(--text-3)]">
-              <span>正在只看「{filterTag}」</span>
+              <span>{t('正在只看「')}{filterTag}」</span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilterTag(null)}>
-                查看全部
-              </button>
+                {t('查看全部')}</button>
             </div>
           )}
         </Section>
 
         <Section
-          title={filterTag ? `标签「${filterTag}」下的书签 ${matching.length} 条` : `全部书签（${matching.length} 条）`}
+          title={filterTag ? t('标签「{v0}」下的书签 {v1} 条', { v0: filterTag, v1: matching.length }) : t('全部书签（{v0} 条）', { v0: matching.length })}
           action={
             filterTag ? (
               <button type="button" className="btn btn-sm" onClick={() => setFilterTag(null)}>
-                清除筛选
-              </button>
+                {t('清除筛选')}</button>
             ) : undefined
           }
         >
           {matching.length === 0 ? (
-            <EmptyState icon={Tag} title={filterTag ? '这个标签下还没有书签' : '还没有书签'} />
+            <EmptyState icon={Tag} title={filterTag ? t('这个标签下还没有书签') : t('还没有书签')} />
           ) : (
             <div className="panel">
               {shown.map((b) => {
@@ -737,8 +724,8 @@ export function TagsPage() {
                         <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
                           {b.url}
                         </div>
-                        <div className="mt-0.5 truncate text-xs text-[var(--text-3)]">{b.folderPath || '根目录'}</div>
-                        {entry.note && <div className="mt-1 truncate text-xs text-[var(--text-2)]">备注：{entry.note}</div>}
+                        <div className="mt-0.5 truncate text-xs text-[var(--text-3)]">{b.folderPath || t('根目录')}</div>
+                        {entry.note && <div className="mt-1 truncate text-xs text-[var(--text-2)]">{t('备注：')}{entry.note}</div>}
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         {(entry.tags ?? []).map((t) => (
@@ -749,7 +736,7 @@ export function TagsPage() {
                         <button
                           type="button"
                           className="icon-btn opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
-                          aria-label="编辑备注"
+                          aria-label={t('编辑备注')}
                           onClick={() => {
                             setEditingId(editing ? null : b.id);
                             setNoteDraft(entry.note ?? '');
@@ -762,11 +749,10 @@ export function TagsPage() {
                     </div>
                     {editing && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <input className="input max-w-48" placeholder="别名" value={aliasDraft} onChange={(e) => setAliasDraft(e.target.value)} />
-                        <input className="input max-w-64" placeholder="备注" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
+                        <input className="input max-w-48" placeholder={t('别名')} value={aliasDraft} onChange={(e) => setAliasDraft(e.target.value)} />
+                        <input className="input max-w-64" placeholder={t('备注')} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveNote(b)}>
-                          保存
-                        </button>
+                          {t('保存')}</button>
                       </div>
                     )}
                   </div>
@@ -777,20 +763,19 @@ export function TagsPage() {
                   className="px-4 py-3 text-xs text-[var(--text-3)]"
                   style={{ borderTop: '1px solid var(--border)' }}
                 >
-                  仅显示前 {shown.length} 条，共 {matching.length} 条；到「全部书签」页可按标签筛选查看更多。
-                </div>
+                  {t('仅显示前 {v0} 条，共 {v1} 条；到「全部书签」页可按标签筛选查看更多。', { v0: shown.length, v1: matching.length })}</div>
               )}
             </div>
           )}
         </Section>
       </ThreeState>
 
-      <Dialog open={newTagOpen} onClose={() => setNewTagOpen(false)} label="新建标签">
+      <Dialog open={newTagOpen} onClose={() => setNewTagOpen(false)} label={t('新建标签')}>
         <div className="space-y-4 p-6">
-          <h2 className="text-base font-bold">新建标签</h2>
+          <h2 className="text-base font-bold">{t('新建标签')}</h2>
           <input
             className="input"
-            placeholder="标签名称"
+            placeholder={t('标签名称')}
             value={newTag}
             autoFocus
             onChange={(e) => setNewTag(e.target.value)}
@@ -800,24 +785,51 @@ export function TagsPage() {
           />
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className="btn" onClick={() => setNewTagOpen(false)}>
-              取消
-            </button>
+              {t('取消')}</button>
             <button type="button" className="btn btn-primary" disabled={!newTag.trim()} onClick={() => void createTag()}>
-              创建
-            </button>
+              {t('创建')}</button>
           </div>
         </div>
       </Dialog>
 
-      <Dialog open={mergeDialog !== null} onClose={() => setMergeDialog(null)} label="合并标签">
+      <Dialog open={renameDialog !== null} onClose={() => setRenameDialog(null)} label={t('重命名标签')}>
+        {renameDialog && (
+          <div className="space-y-4 p-6">
+            <h2 className="text-base font-bold">{t('重命名标签')}</h2>
+            <p className="text-sm text-[var(--text-2)]">{t('把「')}{renameDialog.from}{t('」改名为：')}</p>
+            <input
+              className="input"
+              value={renameDialog.name}
+              autoFocus
+              onChange={(e) => setRenameDialog({ ...renameDialog, name: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') executeRename(renameDialog.from, renameDialog.name);
+              }}
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" className="btn" onClick={() => setRenameDialog(null)}>
+                {t('取消')}</button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!renameDialog.name.trim() || renameDialog.name.trim() === renameDialog.from}
+                onClick={() => executeRename(renameDialog.from, renameDialog.name)}
+              >
+                {t('保存')}</button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog open={mergeDialog !== null} onClose={() => setMergeDialog(null)} label={t('合并标签')}>
         {mergeDialog && (
           <div className="space-y-4 p-6">
-            <h2 className="text-base font-bold">合并标签</h2>
+            <h2 className="text-base font-bold">{t('合并标签')}</h2>
             <p className="text-sm text-[var(--text-2)]">
-              把「{mergeDialog.from}」合并到「{mergeDialog.to}」
+              {t('把「')}{mergeDialog.from}{t('」合并到「')}{mergeDialog.to}」
             </p>
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">合并后的标签名称</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('合并后的标签名称')}</span>
               <input
                 className="input"
                 value={mergeDialog.name}
@@ -830,16 +842,14 @@ export function TagsPage() {
             </label>
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" className="btn" onClick={() => setMergeDialog(null)}>
-                取消
-              </button>
+                {t('取消')}</button>
               <button
                 type="button"
                 className="btn btn-primary"
                 disabled={!mergeDialog.name.trim()}
                 onClick={() => executeMerge(mergeDialog.from, mergeDialog.name)}
               >
-                合并
-              </button>
+                {t('合并')}</button>
             </div>
           </div>
         )}

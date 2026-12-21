@@ -3,7 +3,7 @@ import type { BookmarkIndex } from './types';
 export const BAR_LIMIT = 50;
 
 export function barRootFolder(index: BookmarkIndex) {
-  return index.folders.find((f) => f.depth === 0 && f.title === '书签栏') ?? index.folders.find((f) => f.depth === 0);
+  return index.folders.find((f) => f.depth === 0 && (f.title === '书签栏' || f.title === 'Bookmarks bar')) ?? index.folders.find((f) => f.depth === 0);
 }
 
 export function barTopLevelCount(index: BookmarkIndex): number {

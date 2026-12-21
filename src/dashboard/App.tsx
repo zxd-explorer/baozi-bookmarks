@@ -1,5 +1,6 @@
+import { localeTag, resolveLang, setLang, t } from '../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Menu, Monitor, Moon, Pause, Play, Search, Sun } from 'lucide-react';
+import { Activity, Menu, Pause, Play, Search } from 'lucide-react';
 import { useAppStore } from './store/app';
 import { useScanStore } from './store/scan';
 import { useUiStore, parseRoute } from './store/ui';
@@ -28,12 +29,7 @@ import { GuidePage } from './pages/GuidePage';
 import { AiPage } from './pages/AiPage';
 import { UrlCleanPage } from './pages/UrlCleanPage';
 import { SafetyPage } from './pages/SafetyPage';
-
-const THEMES = [
-  { id: 'system' as const, label: '跟随系统', icon: Monitor },
-  { id: 'light' as const, label: '浅色', icon: Sun },
-  { id: 'dark' as const, label: '深色', icon: Moon },
-];
+import { THEMES } from './lib/theme';
 
 function useBookmarkWatcher() {
   const reload = useAppStore((s) => s.reload);
@@ -56,6 +52,16 @@ function useBookmarkWatcher() {
       chrome.bookmarks.onMoved.removeListener(schedule);
     };
   }, [reload]);
+}
+
+function useLang(): string {
+  const pref = useAppStore((s) => s.settings.ui.lang ?? 'auto');
+  const lang = resolveLang(pref, typeof navigator !== 'undefined' ? navigator.language : undefined);
+  setLang(lang);
+  useEffect(() => {
+    document.documentElement.lang = localeTag();
+  }, [lang]);
+  return lang;
 }
 
 function useTheme() {
@@ -92,18 +98,18 @@ function ThemeSwitch() {
   const settings = useAppStore((s) => s.settings);
   const setSettings = useAppStore((s) => s.setSettings);
   return (
-    <div className="tab-strip" role="tablist" aria-label="主题">
-      {THEMES.map((t) => {
-        const TIcon = t.icon;
+    <div className="tab-strip" role="tablist" aria-label={t('主题')}>
+      {THEMES.map((th) => {
+        const TIcon = th.icon;
         return (
           <button
-            key={t.id}
+            key={th.id}
             type="button"
             role="tab"
-            aria-selected={theme === t.id}
-            title={t.label}
-            aria-label={t.label}
-            onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, theme: t.id } })}
+            aria-selected={theme === th.id}
+            title={t(th.label)}
+            aria-label={t(th.label)}
+            onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, theme: th.id } })}
             className="inline-flex items-center gap-1"
           >
             <TIcon size={14} strokeWidth={1.75} aria-hidden />
@@ -129,14 +135,14 @@ function TopbarScan() {
 
   const begin = async () => {
     if (!(await requestHostPermission())) {
-      pushToast('没有拿到访问网站的权限，扫描没法开始');
+      pushToast(t('没有拿到访问网站的权限，扫描没法开始'));
       return;
     }
     const eligible = index.bookmarks.filter((b) => b.urlKey && !meta[b.urlKey]?.ignored);
     const pending = eligible.filter((b) => !meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending');
     const items = pending.length > 0 ? pending : eligible;
     if (items.length === 0) {
-      pushToast('没有可以扫描的书签');
+      pushToast(t('没有可以扫描的书签'));
       return;
     }
     setRoute('scan');
@@ -155,7 +161,7 @@ function TopbarScan() {
     return (
       <button type="button" className="btn btn-sm" onClick={pause}>
         <Pause size={13} strokeWidth={1.75} aria-hidden />
-        暂停扫描 {done}/{total}
+        {t('暂停扫描 {v0}/{v1}', { v0: done, v1: total })}
       </button>
     );
   }
@@ -163,15 +169,14 @@ function TopbarScan() {
     return (
       <button type="button" className="btn btn-sm btn-primary" onClick={resume}>
         <Play size={13} strokeWidth={1.75} aria-hidden />
-        继续扫描 {done}/{total}
+        {t('继续扫描 {v0}/{v1}', { v0: done, v1: total })}
       </button>
     );
   }
   return (
     <button type="button" className="btn btn-sm btn-primary" disabled={index.bookmarks.length === 0} onClick={() => void begin()}>
       <Play size={13} strokeWidth={1.75} aria-hidden />
-      开始扫描
-    </button>
+      {t('开始扫描')}</button>
   );
 }
 
@@ -185,11 +190,11 @@ function TopbarScore() {
       type="button"
       className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs transition-colors hover:bg-[var(--sub)]"
       style={{ borderColor: 'var(--border)', color: 'var(--text-2)' }}
-      title="查看总览"
+      title={t('查看总览')}
       onClick={() => setRoute('overview')}
     >
       <Activity size={13} strokeWidth={1.75} aria-hidden />
-      整理度 <b className="tabular-nums text-[var(--text)]">{score}</b>
+      {t('整理度')} <b className="tabular-nums text-[var(--text)]">{score}</b>
     </button>
   );
 }
@@ -207,8 +212,8 @@ function TopbarLastScan() {
   return (
     <div className="min-w-0 truncate text-xs text-[var(--text-3)]">
       {lastScan > 0
-        ? `上次扫描 ${new Date(lastScan).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
-        : '还没扫描过'}
+        ? t('上次扫描 {v0}', { v0: new Date(lastScan).toLocaleString(localeTag(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })
+        : t('还没扫描过')}
     </div>
   );
 }
@@ -223,6 +228,7 @@ export function App() {
   }, [route]);
   useBookmarkWatcher();
   useTheme();
+  const lang = useLang();
 
   useEffect(() => {
     void load();
@@ -238,7 +244,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="app-shell flex h-full">
+    <div key={lang} className="app-shell flex h-full">
       <div
         className={`app-nav ${navOpen ? 'app-nav-open' : ''}`}
         onClick={(e) => {
@@ -256,7 +262,7 @@ export function App() {
             <button
               type="button"
               className="icon-btn app-menu-btn shrink-0"
-              aria-label="打开导航菜单"
+              aria-label={t('打开导航菜单')}
               aria-expanded={navOpen}
               onClick={() => setNavOpen((v) => !v)}
             >
@@ -270,13 +276,13 @@ export function App() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              aria-label="打开搜索和跳转面板"
+              aria-label={t('打开搜索和跳转面板')}
               className="topbar-search flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-2 text-[13px] text-[var(--text-3)]"
               style={{ borderColor: 'var(--border-strong)', background: 'var(--card)' }}
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Search size={14} strokeWidth={1.75} aria-hidden />
-                <span className="truncate">搜索书签、页面或动作</span>
+                <span className="truncate">{t('搜索书签、页面或动作')}</span>
               </span>
               <span className="kbd hidden md:inline-flex">Ctrl K</span>
             </button>

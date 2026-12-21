@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -38,12 +39,12 @@ export function Timeline() {
   const dormantBuckets = useMemo(() => {
     const now = Date.now();
     return [
-      { key: 'never', label: '从没打开过', items: dormant.neverVisited },
-      { key: '1m', label: '1 个月没打开', items: findStaleBookmarks(index, lastVisit, now, 30) },
-      { key: '3m', label: '3 个月没打开', items: findStaleBookmarks(index, lastVisit, now, 90) },
-      { key: '6m', label: '半年没打开', items: findStaleBookmarks(index, lastVisit, now, 180) },
-      { key: '1y', label: '1 年没打开', items: findStaleBookmarks(index, lastVisit, now, 365) },
-      { key: '3y', label: '3 年没打开', items: findStaleBookmarks(index, lastVisit, now, 1095) },
+      { key: 'never', label: t('从没打开过'), items: dormant.neverVisited },
+      { key: '1m', label: t('1 个月没打开'), items: findStaleBookmarks(index, lastVisit, now, 30) },
+      { key: '3m', label: t('3 个月没打开'), items: findStaleBookmarks(index, lastVisit, now, 90) },
+      { key: '6m', label: t('半年没打开'), items: findStaleBookmarks(index, lastVisit, now, 180) },
+      { key: '1y', label: t('1 年没打开'), items: findStaleBookmarks(index, lastVisit, now, 365) },
+      { key: '3y', label: t('3 年没打开'), items: findStaleBookmarks(index, lastVisit, now, 1095) },
     ];
   }, [index, lastVisit, dormant]);
   const currentBucket = dormantBuckets.find((b) => b.key === dormantBucket) ?? dormantBuckets[0];
@@ -52,7 +53,7 @@ export function Timeline() {
     const ok = await requestHistoryPermission();
     setHasHistory(ok);
     if (!ok) {
-      pushToast('没拿到历史记录权限，看不到访问次数');
+      pushToast(t('没拿到历史记录权限，看不到访问次数'));
       return;
     }
     const urls = index.bookmarks.map((b) => b.url);
@@ -61,34 +62,35 @@ export function Timeline() {
       const raw = await collectVisits(urls, (done, total) => setHistoryProgress({ done, total }));
       const mapped = mapVisitsToBookmarks(index.bookmarks, raw.visits, raw.lastVisit);
       setVisits(mapped.visits, mapped.lastVisit);
-      pushToast('已读取访问记录');
+      pushToast(t('已读取访问记录'));
     } finally {
       setHistoryProgress(null);
     }
   };
 
   const deleteDormant = (ids: string[]) => {
-    const targets = index.bookmarks.filter((b) => ids.includes(b.id));
+    const idSet = new Set(ids);
+    const targets = index.bookmarks.filter((b) => idSet.has(b.id));
     if (targets.length === 0) return;
-    askConfirm(`删除 ${targets.length} 条很久没打开的书签？删除后可以在「恢复与撤销」里撤销。`, () => {
+    askConfirm(t('删除 {v0} 条很久没打开的书签？删除后可以在「恢复与撤销」里撤销。', { v0: targets.length }), () => {
       void (async () => {
         await snapshotBeforeChange();
         const rec = await deleteBookmarksWithRecord(targets);
         await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: `删除很久没打开的书签：${rec.summary}` });
+        await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: t('删除很久没打开的书签：{v0}', { v0: rec.summary }) });
         await reload();
-        pushToast(`已删除 ${targets.length} 条`);
+        pushToast(t('已删除 {v0} 条', { v0: targets.length }));
       })();
     }, true);
   };
 
   return (
     <div className="page">
-      <PageHeader title="时间线" subtitle="回顾收藏记录，找出很久没打开的书签">
-        <div className="tab-strip" role="tablist" aria-label="视图切换">
-          {(['timeline', 'habits', 'dormant'] as const).map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-              {t === 'timeline' ? '收藏时间线' : t === 'habits' ? '我的收藏习惯' : '很久没打开'}
+      <PageHeader title={t('时间线')} subtitle={t('回顾收藏记录，找出很久没打开的书签')}>
+        <div className="tab-strip" role="tablist" aria-label={t('视图切换')}>
+          {(['timeline', 'habits', 'dormant'] as const).map((view) => (
+            <button key={view} type="button" role="tab" aria-selected={tab === view} onClick={() => setTab(view)}>
+              {view === 'timeline' ? t('收藏时间线') : view === 'habits' ? t('我的收藏习惯') : t('很久没打开')}
             </button>
           ))}
         </div>
@@ -98,14 +100,14 @@ export function Timeline() {
         <div className="card">
           <div className="card-body">
             <div className="mb-2 flex justify-between text-xs text-[var(--text-3)]">
-              <span>正在读取访问记录 {historyProgress.done} / {historyProgress.total}</span>
+              <span>{t('正在读取访问记录 {v0} / {v1}', { v0: historyProgress.done, v1: historyProgress.total })}</span>
               <span>{Math.round((historyProgress.done / historyProgress.total) * 100)}%</span>
             </div>
             <ProgressBar percent={Math.round((historyProgress.done / historyProgress.total) * 100)} />
           </div>
         </div>
       )}
-      <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText="还没有书签" onRetry={() => void reload()}>
+      <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText={t('还没有书签')} onRetry={() => void reload()}>
         {tab === 'timeline' && groups.length > 0 && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {groups.map((g) => (
@@ -132,7 +134,7 @@ export function Timeline() {
                       </span>
                     </div>
                   ))}
-                  {g.bookmarks.length > 20 && <div className="text-xs text-[var(--text-3)]">其余 {g.bookmarks.length - 20} 条未显示</div>}
+                  {g.bookmarks.length > 20 && <div className="text-xs text-[var(--text-3)]">{t('其余 {v0} 条未显示', { v0: g.bookmarks.length - 20 })}</div>}
                 </div>
               </Section>
             ))}
@@ -143,24 +145,24 @@ export function Timeline() {
           <>
             <div className="flex justify-end">
               <button type="button" className="btn btn-sm" onClick={() => void loadHistory()}>
-                {hasHistory ? '重新读取' : '读取访问记录'}
+                {hasHistory ? t('重新读取') : t('读取访问记录')}
               </button>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="stat-tile">
-                <div className="label">收藏后没打开过</div>
+                <div className="label">{t('收藏后没打开过')}</div>
                 <div className="value">{historyLoaded ? habits.neverVisited : '—'}</div>
               </div>
               <div className="stat-tile">
-                <div className="label">打开过的比例</div>
+                <div className="label">{t('打开过的比例')}</div>
                 <div className="value">{historyLoaded ? `${habits.readRatio}%` : '—'}</div>
               </div>
               <div className="stat-tile">
-                <div className="label">收藏最多的网站</div>
+                <div className="label">{t('收藏最多的网站')}</div>
                 <div className="mt-1 truncate text-lg font-bold">{habits.topDomains[0]?.domain ?? '—'}</div>
               </div>
             </div>
-            <Section title="每月新增书签">
+            <Section title={t('每月新增书签')}>
               <div className="flex flex-wrap items-end gap-2">
                 {habits.byMonth.slice(-24).map((m) => (
                   <div key={m.month} className="flex flex-col items-center">
@@ -173,7 +175,7 @@ export function Timeline() {
                 ))}
               </div>
             </Section>
-            <Section title="收藏最多的 10 个网站">
+            <Section title={t('收藏最多的 10 个网站')}>
               <div className="panel">
                 {habits.topDomains.map((d) => (
                   <div key={d.domain} className="row !py-2">
@@ -190,11 +192,11 @@ export function Timeline() {
           <>
             <div className="flex justify-end">
               <button type="button" className="btn btn-sm" onClick={() => void loadHistory()}>
-                {hasHistory || historyLoaded ? '重新读取访问记录' : '读取访问记录'}
+                {hasHistory || historyLoaded ? t('重新读取访问记录') : t('读取访问记录')}
               </button>
             </div>
             {!historyLoaded ? (
-              <div className="empty-state">还没有读取访问记录</div>
+              <div className="empty-state">{t('还没有读取访问记录')}</div>
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -216,7 +218,7 @@ export function Timeline() {
                   })}
                 </div>
                 <Section
-                  title={`${currentBucket.label} ${currentBucket.items.length} 条`}
+                  title={t('{v0} {v1} 条', { v0: currentBucket.label, v1: currentBucket.items.length })}
                   action={
                     currentBucket.items.length > 0 && (
                       <button
@@ -224,13 +226,12 @@ export function Timeline() {
                         className="btn btn-sm btn-danger"
                         onClick={() => deleteDormant(currentBucket.items.map((b) => b.id))}
                       >
-                        删除这 {currentBucket.items.length} 条
-                      </button>
+                        {t('删除这 {v0} 条', { v0: currentBucket.items.length })}</button>
                     )
                   }
                 >
                   {currentBucket.items.length === 0 ? (
-                    <p className="text-sm text-[var(--text-3)]">这个范围里没有书签</p>
+                    <p className="text-sm text-[var(--text-3)]">{t('这个范围里没有书签')}</p>
                   ) : (
                     <>
                       <div className="panel">
@@ -256,8 +257,8 @@ export function Timeline() {
                               <button
                                 type="button"
                                 className="icon-btn !h-7 !w-7 hover:!text-[var(--danger)]"
-                                title="删除这条书签"
-                                aria-label={`删除 ${b.title || b.url}`}
+                                title={t('删除这条书签')}
+                                aria-label={t('删除 {v0}', { v0: b.title || b.url })}
                                 onClick={() => deleteDormant([b.id])}
                               >
                                 <Trash2 size={13} role="presentation" />
@@ -268,8 +269,7 @@ export function Timeline() {
                       </div>
                       {currentBucket.items.length > 100 && (
                         <p className="mt-2 text-xs text-[var(--text-3)]">
-                          仅显示前 100 条，共 {currentBucket.items.length} 条；删除按钮会处理全部。
-                        </p>
+                          {t('仅显示前 100 条，共 {v0} 条；删除按钮会处理全部。', { v0: currentBucket.items.length })}</p>
                       )}
                     </>
                   )}

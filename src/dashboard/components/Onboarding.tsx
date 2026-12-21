@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useEffect, useState } from 'react';
 import { Activity, ArrowRight, Check, Copy, FolderMinus, Layers, Lock, Play, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -46,14 +47,11 @@ function VisualWelcome() {
         <BaoziLogo size={58} />
       </div>
       <span className="onboard-float onboard-float-a">
-        <ShieldCheck size={14} aria-hidden /> 只存本机
-      </span>
+        <ShieldCheck size={14} aria-hidden />{' '}{t('只存本机')}</span>
       <span className="onboard-float onboard-float-b">
-        <RotateCcw size={14} aria-hidden /> 可撤销
-      </span>
+        <RotateCcw size={14} aria-hidden />{' '}{t('可撤销')}</span>
       <span className="onboard-float onboard-float-c">
-        <Save size={14} aria-hidden /> 恢复点
-      </span>
+        <Save size={14} aria-hidden />{' '}{t('恢复点')}</span>
     </div>
   );
 }
@@ -64,8 +62,8 @@ function VisualOverview() {
       <span className="onboard-orb onboard-orb-a" aria-hidden />
       <div className="onboard-mock">
         <div className="onboard-mock-head">
-          <span>整理度</span>
-          <span className="onboard-pill">96 分 · 良好</span>
+          <span>{t('整理度')}</span>
+          <span className="onboard-pill">{t('96 分 · 良好')}</span>
         </div>
         <div className="onboard-score">
           96<span>/100</span>
@@ -75,19 +73,18 @@ function VisualOverview() {
         </div>
         <div className="onboard-stats">
           <div>
-            <span className="onboard-dot onboard-dot-danger" /> 失效 <b>1</b>
+            <span className="onboard-dot onboard-dot-danger" />{' '}{t('失效')}<b>1</b>
           </div>
           <div>
-            <span className="onboard-dot onboard-dot-warn" /> 重复 <b>2</b>
+            <span className="onboard-dot onboard-dot-warn" />{' '}{t('重复')}<b>2</b>
           </div>
           <div>
-            <span className="onboard-dot onboard-dot-ok" /> 正常 <b>48</b>
+            <span className="onboard-dot onboard-dot-ok" />{' '}{t('正常')}<b>48</b>
           </div>
         </div>
       </div>
       <span className="onboard-float onboard-float-a">
-        <Check size={14} aria-hidden /> 状态良好
-      </span>
+        <Check size={14} aria-hidden />{' '}{t('状态良好')}</span>
     </div>
   );
 }
@@ -98,7 +95,7 @@ function VisualScan() {
       <span className="onboard-orb onboard-orb-b" aria-hidden />
       <div className="onboard-mock">
         <div className="onboard-mock-head">
-          <span>正在检查：example.com</span>
+          <span>{t('正在检查：example.com')}</span>
           <span>64%</span>
         </div>
         <div className="onboard-bar">
@@ -106,22 +103,18 @@ function VisualScan() {
         </div>
         <div className="onboard-scan-list">
           <div>
-            <span className="onboard-dot onboard-dot-danger" /> 打不开
-            <b>3</b>
+            <span className="onboard-dot onboard-dot-danger" />{' '}{t('打不开')}<b>3</b>
           </div>
           <div>
-            <span className="onboard-dot onboard-dot-warn" /> 网址已搬家
-            <b>2</b>
+            <span className="onboard-dot onboard-dot-warn" />{' '}{t('网址已搬家')}<b>2</b>
           </div>
           <div>
-            <span className="onboard-dot onboard-dot-ok" /> 正常
-            <b>48</b>
+            <span className="onboard-dot onboard-dot-ok" />{' '}{t('正常')}<b>48</b>
           </div>
         </div>
       </div>
       <span className="onboard-float onboard-float-b">
-        <Lock size={14} aria-hidden /> 不带登录信息
-      </span>
+        <Lock size={14} aria-hidden />{' '}{t('不带登录信息')}</span>
     </div>
   );
 }
@@ -142,11 +135,13 @@ export function Onboarding() {
     if (open) setStep(0);
   }, [open]);
   const current = STEPS[step];
+  const eyebrow = t(current.eyebrow);
+  const title = t(current.title);
   const finish = () => {
     void setSettings({ ...settings, ui: { ...settings.ui, onboarded: true } });
   };
   return (
-    <Dialog open={open} onClose={finish} label="新手引导" className="dialog-onboarding">
+    <Dialog open={open} onClose={finish} label={t('新手引导')} className="dialog-onboarding">
       <div className="onboard-shell">
         <div className="onboard-visual-pane" key={current.key}>
           <Art step={step} />
@@ -155,31 +150,29 @@ export function Onboarding() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>
               <BaoziLogo size={22} />
-              包子书签整理
-            </div>
+              {t('包子书签整理')}</div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={finish}>
-              跳过
-            </button>
+              {t('跳过')}</button>
           </div>
 
           <div className="onboard-body" key={current.key}>
             <div className="onboard-eyebrow">
               <span>{String(step + 1).padStart(2, '0')}</span>
               <i aria-hidden />
-              {current.eyebrow}
+              {eyebrow}
             </div>
-            <h2 className="onboard-title">{current.title}</h2>
+            <h2 className="onboard-title">{title}</h2>
             <ul className="onboard-points">
               {current.points.map((p) => {
                 const Icon = p.icon;
                 return (
-                  <li key={p.title}>
+                  <li key={t(p.title)}>
                     <span className="onboard-point-icon">
                       <Icon size={16} strokeWidth={1.75} aria-hidden />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold">{p.title}</span>
-                      <span className="block text-xs leading-5 text-[var(--text-3)]">{p.desc}</span>
+                      <span className="block text-sm font-semibold">{t(p.title)}</span>
+                      <span className="block text-xs leading-5 text-[var(--text-3)]">{t(p.desc)}</span>
                     </span>
                   </li>
                 );
@@ -188,14 +181,14 @@ export function Onboarding() {
           </div>
 
           <div className="onboard-footer">
-            <div className="onboard-dots" role="tablist" aria-label="步骤">
+            <div className="onboard-dots" role="tablist" aria-label={t('步骤')}>
               {STEPS.map((s, i) => (
                 <button
                   key={s.key}
                   type="button"
                   role="tab"
                   aria-selected={i === step}
-                  aria-label={`第 ${i + 1} 步：${s.eyebrow}`}
+                  aria-label={t('第 {v0} 步：{v1}', { v0: i + 1, v1: s.eyebrow })}
                   onClick={() => setStep(i)}
                   className={`onboard-dot-btn ${i === step ? 'onboard-dot-btn-active' : ''}`}
                 />
@@ -204,18 +197,15 @@ export function Onboarding() {
             <div className="flex items-center gap-2">
               {step > 0 && (
                 <button type="button" className="btn" onClick={() => setStep(step - 1)}>
-                  上一步
-                </button>
+                  {t('上一步')}</button>
               )}
               {step < STEPS.length - 1 ? (
                 <button type="button" className="btn btn-primary" autoFocus onClick={() => setStep(step + 1)}>
-                  下一步
-                  <ArrowRight size={14} strokeWidth={1.75} aria-hidden />
+                  {t('下一步')}<ArrowRight size={14} strokeWidth={1.75} aria-hidden />
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary" autoFocus onClick={finish}>
-                  开始整理
-                  <ArrowRight size={14} strokeWidth={1.75} aria-hidden />
+                  {t('开始整理')}<ArrowRight size={14} strokeWidth={1.75} aria-hidden />
                 </button>
               )}
             </div>

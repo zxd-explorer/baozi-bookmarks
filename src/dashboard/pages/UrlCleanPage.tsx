@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { Scissors, Wand2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -37,33 +38,33 @@ export function UrlCleanPage() {
   };
 
   const applyOne = (item: (typeof plan)[number]) => {
-    askConfirm(`把网址里的 ${item.removed.join('、')} 去掉？可在「恢复与撤销」里撤销。`, () => {
+    askConfirm(t('把网址里的 {v0} 去掉？可在「恢复与撤销」里撤销。', { v0: item.removed.join('、') }), () => {
       void (async () => {
         const rec = await updateBookmarkWithRecord(item.bookmark, { url: item.cleaned });
         await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: `优化网址：${item.bookmark.title || item.bookmark.url}` });
+        await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: t('优化网址：{v0}', { v0: item.bookmark.title || item.bookmark.url }) });
         await reload();
-        pushToast('已优化网址', { label: '撤销', run: () => void undo(rec.id) });
+        pushToast(t('已优化网址'), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     });
   };
 
   const applySelected = () => {
     if (selected.length === 0) return;
-    const names = selected.slice(0, 3).map((item) => `「${item.bookmark.title || item.bookmark.url}」`).join('、') + (selected.length > 3 ? ` 等 ${selected.length} 条` : '');
-    askConfirm(`优化 ${names}（去掉跟踪参数）？执行前会自动创建恢复点，可在「恢复与撤销」里撤销。`, () => {
+    const names = selected.slice(0, 3).map((item) => `「${item.bookmark.title || item.bookmark.url}」`).join('、') + (selected.length > 3 ? t('等 {v0} 条', { v0: selected.length }) : '');
+    askConfirm(t('优化 {v0}（去掉跟踪参数）？执行前会自动创建恢复点，可在「恢复与撤销」里撤销。', { v0: names }), () => {
       void (async () => {
-        await snapshotBeforeChange('优化网址前');
+        await snapshotBeforeChange(t('优化网址前'));
         const opIds: string[] = [];
         for (const item of selected) {
           const rec = await updateBookmarkWithRecord(item.bookmark, { url: item.cleaned });
           await pushOp(rec);
           opIds.push(rec.id);
         }
-        await pushAudit({ at: Date.now(), action: 'update', count: selected.length, summary: `优化网址 ${selected.length} 条` });
+        await pushAudit({ at: Date.now(), action: 'update', count: selected.length, summary: t('优化网址 {v0} 条', { v0: selected.length }) });
         await reload();
-        pushToast(`已优化 ${selected.length} 条网址`, {
-          label: '撤销',
+        pushToast(t('已优化 {v0} 条网址', { v0: selected.length }), {
+          label: t('撤销'),
           run: () => {
             void (async () => {
               for (const id of opIds) await undo(id);
@@ -76,15 +77,15 @@ export function UrlCleanPage() {
 
   return (
     <div className="page">
-      <PageHeader title="网址优化" subtitle="去掉网址里多余的跟踪参数，网页内容不变">
+      <PageHeader title={t('网址优化')} subtitle={t('去掉网址里多余的跟踪参数，网页内容不变')}>
         {plan.length > 0 && (
           <>
             <button type="button" className="btn" onClick={toggleAll}>
-              {unchecked.size === 0 ? '取消全选' : '全选'}
+              {unchecked.size === 0 ? t('取消全选') : t('全选')}
             </button>
             <button type="button" className="btn btn-primary" disabled={selected.length === 0} onClick={applySelected}>
               <Wand2 size={14} strokeWidth={1.75} aria-hidden />
-              优化所选 {selected.length > 0 ? selected.length : ''}
+              {selected.length > 0 ? t('优化所选 {v0}', { v0: selected.length }) : t('优化所选')}
             </button>
           </>
         )}
@@ -92,12 +93,12 @@ export function UrlCleanPage() {
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         {plan.length === 0 ? (
-          <EmptyState icon={Scissors} title="没有需要优化的网址" desc="带多余跟踪参数的网址会出现在这里" />
+          <EmptyState icon={Scissors} title={t('没有需要优化的网址')} desc={t('带多余跟踪参数的网址会出现在这里')} />
         ) : (
           <div className="card">
             <div className="card-head">
-              <h2 className="text-[15px] font-semibold">可优化 {plan.length} 条</h2>
-              <span className="text-xs text-[var(--text-3)]">只去掉跟踪参数，保留其他参数和锚点</span>
+              <h2 className="text-[15px] font-semibold">{t('可优化 {v0} 条', { v0: plan.length })}</h2>
+              <span className="text-xs text-[var(--text-3)]">{t('只去掉跟踪参数，保留其他参数和锚点')}</span>
             </div>
             <div className="card-body">
               <div className="panel">
@@ -127,15 +128,14 @@ export function UrlCleanPage() {
                         <span className="mt-1 flex flex-wrap gap-1">
                           {item.removed.map((p) => (
                             <span key={p} className="tag-chip">
-                              移除 {p}
+                              {t('移除 {v0}', { v0: p })}
                             </span>
                           ))}
                         </span>
                       </span>
                     </label>
                     <button type="button" className="btn btn-sm shrink-0" onClick={() => applyOne(item)}>
-                      优化
-                    </button>
+                      {t('优化')}</button>
                   </div>
                 ))}
               </div>

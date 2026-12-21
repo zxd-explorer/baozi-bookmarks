@@ -42,6 +42,7 @@ describe('organize core', () => {
   it('estimates tokens and builds compact / full bookmark lines', () => {
     expect(estimateTokens('hello')).toBeGreaterThan(0);
     expect(estimateTokens('中文测试')).toBe(4);
+    expect(estimateTokens('😀'.repeat(10))).toBe(3);
     const bd = breakdownPromptTokens(buildOrganizePrompt([bm('1', 'https://example.com/a')], true, 2));
     expect(bd.bookmarks).toBe(1);
     expect(bd.total).toBe(bd.instruction + bd.content);

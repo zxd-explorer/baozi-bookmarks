@@ -1,3 +1,4 @@
+import { localeTag, t } from '../../core/i18n';
 import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -25,6 +26,33 @@ const MODES: { id: 'title' | 'title_domain' | 'title_url'; label: string }[] = [
 ];
 
 const STATUS_OPTIONS = ['全部', '正常', '失效', '待确认', '未扫描', '重复', '未归类'] as const;
+
+type StatusOption = (typeof STATUS_OPTIONS)[number];
+
+function modeLabel(m: (typeof MODES)[number]): string {
+  if (m.id === 'title') return t('仅标题');
+  if (m.id === 'title_domain') return t('标题 + 域名');
+  return t('标题 + 网址');
+}
+
+function statusLabel(s: StatusOption): string {
+  switch (s) {
+    case '全部':
+      return t('全部');
+    case '正常':
+      return t('正常');
+    case '失效':
+      return t('失效');
+    case '待确认':
+      return t('待确认');
+    case '未扫描':
+      return t('未扫描');
+    case '重复':
+      return t('重复');
+    case '未归类':
+      return t('未归类');
+  }
+}
 
 export function BookmarksPage() {
   const index = useAppStore((s) => s.index);
@@ -60,7 +88,7 @@ export function BookmarksPage() {
   const dupKeys = useMemo(() => new Set(groupDuplicates(index).map((g) => g.key)), [index]);
   const domains = useMemo(() => {
     const set = new Set<string>();
-    for (const b of index.bookmarks) set.add(hostOf(b.url) || '其他');
+    for (const b of index.bookmarks) set.add(hostOf(b.url) || t('其他'));
     return [...set].sort();
   }, [index]);
   const allTags = useMemo(() => {
@@ -74,19 +102,19 @@ export function BookmarksPage() {
     const q = search.trim().toLowerCase();
     return base.filter((b) => {
       if (q && !`${b.title} ${b.url} ${b.folderPath}`.toLowerCase().includes(q)) return false;
-      if (domainFilter && (hostOf(b.url) || '其他') !== domainFilter) return false;
+      if (domainFilter && (hostOf(b.url) || t('其他')) !== domainFilter) return false;
       const entry = meta[b.urlKey];
       if (tagFilter === '__none__') {
         if ((entry?.tags?.length ?? 0) > 0) return false;
       } else if (tagFilter && !(entry?.tags ?? []).includes(tagFilter)) return false;
-      if (statusFilter !== '全部') {
+      if (statusFilter !== t('全部')) {
         const st = entry?.check?.status;
-        if (statusFilter === '正常' && st !== 'ok') return false;
-        if (statusFilter === '失效' && st !== 'dead') return false;
-        if (statusFilter === '待确认' && st !== 'needs-review' && st !== 'redirected') return false;
-        if (statusFilter === '未扫描' && st) return false;
-        if (statusFilter === '重复' && !dupKeys.has(b.urlKey)) return false;
-        if (statusFilter === '未归类' && !isUnclassified(b, meta)) return false;
+        if (statusFilter === t('正常') && st !== 'ok') return false;
+        if (statusFilter === t('失效') && st !== 'dead') return false;
+        if (statusFilter === t('待确认') && st !== 'needs-review' && st !== 'redirected') return false;
+        if (statusFilter === t('未扫描') && st) return false;
+        if (statusFilter === t('重复') && !dupKeys.has(b.urlKey)) return false;
+        if (statusFilter === t('未归类') && !isUnclassified(b, meta)) return false;
       }
       return true;
     });
@@ -115,9 +143,9 @@ export function BookmarksPage() {
         void (async () => {
           const rec = await moveBookmarksWithRecord([b], targetFolderId);
           await pushOp(rec);
-          await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: `拖拽移动「${b.title || b.url}」到「${target.path}」` });
+          await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: t('拖拽移动「{v0}」到「{v1}」', { v0: b.title || b.url, v1: target.path }) });
           await reload();
-          pushToast(`已移动到「${target.path}」`);
+          pushToast(t('已移动到「{v0}」', { v0: target.path }));
         })();
       } else if (data.type === 'folder') {
         const src = index.foldersById.get(data.id);
@@ -128,13 +156,13 @@ export function BookmarksPage() {
             id: newOpId(),
             at: Date.now(),
             action: 'move' as const,
-            summary: `移动文件夹「${src.title}」到「${target.path}」`,
+            summary: t('移动文件夹「{v0}」到「{v1}」', { v0: src.title, v1: target.path }),
             affected: [{ bookmarkId: data.id, parentId: src.parentId, before: { parentId: src.parentId }, after: { parentId: targetFolderId } }],
           };
           await pushOp(rec);
-          await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: `拖拽移动文件夹「${src.title}」到「${target.path}」` });
+          await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: t('拖拽移动文件夹「{v0}」到「{v1}」', { v0: src.title, v1: target.path }) });
           await reload();
-          pushToast(`已移动文件夹到「${target.path}」`);
+          pushToast(t('已移动文件夹到「{v0}」', { v0: target.path }));
         })();
       }
     } catch {
@@ -161,22 +189,26 @@ export function BookmarksPage() {
     const changes: { title?: string; url?: string } = {};
     if (editing.title !== b.title) changes.title = editing.title;
     if (editing.url !== b.url) changes.url = editing.url;
+    const targetKey = changes.url !== undefined ? urlKey(editing.url) : b.urlKey;
+    if (changes.url !== undefined && !targetKey) {
+      pushToast(t('请输入以 http 或 https 开头的网址'));
+      return;
+    }
     const tags = editing.tags
       .split(/[，,]/)
       .map((t) => t.trim())
       .filter(Boolean);
-    askConfirm('保存修改？可在「导入导出」里撤销。', () => {
+    askConfirm(t('保存修改？可在「导入导出」里撤销。'), () => {
       void (async () => {
         if (Object.keys(changes).length > 0) {
           const rec = await updateBookmarkWithRecord(b, changes);
           await pushOp(rec);
           await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
         }
-        const targetKey = changes.url !== undefined ? urlKey(editing.url) : b.urlKey;
         if (targetKey) await updateMetaEntry(targetKey, { tags });
         await reload();
         setEditing(null);
-        pushToast('已保存');
+        pushToast(t('已保存'));
       })();
     });
   };
@@ -185,24 +217,24 @@ export function BookmarksPage() {
     if (!moving || !moving.to || moving.id !== b.id) return;
     const target = index.foldersById.get(moving.to);
     if (!target) return;
-    askConfirm(`把「${b.title || b.url}」移到「${target.path}」？`, () => {
+    askConfirm(t('把「{v0}」移到「{v1}」？', { v0: b.title || b.url, v1: target.path }), () => {
       void (async () => {
         const rec = await moveBookmarksWithRecord([b], target.id);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: rec.summary });
         await reload();
         setMoving(null);
-        pushToast(`已移动到「${target.path}」`);
+        pushToast(t('已移动到「{v0}」', { v0: target.path }));
         const domain = hostOf(b.url);
         if (domain) {
-          askConfirm(`要把「${domain} → ${target.title}」保存为规则吗？下次自动归类。`, () => {
+          askConfirm(t('要把「{v0} → {v1}」保存为规则吗？下次自动归类。', { v0: domain, v1: target.title }), () => {
             void (async () => {
               const rules = useAppStore.getState().rules;
               await useAppStore.getState().setRules([
                 ...rules,
                 { id: `rule-${Date.now()}`, match: { domain }, action: { folder: target.path }, enabled: true },
               ]);
-              pushToast('已保存为规则');
+              pushToast(t('已保存为规则'));
             })();
           });
         }
@@ -211,14 +243,14 @@ export function BookmarksPage() {
   };
 
   const doDelete = (b: FlatBookmark) => {
-    askConfirm(`删除「${b.title || b.url}」？删除前会自动创建恢复点，可在操作记录里撤销。`, () => {
+    askConfirm(t('删除「{v0}」？删除前会自动创建恢复点，可在操作记录里撤销。', { v0: b.title || b.url }), () => {
       void (async () => {
-        await snapshotBeforeChange('删除书签前');
+        await snapshotBeforeChange(t('删除书签前'));
         const rec = await deleteBookmarksWithRecord([b]);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: 1, summary: rec.summary });
         await reload();
-        pushToast('已删除');
+        pushToast(t('已删除'));
       })();
     }, true);
   };
@@ -228,7 +260,7 @@ export function BookmarksPage() {
     const target = index.foldersById.get(moving.to);
     const targets = selectedBookmarks();
     if (!target || targets.length === 0) return;
-    askConfirm(`把 ${targets.length} 条书签移到「${target.path}」？`, () => {
+    askConfirm(t('把 {v0} 条书签移到「{v1}」？', { v0: targets.length, v1: target.path }), () => {
       void (async () => {
         const rec = await moveBookmarksWithRecord(targets, target.id);
         await pushOp(rec);
@@ -236,7 +268,7 @@ export function BookmarksPage() {
         setSelected(new Set());
         setMoving(null);
         await reload();
-        pushToast(`已移动 ${targets.length} 条`);
+        pushToast(t('已移动 {v0} 条', { v0: targets.length }));
       })();
     });
   };
@@ -252,22 +284,22 @@ export function BookmarksPage() {
       await pushAudit({ at: Date.now(), action: 'tag', count: res.record.affected.length, summary: res.record.summary });
       setBatchTag('');
       setSelected(new Set());
-      pushToast(`已给 ${res.record.affected.length} 条书签打标签「${tag}」`);
+      pushToast(t('已给 {v0} 条书签打标签「{v1}」', { v0: res.record.affected.length, v1: tag }));
     })();
   };
 
   const batchDelete = () => {
     const targets = selectedBookmarks();
     if (targets.length === 0) return;
-    askConfirm(`删除 ${targets.length} 条书签？删除前会自动创建恢复点。`, () => {
+    askConfirm(t('删除 {v0} 条书签？删除前会自动创建恢复点。', { v0: targets.length }), () => {
       void (async () => {
-        await snapshotBeforeChange('批量删除书签前');
+        await snapshotBeforeChange(t('批量删除书签前'));
         const rec = await deleteBookmarksWithRecord(targets);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
         setSelected(new Set());
         await reload();
-        pushToast(`已删除 ${targets.length} 条`);
+        pushToast(t('已删除 {v0} 条', { v0: targets.length }));
       })();
     }, true);
   };
@@ -277,30 +309,30 @@ export function BookmarksPage() {
     const domain = targets[0] ? hostOf(targets[0].url) : '';
     const folder = targets[0]?.folderPath;
     if (!domain || !folder) {
-      pushToast('选中的书签没有可用域名或目录');
+      pushToast(t('选中的书签没有可用域名或目录'));
       return;
     }
-    askConfirm(`保存规则：域名 ${domain} → 移到「${folder}」？`, () => {
+    askConfirm(t('保存规则：域名 {v0} → 移到「{v1}」？', { v0: domain, v1: folder }), () => {
       void (async () => {
         const rules = useAppStore.getState().rules;
         await useAppStore.getState().setRules([
           ...rules,
           { id: `rule-${Date.now()}`, match: { domain }, action: { folder }, enabled: true },
         ]);
-        pushToast('已保存为规则');
+        pushToast(t('已保存为规则'));
       })();
     });
   };
 
   const statusLabelOf = (b: FlatBookmark): { text: string; tone: 'ok' | 'danger' | 'accent' | 'muted' | 'purple' } => {
     const entry = meta[b.urlKey];
-    if (dupKeys.has(b.urlKey)) return { text: '重复', tone: 'purple' };
+    if (dupKeys.has(b.urlKey)) return { text: t('重复'), tone: 'purple' };
     const st = entry?.check?.status;
-    if (st === 'dead') return { text: '失效', tone: 'danger' };
-    if (st === 'needs-review' || st === 'redirected') return { text: '待确认', tone: 'accent' };
-    if (st === 'ok') return { text: '正常', tone: 'ok' };
-    if (!st) return { text: '未扫描', tone: 'muted' };
-    return { text: '已跳过', tone: 'muted' };
+    if (st === 'dead') return { text: t('失效'), tone: 'danger' };
+    if (st === 'needs-review' || st === 'redirected') return { text: t('待确认'), tone: 'accent' };
+    if (st === 'ok') return { text: t('正常'), tone: 'ok' };
+    if (!st) return { text: t('未扫描'), tone: 'muted' };
+    return { text: t('已跳过'), tone: 'muted' };
   };
 
   const saveNewBookmark = () => {
@@ -308,7 +340,7 @@ export function BookmarksPage() {
     const title = creating.title.trim();
     const url = creating.url.trim();
     if (!urlKey(url)) {
-      pushToast('请输入以 http 或 https 开头的网址');
+      pushToast(t('请输入以 http 或 https 开头的网址'));
       return;
     }
     void (async () => {
@@ -318,21 +350,21 @@ export function BookmarksPage() {
         id: newOpId(),
         at: Date.now(),
         action: 'create' as const,
-        summary: `新建书签「${title || url}」`,
+        summary: t('新建书签「{v0}」', { v0: title || url }),
         affected: [{ bookmarkId: id, before: null, after: { parentId, title: title || url, url } }],
       };
       await pushOp(rec);
       await pushAudit({ at: Date.now(), action: 'create', count: 1, summary: rec.summary });
       await reload();
       setCreating(null);
-      pushToast('已新建书签', { label: '撤销', run: () => void undo(rec.id) });
-    })().catch((err) => pushToast(`新建失败：${err instanceof Error ? err.message : String(err)}`));
+      pushToast(t('已新建书签'), { label: t('撤销'), run: () => void undo(rec.id) });
+    })().catch((err) => pushToast(t('新建失败：{v0}', { v0: err instanceof Error ? err.message : String(err) })));
   };
 
   return (
     <div className="page">
-      <PageHeader title="全部书签" subtitle="浏览、筛选、批量编辑">
-        <div className="tab-strip" role="tablist" aria-label="显示方式">
+      <PageHeader title={t('全部书签')} subtitle={t('浏览、筛选、批量编辑')}>
+        <div className="tab-strip" role="tablist" aria-label={t('显示方式')}>
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -341,7 +373,7 @@ export function BookmarksPage() {
               aria-selected={mode === m.id}
               onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, displayMode: m.id } })}
             >
-              {m.label}
+              {modeLabel(m)}
             </button>
           ))}
         </div>
@@ -357,16 +389,15 @@ export function BookmarksPage() {
           }
         >
           <Plus size={14} strokeWidth={1.75} aria-hidden />
-          新建书签
-        </button>
+          {t('新建书签')}</button>
       </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <div className="grid grid-cols-1 gap-5 lg:h-[calc(100vh-202px)] lg:grid-cols-[232px_minmax(0,1fr)]">
           <aside className="card flex min-h-0 flex-col overflow-hidden">
             <div className="flex shrink-0 items-center justify-between border-b px-3 py-2.5 text-xs text-[var(--text-3)]" style={{ borderColor: 'var(--border)' }}>
-              <span>文件夹</span>
-              <span className="tabular-nums">{folders.length} 个</span>
+              <span>{t('文件夹')}</span>
+              <span className="tabular-nums">{t('{v0} 个', { v0: folders.length })}</span>
             </div>
             <div className="p-2 max-h-[calc(100vh-300px)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden lg:max-h-none">
               <button
@@ -376,7 +407,7 @@ export function BookmarksPage() {
                 onClick={() => setFolderId(null)}
               >
                 <Folder size={14} strokeWidth={1.75} className="shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">全部书签</span>
+                <span className="min-w-0 flex-1 truncate">{t('全部书签')}</span>
                 <span className="shrink-0 text-xs tabular-nums text-[var(--text-3)]">{index.bookmarks.length}</span>
               </button>
               {folders.map((f) => (
@@ -394,7 +425,7 @@ export function BookmarksPage() {
                   onClick={() => setFolderId(f.id)}
                 >
                   <Folder size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">{f.title || '未命名'}</span>
+                  <span className="min-w-0 flex-1 truncate">{f.title || t('未命名')}</span>
                 </button>
               ))}
             </div>
@@ -405,31 +436,31 @@ export function BookmarksPage() {
               <div className="card-body flex flex-wrap items-center gap-2 !py-3">
                 <input
                   className="input !w-44 shrink-0 text-sm"
-                  placeholder="搜索标题、网址、目录…"
+                  placeholder={t('搜索标题、网址、目录…')}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                <select className="input !w-32 shrink-0 text-sm" value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} aria-label="按域名筛选">
-                  <option value="">全部域名</option>
+                <select className="input !w-32 shrink-0 text-sm" value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} aria-label={t('按域名筛选')}>
+                  <option value="">{t('全部域名')}</option>
                   {domains.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
                   ))}
                 </select>
-                <select className="input !w-28 shrink-0 text-sm" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="按标签筛选">
-                  <option value="">全部标签</option>
-                  <option value="__none__">无标签</option>
+                <select className="input !w-28 shrink-0 text-sm" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label={t('按标签筛选')}>
+                  <option value="">{t('全部标签')}</option>
+                  <option value="__none__">{t('无标签')}</option>
                   {allTags.map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
                   ))}
                 </select>
-                <select className="input !w-28 shrink-0 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="按状态筛选">
+                <select className="input !w-28 shrink-0 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label={t('按状态筛选')}>
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s} value={s}>
-                      {s === '全部' ? '全部状态' : s}
+                      {s === '全部' ? t('全部状态') : statusLabel(s)}
                     </option>
                   ))}
                 </select>
@@ -445,24 +476,23 @@ export function BookmarksPage() {
                       setBookmarkFilter(null);
                     }}
                   >
-                    清除筛选
-                  </button>
+                    {t('清除筛选')}</button>
                 )}
-                <span className="ml-auto shrink-0 text-xs tabular-nums text-[var(--text-3)]">{list.length} 条</span>
+                <span className="ml-auto shrink-0 text-xs tabular-nums text-[var(--text-3)]">{t('{v0} 条', { v0: list.length })}</span>
               </div>
             </div>
 
             {selected.size > 0 && (
               <div className="card card-sub sticky bottom-4 z-20">
                 <div className="card-body flex flex-wrap items-center gap-2 !py-3">
-                  <span className="text-sm font-medium">已选 {selected.size} 条</span>
+                  <span className="text-sm font-medium">{t('已选 {v0} 条', { v0: selected.size })}</span>
                   <select
                     className="input !w-40 shrink-0 text-sm"
                     value={moving?.to ?? ''}
                     onChange={(e) => setMoving({ id: '', to: e.target.value })}
-                    aria-label="批量移动到"
+                    aria-label={t('批量移动到')}
                   >
-                    <option value="">选择目标文件夹…</option>
+                    <option value="">{t('选择目标文件夹…')}</option>
                     {folders.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.path}
@@ -470,27 +500,22 @@ export function BookmarksPage() {
                     ))}
                   </select>
                   <button type="button" className="btn btn-sm" disabled={!moving?.to} onClick={batchMove}>
-                    移动
-                  </button>
+                    {t('移动')}</button>
                   <input
                     className="input !w-28 shrink-0 text-sm"
-                    placeholder="标签名"
+                    placeholder={t('标签名')}
                     value={batchTag}
                     onChange={(e) => setBatchTag(e.target.value)}
                   />
                   <button type="button" className="btn btn-sm" disabled={!batchTag.trim()} onClick={batchTagApply}>
-                    打标签
-                  </button>
+                    {t('打标签')}</button>
                   <button type="button" className="btn btn-sm" onClick={batchMakeRule}>
-                    生成规则
-                  </button>
+                    {t('生成规则')}</button>
                   <button type="button" className="btn btn-sm btn-danger" onClick={batchDelete}>
                     <Trash2 size={13} aria-hidden />
-                    删除
-                  </button>
+                    {t('删除')}</button>
                   <button type="button" className="btn btn-sm btn-ghost ml-auto" onClick={() => setSelected(new Set())}>
-                    取消选择
-                  </button>
+                    {t('取消选择')}</button>
                 </div>
               </div>
             )}
@@ -498,7 +523,7 @@ export function BookmarksPage() {
             <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
               {list.length === 0 ? (
                 <div className="p-4">
-                  <EmptyState icon={Pencil} title="没有符合条件的书签" />
+                  <EmptyState icon={Pencil} title={t('没有符合条件的书签')} />
                 </div>
               ) : (
                 <>
@@ -512,14 +537,13 @@ export function BookmarksPage() {
                         className="accent-[var(--accent)]"
                         checked={list.length > 0 && list.every((b) => selected.has(b.id))}
                         onChange={toggleAll}
-                        aria-label="全选"
+                        aria-label={t('全选')}
                       />
-                      标题
-                    </label>
-                    <span className="hidden md:block">文件夹</span>
-                    <span className="hidden md:block">标签</span>
-                    <span className="hidden md:block">状态</span>
-                    <span className="hidden text-right md:block">操作</span>
+                      {t('标题')}</label>
+                    <span className="hidden md:block">{t('文件夹')}</span>
+                    <span className="hidden md:block">{t('标签')}</span>
+                    <span className="hidden md:block">{t('状态')}</span>
+                    <span className="hidden text-right md:block">{t('操作')}</span>
                   </div>
                   <div ref={parentRef} className="min-h-0 flex-1 overflow-auto max-h-[calc(100vh-325px)] lg:max-h-none">
                     <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
@@ -555,26 +579,24 @@ export function BookmarksPage() {
                                     className="input max-w-52"
                                     value={editing.title}
                                     onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                                    placeholder="标题"
+                                    placeholder={t('标题')}
                                   />
                                   <input
                                     className="input max-w-72"
                                     value={editing.url}
                                     onChange={(e) => setEditing({ ...editing, url: e.target.value })}
-                                    placeholder="网址"
+                                    placeholder={t('网址')}
                                   />
                                   <input
                                     className="input max-w-40"
                                     value={editing.tags}
                                     onChange={(e) => setEditing({ ...editing, tags: e.target.value })}
-                                    placeholder="标签，用逗号分隔"
+                                    placeholder={t('标签，用逗号分隔')}
                                   />
                                   <button type="button" className="btn btn-sm btn-primary" onClick={() => saveEdit(b)}>
-                                    保存
-                                  </button>
+                                    {t('保存')}</button>
                                   <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
-                                    取消
-                                  </button>
+                                    {t('取消')}</button>
                                 </div>
                               ) : (
                                 <div className="min-w-0 flex-1">
@@ -588,10 +610,10 @@ export function BookmarksPage() {
                                   </a>
                                   <div className="meta-sep mt-0.5 truncate text-xs text-[var(--text-3)]">
                                     <span>{b.url}</span>
-                                    {b.dateAdded && <span>{new Date(b.dateAdded).toLocaleDateString('zh-CN')}</span>}
+                                    {b.dateAdded && <span>{new Date(b.dateAdded).toLocaleDateString(localeTag())}</span>}
                                   </div>
                                   <div className="mt-1.5 flex flex-wrap items-center gap-1 md:hidden">
-                                    <span className="tag-chip">{b.folderPath || '根目录'}</span>
+                                    <span className="tag-chip">{b.folderPath || t('根目录')}</span>
                                     {(entry.tags ?? []).map((t) => (
                                       <span key={t} className={`tag-chip ${tagColorClass(t)}`}>
                                         {t}
@@ -608,8 +630,8 @@ export function BookmarksPage() {
                             {!isEditing && (
                               <>
                                 <div className="hidden min-w-0 md:block">
-                                  <span className="block truncate text-xs leading-5 text-[var(--text-2)]" title={b.folderPath || '根目录'}>
-                                    {b.folderPath || '根目录'}
+                                  <span className="block truncate text-xs leading-5 text-[var(--text-2)]" title={b.folderPath || t('根目录')}>
+                                    {b.folderPath || t('根目录')}
                                   </span>
                                 </div>
                                 <div className="hidden min-w-0 flex-wrap content-start gap-1 md:flex">
@@ -622,7 +644,7 @@ export function BookmarksPage() {
                                 <div className="hidden md:block">
                                   <span
                                     className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'danger' ? 'badge-danger' : st.tone === 'purple' ? 'badge-purple' : ''}`}
-                                    title={st.text === '未扫描' ? '未扫描（还没检查过）' : undefined}
+                                    title={st.text === t('未扫描') ? statusLabel('未扫描') + ' · ' + t('还没检查过') : undefined}
                                   >
                                     {st.text}
                                   </span>
@@ -631,8 +653,8 @@ export function BookmarksPage() {
                                   <button
                                     type="button"
                                     className="icon-btn !h-8 !w-8"
-                                    aria-label="编辑"
-                                    title="编辑"
+                                    aria-label={t('编辑')}
+                                    title={t('编辑')}
                                     onClick={() =>
                                       setEditing({ id: b.id, title: b.title, url: b.url, tags: (entry.tags ?? []).join('，') })
                                     }
@@ -642,17 +664,17 @@ export function BookmarksPage() {
                                   <button
                                     type="button"
                                     className="icon-btn !h-8 !w-8"
-                                    aria-label="移动"
-                                    title="移动"
+                                    aria-label={t('移动')}
+                                    title={t('移动')}
                                     onClick={() => setMoving({ id: b.id, to: b.parentId })}
                                   >
-                                    <span className="text-xs">移</span>
+                                    <span className="text-xs">{t('移')}</span>
                                   </button>
                                   <button
                                     type="button"
                                     className="icon-btn !h-8 !w-8 hover:!text-[var(--danger)]"
-                                    aria-label="删除"
-                                    title="删除"
+                                    aria-label={t('删除')}
+                                    title={t('删除')}
                                     onClick={() => doDelete(b)}
                                   >
                                     <Trash2 size={15} strokeWidth={1.75} aria-hidden />
@@ -678,11 +700,9 @@ export function BookmarksPage() {
                                   ))}
                                 </select>
                                 <button type="button" className="btn btn-sm btn-primary" onClick={() => doMove(b)}>
-                                  移动
-                                </button>
+                                  {t('移动')}</button>
                                 <button type="button" className="btn btn-sm" onClick={() => setMoving(null)}>
-                                  取消
-                                </button>
+                                  {t('取消')}</button>
                               </div>
                             )}
                           </div>
@@ -697,22 +717,22 @@ export function BookmarksPage() {
         </div>
       </ThreeState>
 
-      <Dialog open={creating !== null} onClose={() => setCreating(null)} label="新建书签">
+      <Dialog open={creating !== null} onClose={() => setCreating(null)} label={t('新建书签')}>
         {creating && (
           <div className="space-y-4 p-6">
-            <h2 className="text-base font-bold">新建书签</h2>
+            <h2 className="text-base font-bold">{t('新建书签')}</h2>
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">标题</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('标题')}</span>
               <input
                 className="input"
                 value={creating.title}
-                placeholder="例如 React 官方文档"
+                placeholder={t('例如 React 官方文档')}
                 onChange={(e) => setCreating({ ...creating, title: e.target.value })}
                 autoFocus
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">网址</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('网址')}</span>
               <input
                 className="input"
                 value={creating.url}
@@ -721,7 +741,7 @@ export function BookmarksPage() {
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">文件夹</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('文件夹')}</span>
               <select
                 className="input"
                 value={creating.folderId}
@@ -736,11 +756,9 @@ export function BookmarksPage() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" className="btn" onClick={() => setCreating(null)}>
-                取消
-              </button>
+                {t('取消')}</button>
               <button type="button" className="btn btn-primary" disabled={!creating.url.trim()} onClick={saveNewBookmark}>
-                创建
-              </button>
+                {t('创建')}</button>
             </div>
           </div>
         )}

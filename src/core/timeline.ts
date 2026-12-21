@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { BookmarkIndex, FlatBookmark } from './types';
 
 export interface TimelineGroup {
@@ -19,7 +20,7 @@ export function groupTimeline(index: BookmarkIndex): TimelineGroup[] {
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([key, bookmarks]) => ({
       key,
-      label: key === 'unknown' ? '未知时间' : key.replace('-', ' 年 ') + ' 月',
+      label: key === 'unknown' ? t('未知时间') : key.replace('-', t('年')) + t('月'),
       bookmarks: bookmarks.sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0)),
     }));
 }

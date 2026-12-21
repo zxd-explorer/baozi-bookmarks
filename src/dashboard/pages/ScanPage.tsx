@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -40,11 +41,12 @@ export function ScanPage() {
   const [expandedSites, setExpandedSites] = useState<Set<string>>(new Set());
   const [otherOpen, setOtherOpen] = useState(false);
 
+  const idToKey = useMemo(() => new Map(index.bookmarks.map((b) => [b.id, b.urlKey])), [index]);
+
   // 扫描进行中/暂停时把已返回的结果叠加到 meta，让统计和列表实时更新
   const liveMeta = useMemo(() => {
     const entries = Object.entries(scan.results);
     if (entries.length === 0) return meta;
-    const idToKey = new Map(index.bookmarks.map((b) => [b.id, b.urlKey]));
     let next: MetaMap | null = null;
     for (const [id, result] of entries) {
       const key = idToKey.get(id);
@@ -53,7 +55,7 @@ export function ScanPage() {
       next[key] = { ...(next[key] ?? {}), check: result };
     }
     return next ?? meta;
-  }, [meta, index, scan.results]);
+  }, [meta, idToKey, scan.results]);
 
   useEffect(() => {
     void hasHostPermission().then(setHasPerm);
@@ -71,7 +73,7 @@ export function ScanPage() {
     const onOffline = () => {
       if (useScanStore.getState().status === 'running') {
         useScanStore.getState().pause();
-        pushToast('网络断开了，扫描已暂停');
+        pushToast(t('网络断开了，扫描已暂停'));
       }
     };
     window.addEventListener('offline', onOffline);
@@ -81,9 +83,9 @@ export function ScanPage() {
   useEffect(() => {
     if (scan.status !== 'done') return;
     const { index: curIndex, meta: curMeta } = useAppStore.getState();
-    const idToKey = new Map(curIndex.bookmarks.map((b) => [b.id, b.urlKey]));
-    void setMeta(scan.applyResults(curMeta, idToKey));
-    pushToast(`扫描完成，共检查 ${Object.keys(scan.results).length} 个链接`);
+    const curIdToKey = new Map(curIndex.bookmarks.map((b) => [b.id, b.urlKey]));
+    void setMeta(scan.applyResults(curMeta, curIdToKey));
+    pushToast(t('扫描完成，共检查 {v0} 个链接', { v0: Object.keys(scan.results).length }));
     acknowledge();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scan.status]);
@@ -149,7 +151,7 @@ export function ScanPage() {
     const ok = hasPerm || (await requestHostPermission());
     setHasPerm(ok);
     if (!ok) {
-      pushToast('没有拿到访问网站的权限，扫描没法开始');
+      pushToast(t('没有拿到访问网站的权限，扫描没法开始'));
       return;
     }
     const items = index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored && (!meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending'));
@@ -186,16 +188,16 @@ export function ScanPage() {
   const removeSelected = () => {
     const targets = selectedBookmarks('dead');
     if (targets.length === 0) return;
-    const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? ` 等 ${targets.length} 条` : '');
-    askConfirm(`删除 ${names}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。`, () => {
+    const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? t('等 {v0} 条', { v0: targets.length }) : '');
+    askConfirm(t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。', { v0: names }), () => {
       void (async () => {
-        await snapshotBeforeChange('删除失效书签前');
+        await snapshotBeforeChange(t('删除失效书签前'));
         const rec = await deleteBookmarksWithRecord(targets);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
         setSelected(new Set());
         await reload();
-        pushToast(`已删除 ${targets.length} 个书签`, { label: '撤销', run: () => void undo(rec.id) });
+        pushToast(t('已删除 {v0} 个书签', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     }, true);
   };
@@ -203,7 +205,7 @@ export function ScanPage() {
   const updateSelected = () => {
     const targets = selectedBookmarks('redirected');
     if (targets.length === 0) return;
-    askConfirm(`把 ${targets.length} 个网址更新为新地址？`, () => {
+    askConfirm(t('把 {v0} 个网址更新为新地址？', { v0: targets.length }), () => {
       void (async () => {
         let count = 0;
         for (const b of targets) {
@@ -213,10 +215,10 @@ export function ScanPage() {
           await pushOp(rec);
           count++;
         }
-        await pushAudit({ at: Date.now(), action: 'update', count, summary: `更新重定向网址 ${count} 条` });
+        await pushAudit({ at: Date.now(), action: 'update', count, summary: t('更新重定向网址 {v0} 条', { v0: count }) });
         setSelected(new Set());
         await reload();
-        pushToast(`已更新 ${count} 个网址`);
+        pushToast(t('已更新 {v0} 个网址', { v0: count }));
       })();
     });
   };
@@ -229,15 +231,15 @@ export function ScanPage() {
         id: newOpId(),
         at: Date.now(),
         action: 'meta' as const,
-        summary: `标记为其实能用「${b.title || b.url}」`,
+        summary: t('标记为其实能用「{v0}」', { v0: b.title || b.url }),
         affected: [{ before: { urlKey: b.urlKey, check: prevCheck }, after: { urlKey: b.urlKey, check: nextCheck } }],
       };
       await updateMetaEntry(b.urlKey, { check: nextCheck });
       setMarked((prev) => new Set(prev).add(b.id));
       setMarkedOps((prev) => ({ ...prev, [b.id]: rec.id }));
       await pushOp(rec);
-      await pushAudit({ at: Date.now(), action: 'meta', count: 1, summary: `标记为其实能用：${b.title || b.url}` });
-      pushToast('已标记为能用，下次扫描不会再判失效');
+      await pushAudit({ at: Date.now(), action: 'meta', count: 1, summary: t('标记为其实能用：{v0}', { v0: b.title || b.url }) });
+      pushToast(t('已标记为能用，下次扫描不会再判失效'));
     })();
   };
 
@@ -258,7 +260,7 @@ export function ScanPage() {
           return next;
         });
       }
-      pushToast('已取消标记，恢复为「其实能用」');
+      pushToast(t('已取消标记，恢复为待确认'));
     })();
   };
 
@@ -272,7 +274,7 @@ export function ScanPage() {
       }
       await setMeta(nextMeta);
       setSelected(new Set());
-      pushToast(`已忽略 ${targets.length} 条，可在设置页取消`);
+      pushToast(t('已忽略 {v0} 条，可在设置页取消', { v0: targets.length }));
     })();
   };
 
@@ -281,7 +283,7 @@ export function ScanPage() {
     if (targets.length === 0) return;
     const ok = hasPerm || (await requestHostPermission());
     if (!ok) {
-      pushToast('没有获得访问网站的权限，无法重新检测');
+      pushToast(t('没有获得访问网站的权限，无法重新检测'));
       return;
     }
     scanItems(targets);
@@ -311,10 +313,10 @@ export function ScanPage() {
     byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length + markedItems.length;
 
   const jumps = [
-    { key: 'dead' as const, label: '打不开', count: byStatus.dead.length },
-    { key: 'redirected' as const, label: '网址已搬家', count: byStatus.redirected.length },
-    { key: 'needs-review' as const, label: '待确认', count: groupItems('needs-review').length },
-    { key: 'other' as const, label: '正常/跳过', count: normalItems.length + byStatus.skipped.length },
+    { key: 'dead' as const, label: t('打不开'), count: byStatus.dead.length },
+    { key: 'redirected' as const, label: t('网址已搬家'), count: byStatus.redirected.length },
+    { key: 'needs-review' as const, label: t('待确认'), count: groupItems('needs-review').length },
+    { key: 'other' as const, label: t('正常/跳过'), count: normalItems.length + byStatus.skipped.length },
   ].filter((j) => j.count > 0);
 
   const renderRow = (g: Group, b: FlatBookmark) => {
@@ -328,7 +330,7 @@ export function ScanPage() {
             className="mt-1.5 accent-[var(--accent)]"
             checked={selected.has(b.id)}
             onChange={() => toggle(b.id)}
-            aria-label={`选择 ${b.title || b.url}`}
+            aria-label={t('选择 {v0}', { v0: b.title || b.url })}
           />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
@@ -336,7 +338,7 @@ export function ScanPage() {
                 href={b.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="在新标签页打开看看"
+                title={t('在新标签页打开看看')}
                 className="inline-flex h-7 min-w-0 items-center truncate text-sm font-medium leading-7 hover:text-[var(--accent-ink)] hover:underline"
               >
                 {b.title || b.url}
@@ -346,43 +348,40 @@ export function ScanPage() {
                   type="button"
                   className="btn btn-sm !h-7 !min-h-0 !py-0"
                   onClick={() => {
-                    askConfirm(`把「${b.title || b.url}」的地址改成 ${result.finalUrl}？`, () => {
+                    askConfirm(t('把「{v0}」的地址改成 {v1}？', { v0: b.title || b.url, v1: result.finalUrl ?? '' }), () => {
                       void (async () => {
                         const rec = await updateBookmarkWithRecord(b, { url: result.finalUrl! });
                         await pushOp(rec);
                         await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
                         await reload();
-                        pushToast('已更新为新地址');
+                        pushToast(t('已更新为新地址'));
                       })();
                     });
                   }}
                 >
-                  更新
-                </button>
+                  {t('更新')}</button>
               )}
               {g === 'needs-review' &&
                 (confirmed ? (
                   <button
                     type="button"
                     className="btn btn-ok btn-sm !h-7 !min-h-0 !py-0"
-                    title="点击取消标记"
+                    title={t('点击取消标记')}
                     onClick={() => unmarkUsable(b)}
                   >
                     <Check size={13} aria-hidden />
-                    已标记能用（取消）
-                  </button>
+                    {t('已标记能用（取消）')}</button>
                 ) : (
                   <button type="button" className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
-                    其实能用
-                  </button>
+                    {t('其实能用')}</button>
                 ))}
             </span>
             <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
               <span title={b.url}>{b.url}</span>
-              {g === 'redirected' ? <span>网址已搬家</span> : result?.reasonCode ? <span>{reasonLabel(result.reasonCode)}</span> : null}
-              {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>可能需要 VPN</span> : null}
+              {g === 'redirected' ? <span>{t('网址已搬家')}</span> : result?.reasonCode ? <span>{reasonLabel(result.reasonCode)}</span> : null}
+              {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>{t('可能需要 VPN')}</span> : null}
               {result?.code ? <span>HTTP {result.code}</span> : null}
-              {g === 'redirected' && result?.finalUrl ? <span>新地址：{result.finalUrl}</span> : null}
+              {g === 'redirected' && result?.finalUrl ? <span>{t('新地址：')}{result.finalUrl}</span> : null}
             </span>
             {g !== 'redirected' && reasonHint(result?.reasonCode) && (
               <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
@@ -402,7 +401,7 @@ export function ScanPage() {
 
     const sites = new Map<string, FlatBookmark[]>();
     for (const b of items) {
-      const host = hostOf(b.url) || '其他网站';
+      const host = hostOf(b.url) || t('其他网站');
       const list = sites.get(host) ?? [];
       list.push(b);
       sites.set(host, list);
@@ -412,45 +411,40 @@ export function ScanPage() {
     return (
       <div key={g} id={`scan-${g}`} className="scroll-mt-4">
         <Section
-          title={`${title} ${items.length} 条`}
+          title={t('{v0} {v1} 条', { v0: title, v1: items.length })}
           action={
             <>
               <button type="button" className="btn btn-sm" onClick={() => toggleMany(ids, allSelected)}>
-                {allSelected ? '取消全选' : '全选'}
+                {allSelected ? t('取消全选') : t('全选')}
               </button>
               {g === 'dead' && (
                 <>
                   <button type="button" className="btn btn-sm btn-danger" disabled={count === 0} onClick={removeSelected}>
                     <Trash2 size={13} aria-hidden />
-                    删除所选{count > 0 ? ` ${count}` : ''}
+                    {t('删除所选')}{count > 0 ? ` ${count}` : ''}
                   </button>
                   <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
-                    重新检测
-                  </button>
+                    {t('重新检测')}</button>
                   <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                    忽略
-                  </button>
+                    {t('忽略')}</button>
                 </>
               )}
               {g === 'redirected' && (
                 <>
                   <button type="button" className="btn btn-sm btn-primary" disabled={count === 0} onClick={updateSelected}>
                     <RefreshCw size={13} aria-hidden />
-                    更新所选{count > 0 ? ` ${count}` : ''}
+                    {t('更新所选')}{count > 0 ? ` ${count}` : ''}
                   </button>
                   <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                    忽略
-                  </button>
+                    {t('忽略')}</button>
                 </>
               )}
               {g === 'needs-review' && (
                 <>
                   <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
-                    重新检测
-                  </button>
+                    {t('重新检测')}</button>
                   <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                    忽略
-                  </button>
+                    {t('忽略')}</button>
                 </>
               )}
             </>
@@ -478,8 +472,8 @@ export function ScanPage() {
                         <ChevronRight size={15} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
                       )}
                       <span className="truncate text-sm font-medium">{host}</span>
-                      <span className="badge shrink-0">{list.length} 条</span>
-                      {siteSelected > 0 && <span className="badge badge-accent shrink-0">已选 {siteSelected}</span>}
+                      <span className="badge shrink-0">{t('{v0} 条', { v0: list.length })}</span>
+                      {siteSelected > 0 && <span className="badge badge-accent shrink-0">{t('已选 {v0}', { v0: siteSelected })}</span>}
                     </button>
                     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-[var(--text-2)]">
                       <input
@@ -488,8 +482,7 @@ export function ScanPage() {
                         checked={allSiteSelected}
                         onChange={() => toggleMany(siteIds, allSiteSelected)}
                       />
-                      全选该网站
-                    </label>
+                      {t('全选该网站')}</label>
                   </div>
                   {open && (
                     <div className="border-t" style={{ borderColor: 'var(--border)' }}>
@@ -507,50 +500,46 @@ export function ScanPage() {
 
   return (
     <div className="page">
-      <PageHeader title="链接检查" subtitle="扫描书签网址，结果实时更新">
+      <PageHeader title={t('链接检查')} subtitle={t('扫描书签网址，结果实时更新')}>
         {(scan.status === 'idle' || scan.status === 'done') && (
           <button type="button" className="btn btn-primary" onClick={() => void beginScan()} disabled={index.bookmarks.length === 0}>
             <Play size={14} strokeWidth={1.75} aria-hidden />
-            开始扫描
-          </button>
+            {t('开始扫描')}</button>
         )}
         {running && (
           <button type="button" className="btn" onClick={scan.pause}>
-            暂停
-          </button>
+            {t('暂停')}</button>
         )}
         {paused && (
           <button type="button" className="btn btn-primary" onClick={scan.resume}>
-            继续扫描
-          </button>
+            {t('继续扫描')}</button>
         )}
         {(running || paused) && (
           <button type="button" className="btn btn-danger" onClick={scan.cancel}>
-            放弃本次
-          </button>
+            {t('放弃本次')}</button>
         )}
       </PageHeader>
 
-      <ThreeState loading={false} error={null} empty={index.bookmarks.length === 0} emptyText="还没有书签可以扫描">
+      <ThreeState loading={false} error={null} empty={index.bookmarks.length === 0} emptyText={t('还没有书签可以扫描')}>
         <>
           {(running || paused || scan.status === 'done') && (
             <div className="card">
               <div className="card-body">
                 <div className="mb-2 flex items-center justify-between text-xs text-[var(--text-3)]">
                   <span>
-                    {paused ? '上次的检查还没做完：' : ''}已检查 {scan.done} / {scan.total}
+                    {paused ? t('上次的检查还没做完：') : ''}{t('已检查 {v0} / {v1}', { v0: scan.done, v1: scan.total })}
                   </span>
                   <span>{pct}%</span>
                 </div>
                 <ProgressBar percent={pct} />
                 {running && scan.currentUrl && (
-                  <div className="mt-2 truncate text-xs text-[var(--text-3)]">正在检查：{scan.currentUrl}</div>
+                  <div className="mt-2 truncate text-xs text-[var(--text-3)]">{t('正在检查：')}{scan.currentUrl}</div>
                 )}
                 <div className="meta-sep mt-2 text-xs text-[var(--text-3)]">
-                  <span>并发 {config.concurrency}</span>
-                  <span>超时 {Math.round(config.timeout / 1000)} 秒</span>
-                  <span>{config.checkIntranet ? '检查内网' : '跳过内网'}</span>
-                  <span>{config.followRedirects ? '跟随跳转' : '不跟随跳转'}</span>
+                  <span>{t('并发 {v0}', { v0: config.concurrency })}</span>
+                  <span>{t('超时 {v0} 秒', { v0: Math.round(config.timeout / 1000) })}</span>
+                  <span>{config.checkIntranet ? t('检查内网') : t('跳过内网')}</span>
+                  <span>{config.followRedirects ? t('跟随跳转') : t('不跟随跳转')}</span>
                 </div>
               </div>
             </div>
@@ -574,7 +563,7 @@ export function ScanPage() {
 
           <div className={jumps.length > 0 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[132px_minmax(0,1fr)]' : undefined}>
             {jumps.length > 0 && (
-              <nav className="card flex flex-wrap gap-1 p-2 lg:sticky lg:top-0 lg:flex-col" aria-label="跳到分组">
+              <nav className="card flex flex-wrap gap-1 p-2 lg:sticky lg:top-0 lg:flex-col" aria-label={t('跳到分组')}>
                 {jumps.map((j) => (
                   <button
                     key={j.key}
@@ -592,29 +581,27 @@ export function ScanPage() {
               {siteDown.length > 0 && (
                 <div className="notice !border-[var(--danger)] text-xs">
                   <span>
-                    整个网站当前无法访问：
-                    {siteDown.map((s) => `${s.host}（${s.dead}/${s.total}）`).join('、')}
+                    {t('整个网站当前无法访问：')}{siteDown.map((s) => `${s.host}（${s.dead}/${s.total}）`).join('、')}
                   </span>
                 </div>
               )}
 
-              {renderGroup('dead', '打不开的书签')}
-              {renderGroup('redirected', '网址已搬家')}
-              {renderGroup('needs-review', '需要你确认是否可用')}
+              {renderGroup('dead', t('打不开的书签'))}
+              {renderGroup('redirected', t('网址已搬家'))}
+              {renderGroup('needs-review', t('需要你确认是否可用'))}
 
               {problemTotal === 0 && (
                 <div className="empty-state">
-                  {running || paused ? '正在检查，结果会实时显示在这里' : '还没有需要处理的链接'}
+                  {running || paused ? t('正在检查，结果会实时显示在这里') : t('还没有需要处理的链接')}
                 </div>
               )}
 
               {(normalItems.length > 0 || byStatus.skipped.length > 0) && (
                 <div id="scan-other" className="scroll-mt-4">
-                  <Section title="其他结果">
+                  <Section title={t('其他结果')}>
                     <details open={otherOpen} onToggle={(e) => setOtherOpen(e.currentTarget.open)}>
                       <summary className="cursor-pointer text-sm text-[var(--text-2)]">
-                        正常 {normalItems.length} 条，已跳过 {byStatus.skipped.length} 条
-                      </summary>
+                        {t('正常 {v0} 条，已跳过 {v1} 条', { v0: normalItems.length, v1: byStatus.skipped.length })}</summary>
                       <div className="panel mt-3">
                         {normalItems.slice(0, 100).map((b) => (
                           <div key={b.id} className="row !py-1.5 text-xs">
@@ -622,7 +609,7 @@ export function ScanPage() {
                               <span className="block truncate">{b.title || b.url}</span>
                               <span className="block truncate text-[var(--text-3)]" title={b.url}>{b.url}</span>
                             </span>
-                            <span className="shrink-0 text-[var(--text-3)]">正常</span>
+                            <span className="shrink-0 text-[var(--text-3)]">{t('正常')}</span>
                           </div>
                         ))}
                         {byStatus.skipped.slice(0, 100).map((b) => (

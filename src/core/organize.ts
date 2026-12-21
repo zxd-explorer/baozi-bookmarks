@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { aiEligible, aiSafeUrl, extractJson, redactUrl } from './ai/providers';
 import type { FlatBookmark } from './types';
 
@@ -24,7 +25,10 @@ function clampDepth(depth: number): number {
 /** 粗略估算 token：中文约 1 字 1 token，其余约 4 字符 1 token。 */
 export function estimateTokens(text: string): number {
   let n = 0;
-  for (const ch of text) n += /[\u3400-\u9fff\uF900-\uFAFF]/.test(ch) ? 1 : 0.28;
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    n += (c >= 0x3400 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) ? 1 : 0.28;
+  }
   return Math.max(1, Math.ceil(n));
 }
 
@@ -47,10 +51,10 @@ export function buildOrganizePrompt(bookmarks: FlatBookmark[], privacy = true, d
     .map((b) => bookmarkLine(b, privacy))
     .join('\n');
   return [
-    '你是一个书签整理助手。请把下面的书签按主题重新整理成清晰的分类体系。',
-    `要求：一级分类最多 6 个，最多 ${maxDepth} 层，总分类数不超过 30 个；每个书签最多分到一个分类；分类名用中文或通用英文术语，不要写整句话。`,
-    '只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[],"bookmarkIds":["id1"]}],"bookmarkIds":[]}]}，不要输出任何其他内容。',
-    '书签格式：id | 标题 | 网址',
+    t('你是一个书签整理助手。请把下面的书签按主题重新整理成清晰的分类体系。'),
+    t('要求：一级分类最多 6 个，最多 {v0} 层，总分类数不超过 30 个；每个书签最多分到一个分类；分类名用中文或通用英文术语，不要写整句话。', { v0: maxDepth }),
+    t('只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[],"bookmarkIds":["id1"]}],"bookmarkIds":[]}]}，不要输出任何其他内容。'),
+    t('书签格式：id | 标题 | 网址'),
     '',
     lines,
   ].join('\n');
@@ -97,10 +101,10 @@ export function buildTaxonomyPrompt(sample: FlatBookmark[], privacy = true, dept
     .map((b) => bookmarkLine(b, privacy))
     .join('\n');
   return [
-    '你是一个书签整理助手。请根据下面的抽样书签设计一套主题分类树（先不分配书签）。',
-    `要求：一级分类最多 6 个，最多 ${maxDepth} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。`,
-    '只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[]}]}]}，不要输出任何其他内容。',
-    '抽样书签格式：id | 标题 | 网址',
+    t('你是一个书签整理助手。请根据下面的抽样书签设计一套主题分类树（先不分配书签）。'),
+    t('要求：一级分类最多 6 个，最多 {v0} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。', { v0: maxDepth }),
+    t('只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[]}]}]}，不要输出任何其他内容。'),
+    t('抽样书签格式：id | 标题 | 网址'),
     '',
     lines,
   ].join('\n');
@@ -112,10 +116,10 @@ export function buildAssignPrompt(items: FlatBookmark[], paths: string[], privac
     .map((b) => bookmarkLine(b, privacy))
     .join('\n');
   return [
-    '把下面的书签分配到已有分类路径中，每条书签选一个最合适的路径；不确定就留空，不要发明新路径。',
-    `可选路径：${paths.join('；')}`,
-    '只输出 JSON 数组：[{"id":"id1","path":"编程/前端"}]，不要输出任何其他内容。',
-    '书签格式：id | 标题 | 网址',
+    t('把下面的书签分配到已有分类路径中，每条书签选一个最合适的路径；不确定就留空，不要发明新路径。'),
+    t('可选路径：{v0}', { v0: paths.join('；') }),
+    t('只输出 JSON 数组：[{"id":"id1","path":"编程/前端"}]，不要输出任何其他内容。'),
+    t('书签格式：id | 标题 | 网址'),
     '',
     lines,
   ].join('\n');
@@ -133,7 +137,7 @@ export function parseAssignments(text: string, allowedIds: Set<string>, paths: S
       if (!allowedIds.has(it.id)) continue;
       const path = it.path.trim();
       if (!paths.has(path)) continue;
-      if (!(it.id in out)) out[it.id] = path;
+      if (!Object.prototype.hasOwnProperty.call(out, it.id)) out[it.id] = path;
     }
     return out;
   } catch {
@@ -273,8 +277,13 @@ export function fillUnassigned(
   const missing = bookmarks.filter((b) => !covered.has(b.id));
   if (missing.length === 0) return rows;
   const out = rows.map((r) => ({ path: r.path, bookmarkIds: [...r.bookmarkIds] }));
-  const names = out.map((r) => ({ path: r.path, name: r.path.split('/').pop() ?? '' }));
+  const rowByPath = new Map(out.map((r) => [r.path, r]));
+  const names = out
+    .map((r) => ({ path: r.path, name: r.path.split('/').pop() ?? '' }))
+    .filter((n) => n.name.length >= 2)
+    .map((n) => ({ path: n.path, name: n.name.toLowerCase() }));
   const others: string[] = [];
+  const otherSet = new Set<string>();
   for (const b of missing) {
     let hay = `${b.title} ${b.url}`.toLowerCase();
     try {
@@ -283,19 +292,21 @@ export function fillUnassigned(
     } catch {
       // 保留原始文本
     }
-    const hit = names.find((n) => n.name.length >= 2 && hay.includes(n.name.toLowerCase()));
+    const hit = names.find((n) => hay.includes(n.name));
     if (hit) {
-      const target = out.find((r) => r.path === hit.path)!;
+      const target = rowByPath.get(hit.path)!;
       if (!target.bookmarkIds.includes(b.id)) target.bookmarkIds.push(b.id);
-    } else if (!others.includes(b.id)) {
+    } else if (!otherSet.has(b.id)) {
+      otherSet.add(b.id);
       others.push(b.id);
     }
   }
   if (others.length > 0) {
-    let row = out.find((r) => r.path === '其他');
+    let row = rowByPath.get(t('其他'));
     if (!row) {
-      row = { path: '其他', bookmarkIds: [] };
+      row = { path: t('其他'), bookmarkIds: [] };
       out.push(row);
+      rowByPath.set(t('其他'), row);
     }
     for (const id of others) if (!row.bookmarkIds.includes(id)) row.bookmarkIds.push(id);
   }
@@ -418,10 +429,16 @@ export interface PromptTokenBreakdown {
 
 /** 拆分 prompt 的 token：指令（前 4 行）与书签内容（其余）分别估算。 */
 export function breakdownPromptTokens(prompt: string): PromptTokenBreakdown {
-  const lines = prompt.split('\n');
-  const header = lines.slice(0, 4).join('\n');
-  const body = lines.slice(4).join('\n').trim();
+  let pos = -1;
+  for (let i = 0; i < 4; i++) {
+    pos = prompt.indexOf('\n', pos + 1);
+    if (pos === -1) break;
+  }
+  const header = pos === -1 ? prompt : prompt.slice(0, pos);
+  const body = (pos === -1 ? '' : prompt.slice(pos + 1)).trim();
   const instruction = estimateTokens(header);
   const content = body ? estimateTokens(body) : 0;
-  return { instruction, content, total: instruction + content, bookmarks: body ? body.split('\n').filter(Boolean).length : 0 };
+  let bookmarks = 0;
+  if (body) for (const line of body.split('\n')) if (line) bookmarks++;
+  return { instruction, content, total: instruction + content, bookmarks };
 }

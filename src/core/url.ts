@@ -1,20 +1,11 @@
-const TRACKING_PATTERNS: RegExp[] = [
-  /^utm_/i,
-  /^fbclid$/i,
-  /^gclid$/i,
-  /^msclkid$/i,
-  /^yclid$/i,
-  /^igshid$/i,
-  /^mc_cid$/i,
-  /^mc_eid$/i,
-  /^_ga$/i,
-];
+const TRACKING_EXACT = new Set(['fbclid', 'gclid', 'msclkid', 'yclid', 'igshid', 'mc_cid', 'mc_eid', '_ga']);
 
 export function isTrackingParam(key: string): boolean {
-  return TRACKING_PATTERNS.some((r) => r.test(key));
+  const k = key.toLowerCase();
+  return k.startsWith('utm_') || TRACKING_EXACT.has(k);
 }
 
-function parseHttpUrl(raw: string): URL | null {
+export function parseHttpUrl(raw: string): URL | null {
   let u: URL;
   try {
     u = new URL(raw.trim());
@@ -26,9 +17,22 @@ function parseHttpUrl(raw: string): URL | null {
 }
 
 function dropTracking(u: URL): void {
-  for (const key of [...u.searchParams.keys()]) {
+  for (const key of new Set(u.searchParams.keys())) {
     if (isTrackingParam(key)) u.searchParams.delete(key);
   }
+}
+
+function prepareUrl(raw: string): URL | null {
+  const u = parseHttpUrl(raw);
+  if (!u) return null;
+  u.hash = '';
+  u.hostname = u.hostname.toLowerCase().replace(/^www\./, '');
+  dropTracking(u);
+  return u;
+}
+
+function trimPath(u: URL): string {
+  return u.pathname.replace(/\/+$/, '');
 }
 
 export function stripTracking(raw: string): string {
@@ -39,29 +43,19 @@ export function stripTracking(raw: string): string {
 }
 
 export function normalizeUrl(raw: string): string | null {
-  const u = parseHttpUrl(raw);
+  const u = prepareUrl(raw);
   if (!u) return null;
-  u.hash = '';
-  u.hostname = u.hostname.toLowerCase().replace(/^www\./, '');
-  dropTracking(u);
-  const path = u.pathname.replace(/\/+$/, '');
-  const query = u.search;
-  const base = `${u.protocol}//${u.host}${path === '' ? '' : path}`;
-  return `${base}${query}`;
+  return `${u.protocol}//${u.host}${trimPath(u)}${u.search}`;
 }
 
 export function urlKey(raw: string): string | null {
-  const u = parseHttpUrl(raw);
+  const u = prepareUrl(raw);
   if (!u) return null;
-  u.hash = '';
-  u.hostname = u.hostname.toLowerCase().replace(/^www\./, '');
-  dropTracking(u);
-  const path = u.pathname.replace(/\/+$/, '');
   const params = [...u.searchParams.entries()].sort(([ak, av], [bk, bv]) =>
     ak === bk ? av.localeCompare(bv) : ak.localeCompare(bk),
   );
   const query = params.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
-  return `${u.host}${path}${query ? `?${query}` : ''}`;
+  return `${u.host}${trimPath(u)}${query ? `?${query}` : ''}`;
 }
 
 export function hasCredentials(raw: string): boolean {

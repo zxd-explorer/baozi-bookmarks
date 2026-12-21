@@ -1,7 +1,7 @@
 # 项目规则（给 agent）
 
 ## 项目是什么
-「包子书签整理」：本地优先的 MV3 书签整理扩展。设计见 `docs/specs/2026-12-18-design.md`，实施计划见 `docs/superpowers/plans/`。
+「包子书签整理」：本地优先的 MV3 书签整理扩展。文档只有 `docs/handoff.md`（状态/坑/待办）、`docs/architecture.md`（模块/数据流/决策）、`docs/contracts.md`（行为契约）和 `docs/store/`（上架素材）。
 
 ## 命令
 - `npm test`：vitest（改代码前先跑）
@@ -12,13 +12,17 @@
 - `src/core/`：纯函数（不碰 chrome API，`storage.ts` 除外），新逻辑必须有单测
 - `src/dashboard/`：React 页面、组件、store、chrome 副作用封装（`lib/`）
 - `src/worker/`：扫描 Worker
-- `docs/features/`：每个功能的行为契约，改行为必须同步改契约
-- `docs/decisions/`：关键决策 ADR
-- `docs/handoff.md`：当前状态、下一步、坑，每次改动后更新
+- `docs/contracts.md`：唯一功能行为契约，改行为必须同步
+- `docs/architecture.md`：模块划分、数据流、存储键与关键决策
+- `docs/handoff.md`：当前状态、待办、发布清单、坑，每次改动后更新
+- `docs/store/`：上架文案、隐私政策、截图/宣传图（非 agent 必读）
+- 不新增零散 md 文档；历史版本只记 `CHANGELOG.md`
 - `CHANGELOG.md`：版本变更
+- 版本号格式 `0.0.0`（主.次.修）：加功能时第二个数字 +1，修 bug 时第三个数字 +1；同步 `package.json`、`public/manifest.json`、`src/config.ts`、`CHANGELOG.md`
 
 ## 边界与禁止
 - 不改无关文件；一个 commit 只做一件事
+- 文档保持精简：只维护 `handoff.md` / `architecture.md` / `contracts.md`，不新增 specs/plans/ADR/features 目录
 - 文案禁止复用旧版「体检 / 健康度 / 一键更新」等措辞
 - manifest 不得出现 `key`、`update_url`
 - 权限最小化：`history` 与 `<all_urls>` 只能 optional，用时再申请

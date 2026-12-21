@@ -1,3 +1,4 @@
+import { localeTag, t } from './i18n';
 import type { MetaMap } from './types';
 import { groupDuplicates } from './dedupe';
 import type { BookmarkIndex } from './types';
@@ -16,24 +17,24 @@ export function buildMarkdownReport(input: ReportInput): string {
   const dupExtras = data.dup;
   const empty = data.emptyFolders;
   const lines = [
-    '# 包子书签整理报告',
+    t('# 包子书签整理报告'),
     '',
-    `生成时间：${new Date(input.generatedAt ?? Date.now()).toLocaleString('zh-CN')}`,
+    t('生成时间：{v0}', { v0: new Date(input.generatedAt ?? Date.now()).toLocaleString(localeTag()) }),
     '',
-    `- 书签总数：${data.bookmarkCount}`,
-    `- 文件夹总数：${data.folderCount}`,
-    `- 整理度：${data.score} / 100`,
-    `- 失效链接：${data.broken}`,
-    `- 重复书签：${dupExtras}`,
-    `- 空文件夹：${empty}`,
-    `- 未归类书签：${data.unclassified}`,
+    t('- 书签总数：{v0}', { v0: data.bookmarkCount }),
+    t('- 文件夹总数：{v0}', { v0: data.folderCount }),
+    t('- 整理度：{v0} / 100', { v0: data.score }),
+    t('- 失效链接：{v0}', { v0: data.broken }),
+    t('- 重复书签：{v0}', { v0: dupExtras }),
+    t('- 空文件夹：{v0}', { v0: empty }),
+    t('- 未归类书签：{v0}', { v0: data.unclassified }),
     '',
-    '## 重复书签分组',
+    t('## 重复书签分组'),
     '',
   ];
-  if (dups.length === 0) lines.push('无重复书签。');
+  if (dups.length === 0) lines.push(t('无重复书签。'));
   for (const g of dups) {
-    lines.push(`### ${g.key}（${g.bookmarks.length} 条）`);
+    lines.push(t('### {v0}（{v1} 条）', { v0: g.key, v1: g.bookmarks.length }));
     for (const b of g.bookmarks) lines.push(`- ${b.title} — ${b.url}（${b.folderPath}）`);
     lines.push('');
   }

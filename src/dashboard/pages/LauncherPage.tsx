@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -57,7 +58,7 @@ function Tile({
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-medium">{b.title || b.url}</span>
-          {dead && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-3)]" style={{ background: 'var(--sub)' }}>已失效</span>}
+          {dead && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-3)]" style={{ background: 'var(--sub)' }}>{t('已失效')}</span>}
         </span>
         <span className="block truncate text-xs text-[var(--text-3)]">{b.url}</span>
       </span>
@@ -102,7 +103,7 @@ export function LauncherPage() {
       return;
     }
     webSearch(q);
-    pushToast(`在网上搜索「${q}」`);
+    pushToast(t('在网上搜索「{v0}」', { v0: q }));
   };
 
   const moveToFolder = async (bookmarkId: string, folderId: string) => {
@@ -113,13 +114,13 @@ export function LauncherPage() {
     await pushOp(rec);
     await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: rec.summary });
     await reload();
-    pushToast(`已移到「${target.title}」`, { label: '撤销', run: () => void undo(rec.id) });
+    pushToast(t('已移到「{v0}」', { v0: target.title }), { label: t('撤销'), run: () => void undo(rec.id) });
   };
 
   return (
     <div className="page">
-      <PageHeader title="书签导航" subtitle="按目录浏览，点击在新标签页打开" />
-      <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText="还没有书签" onRetry={() => void reload()}>
+      <PageHeader title={t('书签导航')} subtitle={t('按目录浏览，点击在新标签页打开')} />
+      <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText={t('还没有书签')} onRetry={() => void reload()}>
         <div className="search-field">
           <Search size={18} className="shrink-0 text-[var(--text-3)]" aria-hidden />
           <input
@@ -127,18 +128,18 @@ export function LauncherPage() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="搜索书签，回车搜网页"
-            aria-label="搜索书签，回车搜网页"
+            placeholder={t('搜索书签，回车搜网页')}
+            aria-label={t('搜索书签，回车搜网页')}
           />
-          <span className="kbd shrink-0">回车</span>
+          <span className="kbd shrink-0">{t('回车')}</span>
         </div>
 
         {results !== null ? (
           <section className="card">
             <div className="card-head">
-              <h2 className="text-[15px] font-semibold">搜索结果</h2>
+              <h2 className="text-[15px] font-semibold">{t('搜索结果')}</h2>
               <span className="text-xs text-[var(--text-3)]">
-                {results.length > 0 ? `找到 ${results.length} 个，按回车打开第一个` : `没有匹配的书签，按回车在网上搜索「${text.trim()}」`}
+                {results.length > 0 ? t('找到 {v0} 个，按回车打开第一个', { v0: results.length }) : t('没有匹配的书签，按回车在网上搜索「{v0}」', { v0: text.trim() })}
               </span>
             </div>
             <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -183,7 +184,7 @@ export function LauncherPage() {
                     <span className="block truncate text-[15px] font-semibold">{g.path.split('/').pop()}</span>
                     {g.path.includes('/') && <span className="block truncate text-xs font-normal text-[var(--text-3)]">{g.path}</span>}
                   </h2>
-                  <span className="shrink-0 text-xs text-[var(--text-3)]">{g.bookmarks.length} 个</span>
+                  <span className="shrink-0 text-xs text-[var(--text-3)]">{t('{v0} 个', { v0: g.bookmarks.length })}</span>
                 </div>
                 <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
                   {[...g.bookmarks]
@@ -202,7 +203,7 @@ export function LauncherPage() {
                       />
                     ))}
                   {g.bookmarks.length > 30 && (
-                    <span className="px-3 py-2 text-xs text-[var(--text-3)]">还有 {g.bookmarks.length - 30} 个未显示</span>
+                    <span className="px-3 py-2 text-xs text-[var(--text-3)]">{t('还有 {v0} 个未显示', { v0: g.bookmarks.length - 30 })}</span>
                   )}
                 </div>
               </section>

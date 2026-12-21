@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 export interface BarDatum {
   label: string;
   value: number;
@@ -31,7 +32,7 @@ export function BarChart({
   const labelEvery = data.length > 12 ? Math.ceil(data.length / 12) : 1;
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} role="img" aria-label="柱状图">
+    <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} role="img" aria-label={t('柱状图')}>
       {ticks.map((t) => {
         const y = padT + innerH * (1 - t);
         return (

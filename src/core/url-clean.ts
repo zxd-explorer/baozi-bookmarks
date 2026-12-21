@@ -1,5 +1,5 @@
 import type { BookmarkIndex, FlatBookmark } from './types';
-import { isTrackingParam } from './url';
+import { isTrackingParam, parseHttpUrl } from './url';
 
 export interface UrlCleanResult {
   cleaned: string;
@@ -8,15 +8,10 @@ export interface UrlCleanResult {
 
 /** Remove tracking query params (utm_*, fbclid, gclid, ...). Returns null when nothing to remove. */
 export function cleanUrl(raw: string): UrlCleanResult | null {
-  let u: URL;
-  try {
-    u = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  const u = parseHttpUrl(raw);
+  if (!u) return null;
   const removed: string[] = [];
-  for (const key of [...u.searchParams.keys()]) {
+  for (const key of new Set(u.searchParams.keys())) {
     if (isTrackingParam(key)) {
       removed.push(key);
       u.searchParams.delete(key);

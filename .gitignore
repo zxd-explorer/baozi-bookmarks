@@ -5,3 +5,6 @@ bookmark-checkup/
 .DS_Store
 dist-firefox/
 .tmp-edit.cjs
+release/
+*.zip
+.tmp-*

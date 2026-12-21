@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.3.0 — 未发布 / RC1
+## 0.4.0
+
+### 新增
+- 界面多语言：中文 / 英文 / 西班牙语 / 日语（`src/core/i18n.ts` + 三语词典 1021 条）；默认跟随浏览器语言，设置页「界面语言」可覆盖；日期/数字随语言本地化
+
+## 0.3.0 — 已发布 RC1
 
 ### 功能
 - 总览：整理度评分与扣分说明、待处理项、书签栏顶层状态、未扫描进度、安全清理
@@ -39,6 +44,15 @@
 - 搜索 / 智能文件夹的 `is:*` 过滤跳过 ignored 书签
 - 标签撤销、扫描实时状态、批量确认框列出具体书签/文件夹名
 
+### 文档与目录
+- docs 收敛为 `handoff.md` / `architecture.md` / `contracts.md` + `store/`；删除 specs、plans、ADR、features 零散文档并合并冲突内容
+
+### 代码优化
+- 核心 URL 解析/跟踪参数判断复用；`planFlatten`、`bookmarksInFolder`、`countDuplicateExtras`、搜索匹配与 token 估算去重复计算
+- 扫描结果 50ms 批量写入 + `liveMeta` 缓存 id→key；历史读取并发 6 + 进度节流；导入进度节流 + 重计算 memo
+- 标签批量写入合并 meta 复制、改名改站内弹窗并抽出重复逻辑；智能整理范围/行统计/目标查找优化；规则命中数预计算
+- 删除未使用导出与 CSS，合并重复触屏媒体查询，主题常量抽取共享
+
 ### 移除
 - 下线整理度趋势（`core/trend.ts`/`baozi.trend`/总览卡片/命令面板动作）
 - 下线失效链接「查看快照」（`core/wayback.ts`）
@@ -47,7 +61,7 @@
 - 移除扫描页「只看原因」下拉与混杂的「检查概览 / 选择范围」弹窗
 
 ### 测试
-- vitest 77 项；`npm run typecheck`、`npm run build` 通过
-- Edge headless + 真实扩展（`--load-extension=dist`）18 页冒烟通过；性能报告见 `docs/perf-baseline.md`
+- vitest 93 项；`npm run typecheck`、`npm run build` 通过
+- Edge headless + 真实扩展（`--load-extension=dist`）18 页冒烟通过；性能数据见 `docs/handoff.md`
 
 ## 0.1.0 — 初始骨架

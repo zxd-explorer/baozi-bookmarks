@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { t } from '../../core/i18n';
 
 export type Route =
   | 'overview'
@@ -40,6 +41,11 @@ export const NAV: { id: Route; label: string; group: string }[] = [
   { id: 'settings', label: '设置', group: 'bottom' },
   { id: 'guide', label: '使用指南', group: 'bottom' },
 ];
+
+export function navLabel(id: Route): string {
+  const n = NAV.find((x) => x.id === id);
+  return n ? t(n.label) : id;
+}
 
 export function parseRoute(hash: string): Route {
   const id = hash.replace(/^#\/?/, '');

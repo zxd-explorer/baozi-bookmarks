@@ -2,6 +2,7 @@ if (typeof (globalThis as { browser?: unknown }).browser !== 'undefined') {
   (globalThis as unknown as { chrome: unknown }).chrome = (globalThis as { browser?: unknown }).browser;
 }
 import '../dev/mockChrome';
+import { resolveLang, setLang } from '../core/i18n';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../index.css';
@@ -23,6 +24,8 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
   }
 });
+
+setLang(resolveLang('auto', navigator.language));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

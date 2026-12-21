@@ -1,5 +1,7 @@
+import { t } from '../i18n';
 import type { MetaEntry } from '../types';
 import { isIntranet } from '../url';
+import { mergeTags } from '../tags';
 
 export type ReasoningEffort = 'low' | 'medium' | 'high';
 
@@ -80,9 +82,9 @@ export function extractJson(text: string, open: string, close: string): string |
 export function buildTagPrompt(items: { url: string; title: string }[], privacy = true): string {
   const lines = formatItems(items, privacy);
   return [
-    '你是一个书签整理助手。为下面每个书签生成 1～5 个简短标签，写主题、技术或用途（如：性能优化、教程、设计、工具）。',
-    '标签用中文或通用英文术语，不要写整句话。',
-    '只输出 JSON 数组，格式：[{"index":1,"tags":["标签1","标签2"]}]，不要输出任何其他内容。',
+    t('你是一个书签整理助手。为下面每个书签生成 1～5 个简短标签，写主题、技术或用途（如：性能优化、教程、设计、工具）。'),
+    t('标签用中文或通用英文术语，不要写整句话。'),
+    t('只输出 JSON 数组，格式：[{"index":1,"tags":["标签1","标签2"]}]，不要输出任何其他内容。'),
     '',
     lines,
   ].join('\n');
@@ -115,8 +117,8 @@ export function parseTagResponse(text: string): Record<number, string[]> {
 export function buildRenamePrompt(items: { url: string; title: string }[], privacy = true): string {
   const lines = formatItems(items, privacy);
   return [
-    '为下面每个书签生成一个更易读的标题：去掉网站名后缀和营销词，保留核心内容，不超过 30 字。',
-    '只输出 JSON 数组：[{"index":1,"title":"新标题"}]，不要输出任何其他内容。',
+    t('为下面每个书签生成一个更易读的标题：去掉网站名后缀和营销词，保留核心内容，不超过 30 字。'),
+    t('只输出 JSON 数组：[{"index":1,"title":"新标题"}]，不要输出任何其他内容。'),
     '',
     lines,
   ].join('\n');
@@ -141,13 +143,13 @@ export function parseRenameResponse(text: string): Record<number, string> {
 
 export function buildNlCommandPrompt(input: string): string {
   return [
-    '把用户的中文整理指令转成 JSON 动作，只能使用这些动作：',
-    '{"action":"move","filter":{"site":"github.com","folder":"开发"},"to":"目标文件夹"}',
-    '{"action":"tag","filter":{"site":"github.com"},"tag":"代码"}',
+    t('把用户的中文整理指令转成 JSON 动作，只能使用这些动作：'),
+    t('{"action":"move","filter":{"site":"github.com","folder":"开发"},"to":"目标文件夹"}'),
+    t('{"action":"tag","filter":{"site":"github.com"},"tag":"代码"}'),
     '{"action":"delete","filter":{"is":"dead"}}',
-    'filter 可用字段：site、folder、tag、text、is（dead|dup|untagged）。',
-    '只输出一个 JSON 对象，不要解释。',
-    `用户指令：${input}`,
+    t('filter 可用字段：site、folder、tag、text、is（dead|dup|untagged）。'),
+    t('只输出一个 JSON 对象，不要解释。'),
+    t('用户指令：{v0}', { v0: input }),
   ].join('\n');
 }
 
@@ -221,16 +223,16 @@ function aiErrorDetail(body: string): string {
 function aiHttpError(status: number, body: string): Error {
   const hint =
     status === 401 || status === 403
-      ? '密钥无效或没有权限'
+      ? t('密钥无效或没有权限')
       : status === 404
-        ? '接口地址或模型名不对（接口地址通常到 /v1 这一级）'
+        ? t('接口地址或模型名不对（接口地址通常到 /v1 这一级）')
         : status === 429
-          ? '请求太频繁或额度用完了，稍后再试'
+          ? t('请求太频繁或额度用完了，稍后再试')
           : status >= 500
-            ? '服务商暂时故障，稍后再试'
+            ? t('服务商暂时故障，稍后再试')
             : '';
   const detail = body ? aiErrorDetail(body) : '';
-  return new Error(`AI 接口返回 ${status}${hint ? `：${hint}` : ''}${detail ? `（${detail}）` : ''}`);
+  return new Error(t('AI 接口返回 {v0}{v1}{v2}', { v0: status, v1: hint ? `：${hint}` : '', v2: detail ? `（${detail}）` : '' }));
 }
 
 function chatSignal(timeoutMs: number, signal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
@@ -254,9 +256,9 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
   const baseUrl = cfg.baseUrl.trim();
   const apiKey = cfg.apiKey.trim();
   const model = cfg.model.trim();
-  if (!baseUrl) throw new Error('请填写 Base URL');
-  if (!apiKey) throw new Error('请填写 API Key');
-  if (!model) throw new Error('请填写模型名');
+  if (!baseUrl) throw new Error(t('请填写 Base URL'));
+  if (!apiKey) throw new Error(t('请填写 API Key'));
+  if (!model) throw new Error(t('请填写模型名'));
   const base = baseUrl.replace(/\/+$/, '');
   const { signal: requestSignal, cleanup } = chatSignal(AI_TIMEOUT_MS, signal);
   const post = (effort?: string) =>
@@ -294,53 +296,63 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
+      let raw = '';
       let content = '';
       let sawEvent = false;
+      const handleLine = (rawLine: string) => {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') return;
+        try {
+          const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[] };
+          sawEvent = true;
+          const piece = chunk.choices?.[0]?.delta?.content;
+          if (piece) {
+            content += piece;
+            onDelta(piece);
+          }
+        } catch {
+          // 忽略非 JSON 行
+        }
+      };
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        buf += decoder.decode(value, { stream: true });
+        const text = decoder.decode(value, { stream: true });
+        raw += text;
+        buf += text;
         const lines = buf.split('\n');
         buf = lines.pop() ?? '';
-        for (const raw of lines) {
-          const line = raw.trim();
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          try {
-            const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[] };
-            sawEvent = true;
-            const piece = chunk.choices?.[0]?.delta?.content;
-            if (piece) {
-              content += piece;
-              onDelta(piece);
-            }
-          } catch {
-            // 忽略非 JSON 行
-          }
-        }
+        for (const line of lines) handleLine(line);
       }
+      const tail = decoder.decode();
+      if (tail) {
+        raw += tail;
+        buf += tail;
+      }
+      if (buf) handleLine(buf);
       if (sawEvent) {
-        if (!content) throw new Error('AI 返回内容为空');
+        if (!content) throw new Error(t('AI 返回内容为空'));
         return content;
       }
       // 服务端忽略了 stream，把已读内容当 JSON 解析
-      const data = JSON.parse(buf) as { choices?: { message?: { content?: string } }[] };
+      const data = JSON.parse(raw.trim()) as { choices?: { message?: { content?: string } }[] };
       const fallback = data.choices?.[0]?.message?.content;
-      if (!fallback) throw new Error('AI 返回内容为空');
+      if (!fallback) throw new Error(t('AI 返回内容为空'));
       onDelta(fallback);
       return fallback;
     }
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
     const content = data.choices?.[0]?.message?.content;
-    if (!content) throw new Error('AI 返回内容为空');
+    if (!content) throw new Error(t('AI 返回内容为空'));
     return content;
   } catch (err) {
-    if (signal?.aborted && !(err instanceof Error && err.message.startsWith('AI 接口返回'))) {
+    if (signal?.aborted && !(err instanceof Error && (err.message.startsWith('AI 接口返回') || err.message.startsWith(t('AI 接口返回'))))) {
       throw new DOMException('aborted', 'AbortError');
     }
     if (requestSignal.aborted && (requestSignal.reason as DOMException | undefined)?.name === 'TimeoutError') {
-      throw new Error('AI 服务超过 2 分钟没有响应，请稍后再试');
+      throw new Error(t('AI 服务超过 2 分钟没有响应，请稍后再试'));
     }
     throw err;
   } finally {
@@ -352,6 +364,5 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
 
 export function applyTags(meta: Record<string, MetaEntry>, urlKey: string, tags: string[]): Record<string, MetaEntry> {
   const entry = meta[urlKey] ?? {};
-  const merged = [...new Set([...(entry.tags ?? []), ...tags])].slice(0, 12);
-  return { ...meta, [urlKey]: { ...entry, tags: merged } };
+  return { ...meta, [urlKey]: { ...entry, tags: mergeTags(entry.tags, tags) } };
 }

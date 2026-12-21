@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -27,6 +28,7 @@ import {
   type TaxonomyNode,
 } from '../../core/organize';
 import { bookmarksInFolder } from '../../core/bookmarks-view';
+import { hostOf } from '../../core/url';
 import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { findChildFolder, findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { deleteFolderTreesWithRecord, moveBookmarksWithRecord } from '../lib/ops';
@@ -43,11 +45,11 @@ const AI_ROOT = 'AI 整理';
 
 function turnText(turns: OrganizeTurn[]): string {
   return turns
-    .map((t, i) => {
-      const parts = [`第 ${i + 1} 轮`, '【发给 AI】', t.prompt];
-      if (t.reply !== undefined) parts.push('【AI 返回】', t.reply || '（空）');
-      if (t.error) parts.push(`【失败】${t.error}`);
-      if (t.summary) parts.push(`【结果】${t.summary}`);
+    .map((turn, i) => {
+      const parts = [t('第 {v0} 轮', { v0: i + 1 }), t('【发给 AI】'), turn.prompt];
+      if (turn.reply !== undefined) parts.push(t('【AI 返回】'), turn.reply || t('（空）'));
+      if (turn.error) parts.push(t('【失败】{v0}', { v0: turn.error }));
+      if (turn.summary) parts.push(t('【结果】{v0}', { v0: turn.summary }));
       return parts.join('\n');
     })
     .join('\n\n');
@@ -106,6 +108,28 @@ export function OrganizePage() {
     () => bookmarksInFolder(index, scopeId === 'all' ? null : scopeId),
     [index, scopeId],
   );
+  const scopeCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const byPath = new Map<string, string>();
+    for (const f of folders) {
+      counts.set(f.id, 0);
+      byPath.set(f.path, f.id);
+    }
+    for (const b of index.bookmarks) {
+      const path = b.folderPath;
+      if (!path) continue;
+      let start = 0;
+      for (;;) {
+        const slash = path.indexOf('/', start);
+        const prefix = slash === -1 ? path : path.slice(0, slash);
+        const id = byPath.get(prefix);
+        if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+        if (slash === -1) break;
+        start = slash + 1;
+      }
+    }
+    return counts;
+  }, [index, folders]);
 
   const fullPrompt = useMemo(
     () => buildOrganizePrompt(scopeBookmarks, settings.ai.privacy, generatedDepth),
@@ -118,6 +142,7 @@ export function OrganizePage() {
 
   const bookmarksById = useMemo(() => index.bookmarksById, [index]);
   const viewRows = rows ?? [];
+  const rowStats = useMemo(() => countRows(viewRows), [viewRows]);
   const coverage = useMemo(
     () => coverageOf(viewRows, scopeBookmarks.map((b) => b.id)),
     [viewRows, scopeBookmarks],
@@ -165,7 +190,7 @@ export function OrganizePage() {
   const propose = async () => {
     if (!(await ensureAiReady(settings, pushToast))) return;
     if (scopeBookmarks.length === 0) {
-      pushToast('整理范围内没有书签');
+      pushToast(t('整理范围内没有书签'));
       return;
     }
     setBusy(true);
@@ -184,8 +209,8 @@ export function OrganizePage() {
         const allowed = new Set(scopeBookmarks.map((b) => b.id));
         const nodes = parseTaxonomy(content, allowed, depth);
         if (nodes.length === 0) {
-          patchTurn(turn, { reply: content, summary: '没有解析出可用分类' });
-          pushToast('AI 没有返回可用的分类方案');
+          patchTurn(turn, { reply: content, summary: t('没有解析出可用分类') });
+          pushToast(t('AI 没有返回可用的分类方案'));
           return;
         }
         const plan = flattenPlan(nodes);
@@ -193,7 +218,7 @@ export function OrganizePage() {
         const counts = countRows(filled);
         patchTurn(turn, {
           reply: content,
-          summary: `解析出 ${counts.folders} 个分类，覆盖 ${counts.bookmarks} 条书签；未归类已按分类名兜底，归入「其他」${filled.some((r) => r.path === '其他') ? '（有）' : ''}`,
+          summary: t('解析出 {v0} 个分类，覆盖 {v1} 条书签；未归类已按分类名兜底，归入「其他」{v2}', { v0: counts.folders, v1: counts.bookmarks, v2: filled.some((r) => r.path === '其他') ? '（有）' : '' }),
         });
         setTaxonomy(nodes);
         setRows(filled);
@@ -207,19 +232,19 @@ export function OrganizePage() {
         );
         const nodes = parseTaxonomy(taxContent, new Set(), depth);
         if (nodes.length === 0) {
-          patchTurn(taxTurn, { reply: taxContent, summary: '没有解析出可用分类树' });
-          pushToast('AI 没有返回可用的分类方案');
+          patchTurn(taxTurn, { reply: taxContent, summary: t('没有解析出可用分类树') });
+          pushToast(t('AI 没有返回可用的分类方案'));
           return;
         }
         const paths = allFolderPaths(nodes);
-        patchTurn(taxTurn, { reply: taxContent, summary: `设计出 ${paths.length} 个分类路径（抽样 ${sample.length} 条）` });
+        patchTurn(taxTurn, { reply: taxContent, summary: t('设计出 {v0} 个分类路径（抽样 {v1} 条）', { v0: paths.length, v1: sample.length }) });
         setTaxonomy(nodes);
         const allowed = new Set(scopeBookmarks.map((b) => b.id));
         const assignments: Record<string, string> = {};
         for (let i = 0; i < scopeBookmarks.length; i += ORGANIZE_BATCH_SIZE) {
           if (controller.signal.aborted) break;
           const batch = scopeBookmarks.slice(i, i + ORGANIZE_BATCH_SIZE);
-          setProgress(`分配中 ${Math.min(scopeBookmarks.length, i + ORGANIZE_BATCH_SIZE)}/${scopeBookmarks.length}`);
+          setProgress(t('分配中 {v0}/{v1}', { v0: Math.min(scopeBookmarks.length, i + ORGANIZE_BATCH_SIZE), v1: scopeBookmarks.length }));
           const assignPrompt = buildAssignPrompt(batch, paths, settings.ai.privacy);
           const assignTurn = pushTurn({ prompt: assignPrompt, reply: '' });
           const content = await callChat(settings.ai, assignPrompt, controller.signal, (chunk) =>
@@ -227,10 +252,10 @@ export function OrganizePage() {
           );
           const part = parseAssignments(content, allowed, new Set(paths));
           Object.assign(assignments, part);
-          patchTurn(assignTurn, { reply: content, summary: `本批分配 ${Object.keys(part).length} 条` });
+          patchTurn(assignTurn, { reply: content, summary: t('本批分配 {v0} 条', { v0: Object.keys(part).length }) });
         }
         if (controller.signal.aborted) {
-          pushToast('已取消');
+          pushToast(t('已取消'));
           return;
         }
         const plan = planFromAssignments(nodes, assignments);
@@ -242,10 +267,10 @@ export function OrganizePage() {
       const e = err as { name?: string; message?: string };
       const message = e.message ?? String(err);
       if (e.name === 'AbortError') {
-        pushTurn({ prompt: '（已取消）', error: '已取消' });
-        pushToast('已取消');
+        pushTurn({ prompt: t('（已取消）'), error: t('已取消') });
+        pushToast(t('已取消'));
       } else {
-        pushToast(`生成分类失败：${message}`);
+        pushToast(t('生成分类失败：{v0}', { v0: message }));
       }
     } finally {
       abortRef.current = null;
@@ -262,11 +287,11 @@ export function OrganizePage() {
     abortRef.current = controller;
     const paths = allFolderPaths(taxonomy ?? []);
     const prompt = [
-      '当前分类方案：',
+      t('当前分类方案：'),
       JSON.stringify(rows),
-      `分类路径：${paths.join('；')}`,
-      `请按用户要求调整（只调整分类结构，最多 ${generatedDepth} 层，不要新增书签 id）：${refineText}`,
-      '只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。',
+      t('分类路径：{v0}', { v0: paths.join('；') }),
+      t('请按用户要求调整（只调整分类结构，最多 {v0} 层，不要新增书签 id）：{v1}', { v0: generatedDepth, v1: refineText }),
+      t('只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。'),
     ].join('\n');
     const turn = pushTurn({ prompt, reply: '' });
     try {
@@ -276,26 +301,26 @@ export function OrganizePage() {
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
       const nodes = parseTaxonomy(content, allowed, generatedDepth);
       if (nodes.length === 0) {
-        patchTurn(turn, { reply: content, summary: '没有解析出可用方案' });
-        pushToast('AI 没有返回可用方案，换个说法试试');
+        patchTurn(turn, { reply: content, summary: t('没有解析出可用方案') });
+        pushToast(t('AI 没有返回可用方案，换个说法试试'));
         return;
       }
       const next = fillUnassigned(flattenPlan(nodes), scopeBookmarks);
       const counts = countRows(next);
-      patchTurn(turn, { reply: content, summary: `调整后 ${counts.folders} 个分类，${counts.bookmarks} 条书签` });
+      patchTurn(turn, { reply: content, summary: t('调整后 {v0} 个分类，{v1} 条书签', { v0: counts.folders, v1: counts.bookmarks }) });
       setTaxonomy(nodes);
       setRows(next);
       setRefineText('');
-      pushToast('方案已更新');
+      pushToast(t('方案已更新'));
     } catch (err) {
       const e = err as { name?: string; message?: string };
       if (e.name === 'AbortError') {
-        patchTurn(turn, { error: '已取消' });
-        pushToast('已取消');
+        patchTurn(turn, { error: t('已取消') });
+        pushToast(t('已取消'));
       } else {
         const message = e.message ?? String(err);
         patchTurn(turn, { error: message });
-        pushToast(`调整失败：${message}`);
+        pushToast(t('调整失败：{v0}', { v0: message }));
       }
     } finally {
       abortRef.current = null;
@@ -307,17 +332,17 @@ export function OrganizePage() {
     if (!rows) return;
     const counts = countRows(rows);
     if (counts.bookmarks === 0) {
-      pushToast('方案里还没有书签，先调整方案');
+      pushToast(t('方案里还没有书签，先调整方案'));
       return;
     }
-    const removable = sourceFoldersToEmpty(null);
+    const removable = sourceFoldersToEmpty();
     const dirText =
       aiRootAction === 'merge'
-        ? `并入已有的「${AI_ROOT}」目录（同名子目录会合并，原有书签留在原处）`
-        : `新建「${AI_ROOT}」目录（已存在则自动编号）`;
-    const cleanText = removable > 0 ? `；整理后约有 ${removable} 个源目录会被移空，稍后单独确认是否清理` : '';
+        ? t('并入已有的「{v0}」目录（同名子目录会合并，原有书签留在原处）', { v0: AI_ROOT })
+        : t('新建「{v0}」目录（已存在则自动编号）', { v0: AI_ROOT });
+    const cleanText = removable > 0 ? t('；整理后约有 {v0} 个源目录会被移空，稍后单独确认是否清理', { v0: removable }) : '';
     askConfirm(
-      `把 ${counts.bookmarks} 条书签分到 ${counts.folders} 个分类里，${dirText}？执行前会自动创建恢复点${cleanText}。`,
+      t('把 {v0} 条书签分到 {v1} 个分类里，{v2}？执行前会自动创建恢复点{v3}。', { v0: counts.bookmarks, v1: counts.folders, v2: dirText, v3: cleanText }),
       () => {
         void (async () => {
           await snapshotBeforeChange();
@@ -362,7 +387,9 @@ export function OrganizePage() {
           let moved = 0;
           const affectedSourceFolders = new Set<string>();
           for (const row of rows) {
-            const targets = index.bookmarks.filter((b) => row.bookmarkIds.includes(b.id));
+            const targets = row.bookmarkIds
+              .map((id) => index.bookmarksById.get(id))
+              .filter((b): b is NonNullable<typeof b> => Boolean(b));
             if (targets.length === 0) continue;
             for (const b of targets) {
               let folder = index.foldersById.get(b.folderId);
@@ -387,18 +414,18 @@ export function OrganizePage() {
           const remaining = emptyInScope
             .filter((f) => f.path !== AI_ROOT && !f.path.startsWith(`${AI_ROOT}/`))
             .map((f) => f.id);
-          await pushAudit({ at: Date.now(), action: 'organize', count: moved, summary: `AI 整理：移动 ${moved} 条书签` });
+          await pushAudit({ at: Date.now(), action: 'organize', count: moved, summary: t('AI 整理：移动 {v0} 条书签', { v0: moved }) });
           setRows(null);
           setTaxonomy(null);
           clearTurns();
           setPendingDeletes(remaining);
           if (remaining.length > 0) {
-            pushToast(`已分配 ${moved} 条书签；有 ${remaining.length} 个空目录，要清理吗？`, {
-              label: '清理',
+            pushToast(t('已分配 {v0} 条书签；有 {v1} 个空目录，要清理吗？', { v0: moved, v1: remaining.length }), {
+              label: t('清理'),
               run: () => void cleanupEmptyFolders(remaining),
             });
           } else {
-            pushToast(`已分配 ${moved} 条书签`);
+            pushToast(t('已分配 {v0} 条书签', { v0: moved }));
           }
         })();
       },
@@ -406,7 +433,7 @@ export function OrganizePage() {
     );
   };
 
-  function sourceFoldersToEmpty(indexAfter: typeof index | null): number {
+  function sourceFoldersToEmpty(): number {
     const source = new Set<string>();
     for (const row of rows ?? []) {
       for (const id of row.bookmarkIds) {
@@ -419,8 +446,7 @@ export function OrganizePage() {
         }
       }
     }
-    if (!indexAfter) return source.size;
-    return findEmptyFolders(indexAfter).filter((f) => source.has(f.id)).length;
+    return source.size;
   }
 
   const cleanupEmptyFolders = async (ids: string[]) => {
@@ -432,44 +458,40 @@ export function OrganizePage() {
     }
     if (result.deleted > 0) await reload();
     setPendingDeletes(null);
-    pushToast(`已清理 ${result.deleted} 个空目录`);
+    pushToast(t('已清理 {v0} 个空目录', { v0: result.deleted }));
   };
 
   const scopeCard = (
-    <Section title="整理范围">
+    <Section title={t('整理范围')}>
       <div className="flex flex-wrap items-center gap-2">
         <select className="input !min-h-9 max-w-60 text-sm" value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
-          <option value="all">全部书签（{index.bookmarks.length} 条）</option>
+          <option value="all">{t('全部书签（{v0} 条）', { v0: index.bookmarks.length })}</option>
           {folders.map((f) => (
             <option key={f.id} value={f.id}>
-              {f.path}（{bookmarksInFolder(index, f.id).length} 条）
-            </option>
+              {f.path}{t('（{v0} 条）', { v0: scopeCounts.get(f.id) ?? 0 })}</option>
           ))}
         </select>
         {aiReady ? (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void propose()}>
             <Sparkles size={14} strokeWidth={1.75} aria-hidden />
-            {busy ? 'AI 正在整理…' : '让 AI 提出分类方案'}
+            {busy ? t('AI 正在整理…') : t('让 AI 提出分类方案')}
           </button>
         ) : (
           <button type="button" className="btn btn-primary" onClick={() => setRoute('ai')}>
-            去 AI 助手
-          </button>
+            {t('去 AI 助手')}</button>
         )}
         {busy && (
           <button type="button" className="btn" onClick={() => abortRef.current?.abort()}>
-            取消
-          </button>
+            {t('取消')}</button>
         )}
         {progress && <span className="text-xs text-[var(--text-3)]">{progress}</span>}
         <span className="ml-auto text-xs text-[var(--text-3)]">
-          {scopeBookmarks.length} 条参与（内网地址不发送）
-        </span>
+          {t('{v0} 条参与（内网地址不发送）', { v0: scopeBookmarks.length })}</span>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-xs text-[var(--text-3)]">分类层级</span>
-          <div className="tab-strip" role="tablist" aria-label="分类层级">
+          <span className="text-xs text-[var(--text-3)]">{t('分类层级')}</span>
+          <div className="tab-strip" role="tablist" aria-label={t('分类层级')}>
             {([1, 2, 3] as const).map((d) => (
               <button
                 key={d}
@@ -478,16 +500,16 @@ export function OrganizePage() {
                 aria-selected={generatedDepth === d}
                 disabled={busy}
                 onClick={() => setGeneratedDepth(d)}
-                title={d === 1 ? '只分大类' : d === 2 ? '大类 + 小类' : '大类 + 小类 + 细分'}
+                title={d === 1 ? t('只分大类') : d === 2 ? t('大类 + 小类') : t('大类 + 小类 + 细分')}
               >
-                {d === 1 ? '一级' : d === 2 ? '二级' : '三级'}
+                {d === 1 ? t('一级') : d === 2 ? t('二级') : t('三级')}
               </button>
             ))}
           </div>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-xs text-[var(--text-3)]">思考强度</span>
-          <div className="tab-strip" role="tablist" aria-label="思考强度">
+          <span className="text-xs text-[var(--text-3)]">{t('思考强度')}</span>
+          <div className="tab-strip" role="tablist" aria-label={t('思考强度')}>
             {REASONING_EFFORTS.map((e) => (
               <button
                 key={e}
@@ -501,15 +523,19 @@ export function OrganizePage() {
                     .setSettings({ ...settings, ai: { ...settings.ai, reasoningEffort: e as ReasoningEffort } })
                 }
               >
-                {e === 'low' ? '低' : e === 'medium' ? '中' : '高'}
+                {e === 'low' ? t('低') : e === 'medium' ? t('中') : t('高')}
               </button>
             ))}
           </div>
         </div>
-        <span className="text-xs text-[var(--text-3)]" title="按字符粗估（中文 1 字≈1 token，英文 4 字符≈1 token）">
-          指令约 {tokenInfo.instruction.toLocaleString()} + 书签 {tokenInfo.bookmarks} 条约 {tokenInfo.content.toLocaleString()} = 共{' '}
-          {tokenInfo.total.toLocaleString()} tokens
-          {tooBig ? `，分 ${batches} 批发送` : '，一次发送'}
+        <span className="text-xs text-[var(--text-3)]" title={t('按字符粗估（中文 1 字≈1 token，英文 4 字符≈1 token）')}>
+          {t('指令约 {v0} + 书签 {v1} 条约 {v2} = 共 {v3} tokens', {
+            v0: tokenInfo.instruction.toLocaleString(),
+            v1: tokenInfo.bookmarks,
+            v2: tokenInfo.content.toLocaleString(),
+            v3: tokenInfo.total.toLocaleString(),
+          })}
+          {tooBig ? t('，分 {v0} 批发送', { v0: batches }) : t('，一次发送')}
         </span>
       </div>
     </Section>
@@ -517,33 +543,31 @@ export function OrganizePage() {
 
   return (
     <div className="page">
-      <PageHeader title="智能整理" subtitle="让 AI 按主题给出分类方案，确认后才移动书签" />
+      <PageHeader title={t('智能整理')} subtitle={t('让 AI 按主题给出分类方案，确认后才移动书签')} />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <AiNotice />
         {scopeCard}
 
         {rows && (
           <Section
-            title="分类方案预览"
+            title={t('分类方案预览')}
             action={
               <>
                 <button type="button" className="btn btn-sm" onClick={resetPlan}>
-                  放弃
-                </button>
+                  {t('放弃')}</button>
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
                   disabled={busy || coverage.classified === 0}
                   onClick={apply}
                 >
-                  确认并整理
-                </button>
+                  {t('确认并整理')}</button>
               </>
             }
           >
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="badge badge-ok shrink-0">已归类 {coverage.classified} / {scopeBookmarks.length}</span>
+                <span className="badge badge-ok shrink-0">{t('已归类 {v0} / {v1}', { v0: coverage.classified, v1: scopeBookmarks.length })}</span>
                 {coverage.unclassified.length > 0 && (
                   <button
                     type="button"
@@ -551,12 +575,12 @@ export function OrganizePage() {
                     style={{ color: 'var(--warn)', border: '1px solid var(--amber)' }}
                     onClick={() => setShowUncovered((v) => !v)}
                   >
-                    未归类 {coverage.unclassified.length} 条 {showUncovered ? '收起' : '查看'}
+                    {t('未归类 {v0} 条', { v0: coverage.unclassified.length })} {showUncovered ? t('收起') : t('查看')}
                   </button>
                 )}
                 <input
                   className="input ml-auto !min-h-8 min-w-0 flex-1 basis-48 text-xs sm:max-w-sm"
-                  placeholder="不满意？输入调整要求，例如：把设计合并到工具"
+                  placeholder={t('不满意？输入调整要求，例如：把设计合并到工具')}
                   value={refineText}
                   onChange={(e) => setRefineText(e.target.value)}
                   onKeyDown={(e) => {
@@ -564,7 +588,7 @@ export function OrganizePage() {
                   }}
                 />
                 <button type="button" className="btn btn-sm shrink-0" disabled={busy || !refineText.trim()} onClick={() => void refine()}>
-                  {busy ? '调整中…' : '让 AI 调整'}
+                  {busy ? t('调整中…') : t('让 AI 调整')}
                 </button>
               </div>
               {showUncovered && uncovered.length > 0 && (
@@ -574,14 +598,14 @@ export function OrganizePage() {
                       {b.title || b.url}
                     </div>
                   ))}
-                  {uncovered.length > 50 && <div className="text-[var(--text-3)]">…另有 {uncovered.length - 50} 条</div>}
+                  {uncovered.length > 50 && <div className="text-[var(--text-3)]">{t('…另有 {v0} 条', { v0: uncovered.length - 50 })}</div>}
                 </div>
               )}
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
                 <div className="panel p-2">
                   <div className="mb-1 flex items-center justify-between px-2 py-1 text-xs text-[var(--text-3)]">
-                    <span>分类结构（{countRows(viewRows).folders} 个）</span>
-                    <span>点分类看明细</span>
+                    <span>{t('分类结构（{v0} 个）', { v0: rowStats.folders })}</span>
+                    <span>{t('点分类看明细')}</span>
                   </div>
                   <div className="max-h-[360px] space-y-1 overflow-auto pr-1">
                     {(showAll ? groupedPreview : groupedPreview.slice(0, 20)).map((g) => (
@@ -598,7 +622,7 @@ export function OrganizePage() {
                           >
                             <span className="flex min-w-0 items-center gap-1.5">
                               <span className="truncate font-semibold">{g.root}</span>
-                              {g.children > 0 && <span className="shrink-0 text-[10px] text-[var(--text-3)]">{g.children} 个子类</span>}
+                              {g.children > 0 && <span className="shrink-0 text-[10px] text-[var(--text-3)]">{t('{v0} 个子类', { v0: g.children })}</span>}
                             </span>
                             <span className="shrink-0 tabular-nums text-xs text-[var(--text-3)]">{g.count}</span>
                           </button>
@@ -606,8 +630,8 @@ export function OrganizePage() {
                             <button
                               type="button"
                               className="icon-btn !h-6 !w-6"
-                              aria-label={`上移 ${g.root}`}
-                              title="上移"
+                              aria-label={t('上移 {v0}', { v0: g.root })}
+                              title={t('上移')}
                               onClick={() => rows && setRows(movePlanRow(rows, g.root, -1))}
                             >
                               <ArrowUp size={12} strokeWidth={1.75} aria-hidden />
@@ -615,8 +639,8 @@ export function OrganizePage() {
                             <button
                               type="button"
                               className="icon-btn !h-6 !w-6"
-                              aria-label={`下移 ${g.root}`}
-                              title="下移"
+                              aria-label={t('下移 {v0}', { v0: g.root })}
+                              title={t('下移')}
                               onClick={() => rows && setRows(movePlanRow(rows, g.root, 1))}
                             >
                               <ArrowDown size={12} strokeWidth={1.75} aria-hidden />
@@ -650,11 +674,9 @@ export function OrganizePage() {
                                       setEditingPath(null);
                                     }}
                                   >
-                                    保存
-                                  </button>
+                                    {t('保存')}</button>
                                   <button type="button" className="btn btn-sm !min-h-7 !px-1.5" onClick={() => setEditingPath(null)}>
-                                    取消
-                                  </button>
+                                    {t('取消')}</button>
                                 </>
                               ) : (
                                 <>
@@ -664,15 +686,15 @@ export function OrganizePage() {
                                     title={r.path}
                                     onClick={() => setSelectedPath(r.path)}
                                   >
-                                    {r.path === g.root ? '（直接放在大类）' : r.path.slice(g.root.length + 1)}
+                                    {r.path === g.root ? t('（直接放在大类）') : r.path.slice(g.root.length + 1)}
                                   </button>
                                   <span className="shrink-0 tabular-nums text-[var(--text-3)]">{r.bookmarkIds.length}</span>
                                   <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
-                                      aria-label={`上移 ${r.path}`}
-                                      title="上移"
+                                      aria-label={t('上移 {v0}', { v0: r.path })}
+                                      title={t('上移')}
                                       onClick={() => rows && setRows(movePlanRow(rows, r.path, -1))}
                                     >
                                       <ArrowUp size={12} strokeWidth={1.75} aria-hidden />
@@ -680,8 +702,8 @@ export function OrganizePage() {
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
-                                      aria-label={`下移 ${r.path}`}
-                                      title="下移"
+                                      aria-label={t('下移 {v0}', { v0: r.path })}
+                                      title={t('下移')}
                                       onClick={() => rows && setRows(movePlanRow(rows, r.path, 1))}
                                     >
                                       <ArrowDown size={12} strokeWidth={1.75} aria-hidden />
@@ -689,8 +711,8 @@ export function OrganizePage() {
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
-                                      aria-label={`重命名 ${r.path}`}
-                                      title="重命名"
+                                      aria-label={t('重命名 {v0}', { v0: r.path })}
+                                      title={t('重命名')}
                                       onClick={() => {
                                         setEditingPath(r.path);
                                         setEditName(r.path.split('/').pop() ?? '');
@@ -701,8 +723,8 @@ export function OrganizePage() {
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
-                                      aria-label={`合并 ${r.path}`}
-                                      title="合并到其他分类"
+                                      aria-label={t('合并 {v0}', { v0: r.path })}
+                                      title={t('合并到其他分类')}
                                       onClick={() => {
                                         setMergeFrom(r.path);
                                         setMergeTarget('');
@@ -713,8 +735,8 @@ export function OrganizePage() {
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
-                                      aria-label={`删除 ${r.path}`}
-                                      title="删除这个分类"
+                                      aria-label={t('删除 {v0}', { v0: r.path })}
+                                      title={t('删除这个分类')}
                                       onClick={() => rows && setRows(removePlanPath(rows, r.path))}
                                     >
                                       <Trash2 size={12} strokeWidth={1.75} aria-hidden />
@@ -725,7 +747,7 @@ export function OrganizePage() {
                               {mergeFrom === r.path && (
                                 <div className="flex w-full items-center gap-1 pt-1">
                                   <select className="input !min-h-7 max-w-36 text-xs" value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)}>
-                                    <option value="">选择目标分类</option>
+                                    <option value="">{t('选择目标分类')}</option>
                                     {viewRows
                                       .filter((x) => x.path !== r.path)
                                       .map((x) => (
@@ -744,8 +766,7 @@ export function OrganizePage() {
                                       setMergeFrom(null);
                                     }}
                                   >
-                                    合并
-                                  </button>
+                                    {t('合并')}</button>
                                 </div>
                               )}
                             </div>
@@ -756,17 +777,16 @@ export function OrganizePage() {
                   </div>
                   {!showAll && groupedPreview.length > 20 && (
                     <button type="button" className="btn btn-sm mt-1 w-full" onClick={() => setShowAll(true)}>
-                      显示全部 {groupedPreview.length} 个分类
-                    </button>
+                      {t('显示全部 {v0} 个分类', { v0: groupedPreview.length })}</button>
                   )}
                 </div>
                 <div className="panel p-2">
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-2 px-2 py-1 text-xs">
                     <span className="min-w-0 truncate">
-                      <span className="text-[var(--text-3)]">将放入 </span>
-                      <span className="font-medium text-[var(--text)]">{activePath ? `AI 整理/${activePath}` : '选择左侧分类查看书签'}</span>
+                      <span className="text-[var(--text-3)]">{t('将放入')}{' '}</span>
+                      <span className="font-medium text-[var(--text)]">{activePath ? t('AI 整理/{v0}', { v0: activePath }) : t('选择左侧分类查看书签')}</span>
                     </span>
-                    <span className="shrink-0 tabular-nums text-[var(--text-3)]">{selectedBookmarks.length} 条</span>
+                    <span className="shrink-0 tabular-nums text-[var(--text-3)]">{t('{v0} 条', { v0: selectedBookmarks.length })}</span>
                   </div>
                   <div className="max-h-[360px] space-y-0.5 overflow-auto">
                     {selectedBookmarks.map((b) => (
@@ -775,8 +795,8 @@ export function OrganizePage() {
                           <button
                             type="button"
                             className="icon-btn !h-6 !w-6"
-                            aria-label={`上移书签 ${b.title || b.url}`}
-                            title="上移"
+                            aria-label={t('上移书签 {v0}', { v0: b.title || b.url })}
+                            title={t('上移')}
                             onClick={() => rows && activePath && setRows(movePlanBookmarkOrder(rows, activePath, b.id, -1))}
                           >
                             <ArrowUp size={12} strokeWidth={1.75} aria-hidden />
@@ -784,8 +804,8 @@ export function OrganizePage() {
                           <button
                             type="button"
                             className="icon-btn !h-6 !w-6"
-                            aria-label={`下移书签 ${b.title || b.url}`}
-                            title="下移"
+                            aria-label={t('下移书签 {v0}', { v0: b.title || b.url })}
+                            title={t('下移')}
                             onClick={() => rows && activePath && setRows(movePlanBookmarkOrder(rows, activePath, b.id, 1))}
                           >
                             <ArrowDown size={12} strokeWidth={1.75} aria-hidden />
@@ -798,7 +818,7 @@ export function OrganizePage() {
                         </span>
                         <select
                           className="input !min-h-6 !w-24 shrink-0 !px-1 !text-[11px] opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                          aria-label={`把 ${b.title || b.url} 移到其他分类`}
+                          aria-label={t('把 {v0} 移到其他分类', { v0: b.title || b.url })}
                           value={activePath ?? ''}
                           onChange={(e) => rows && setRows(movePlanBookmark(rows, b.id, e.target.value))}
                         >
@@ -811,22 +831,21 @@ export function OrganizePage() {
                       </div>
                     ))}
                     {selectedBookmarks.length === 0 && (
-                      <div className="px-2 py-6 text-center text-xs text-[var(--text-3)]">这个分类下还没有书签</div>
+                      <div className="px-2 py-6 text-center text-xs text-[var(--text-3)]">{t('这个分类下还没有书签')}</div>
                     )}
                   </div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3 border-t pt-3 text-xs" style={{ borderColor: 'var(--border)' }}>
                 <span className="text-[var(--text-3)]">
-                  共 {countRows(viewRows).folders} 个分类，{countRows(viewRows).bookmarks} 条书签
-                </span>
-                <span className="text-[var(--text-3)]">AI 整理目录</span>
-                <div className="tab-strip" role="tablist" aria-label="AI 整理目录策略">
+                  {t('共 {v0} 个分类，{v1} 条书签', { v0: rowStats.folders, v1: rowStats.bookmarks })}</span>
+                <span className="text-[var(--text-3)]">{t('AI 整理目录')}</span>
+                <div className="tab-strip" role="tablist" aria-label={t('AI 整理目录策略')}>
                   <button type="button" role="tab" aria-selected={aiRootAction === 'new'} onClick={() => setAiRootAction('new')}>
-                    新建「{AI_ROOT}」（如已存在则建「{AI_ROOT} 2」）
+                    {t('新建「{v0}」（如已存在则建「{v0} 2」）', { v0: AI_ROOT })}
                   </button>
                   <button type="button" role="tab" aria-selected={aiRootAction === 'merge'} onClick={() => setAiRootAction('merge')}>
-                    合并到已有「{AI_ROOT}」
+                    {t('合并到已有「{v0}」', { v0: AI_ROOT })}
                   </button>
                 </div>
               </div>
@@ -836,29 +855,26 @@ export function OrganizePage() {
 
         {pendingDeletes && pendingDeletes.length > 0 && (
           <Section
-            title="清理空目录"
+            title={t('清理空目录')}
             action={
               <>
                 <button type="button" className="btn btn-sm" onClick={() => setPendingDeletes(null)}>
-                  先不清理
-                </button>
+                  {t('先不清理')}</button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => void cleanupEmptyFolders(pendingDeletes)}>
-                  清理 {pendingDeletes.length} 个空目录
-                </button>
+                  {t('清理 {v0} 个空目录', { v0: pendingDeletes.length })}</button>
               </>
             }
           >
             <p className="text-xs text-[var(--text-3)]">
-              整理后被移空的源目录，清理后可撤销。也可以稍后在「文件夹」页处理。
-            </p>
+              {t('整理后被移空的源目录，清理后可撤销。也可以稍后在「文件夹」页处理。')}</p>
           </Section>
         )}
 
         {turns.length > 0 && (
-          <Section title="AI 对话过程">
+          <Section title={t('AI 对话过程')}>
             <details className="panel">
               <summary className="flex cursor-pointer select-none flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-[var(--text-3)]">
-                <span>AI 对话过程 · {turns.length} 轮（点开查看）</span>
+                <span>{t('AI 对话过程 · {v0} 轮（点开查看）', { v0: turns.length })}</span>
                 <span className="flex items-center gap-2">
                   <span
                     className="rounded px-1.5 py-0.5"
@@ -867,22 +883,21 @@ export function OrganizePage() {
                       color: settings.ai.privacy ? 'var(--ok)' : 'var(--warn)',
                     }}
                   >
-                    {settings.ai.privacy ? '已脱敏（去掉参数和锚点）' : '未脱敏：包含完整网址'}
+                    {settings.ai.privacy ? t('已脱敏（去掉参数和锚点）') : t('未脱敏：包含完整网址')}
                   </span>
-                  <span>仅本机显示</span>
+                  <span>{t('仅本机显示')}</span>
                   <button
                     type="button"
                     className="underline underline-offset-2"
                     onClick={(e) => {
                       e.preventDefault();
                       void navigator.clipboard?.writeText(turnText(turns)).then(
-                        () => pushToast('已复制对话过程'),
-                        () => pushToast('复制失败，请手动选择文本'),
+                        () => pushToast(t('已复制对话过程')),
+                        () => pushToast(t('复制失败，请手动选择文本')),
                       );
                     }}
                   >
-                    复制
-                  </button>
+                    {t('复制')}</button>
                   <button
                     type="button"
                     className="underline underline-offset-2"
@@ -891,23 +906,22 @@ export function OrganizePage() {
                       downloadText(`ai-organize-${Date.now()}.txt`, turnText(turns));
                     }}
                   >
-                    导出
-                  </button>
+                    {t('导出')}</button>
                 </span>
               </summary>
               <div className="space-y-1.5 p-3 pt-1">
                 {turns.map((turn, i) => (
                   <div key={i} className="space-y-1.5 border-t pt-2 text-[11px] leading-5" style={{ borderColor: 'var(--border)' }}>
-                    <div className="font-medium text-[var(--text-2)]">第 {i + 1} 轮</div>
+                    <div className="font-medium text-[var(--text-2)]">{t('第 {v0} 轮', { v0: i + 1 })}</div>
                     <div>
                       <div className="flex items-center justify-between text-[var(--text-3)]">
-                        <span>发给 AI（提示词）</span>
+                        <span>{t('发给 AI（提示词）')}</span>
                         <button
                           type="button"
                           className="underline underline-offset-2"
                           onClick={() => setShowFullPrompt((v) => !v)}
                         >
-                          {showFullPrompt ? '收起完整提示词' : '查看完整提示词'}
+                          {showFullPrompt ? t('收起完整提示词') : t('查看完整提示词')}
                         </button>
                       </div>
                       <pre className="mt-0.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-md p-1.5 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
@@ -917,8 +931,8 @@ export function OrganizePage() {
                     {turn.reply !== undefined && (
                       <div>
                         <div className="flex items-center justify-between text-[var(--text-3)]">
-                          <span>AI 返回</span>
-                          {busy && turn.reply.length === 0 ? null : <span className="tabular-nums">{turn.reply.length} 字</span>}
+                          <span>{t('AI 返回')}</span>
+                          {busy && turn.reply.length === 0 ? null : <span className="tabular-nums">{t('{v0} 字', { v0: turn.reply.length })}</span>}
                         </div>
                         <pre className="mt-0.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-md p-1.5 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
                           {turn.reply || '…'}
@@ -926,9 +940,9 @@ export function OrganizePage() {
                       </div>
                     )}
                     {turn.reply === undefined && !turn.error && (
-                      <div className="text-[var(--text-3)]">{busy ? '等待 AI 返回…' : '未收到返回'}</div>
+                      <div className="text-[var(--text-3)]">{busy ? t('等待 AI 返回…') : t('未收到返回')}</div>
                     )}
-                    {turn.error && <div style={{ color: 'var(--danger)' }}>失败：{turn.error}</div>}
+                    {turn.error && <div style={{ color: 'var(--danger)' }}>{t('失败：')}{turn.error}</div>}
                     {turn.summary && <div className="text-[var(--text-3)]">{turn.summary}</div>}
                   </div>
                 ))}
@@ -964,17 +978,9 @@ function countRows(rows: PlanRow[]): { folders: number; bookmarks: number } {
   return { folders: paths.size, bookmarks: ids.size };
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return '';
-  }
-}
-
 function summarizePrompt(prompt: string): string {
   const lines = prompt.split('\n');
   const head = lines.slice(0, 4).join('\n');
   const bookmarkCount = Math.max(0, lines.length - 5);
-  return `${head}\n…（共 ${bookmarkCount} 行书签清单，点「查看完整提示词」展开）`;
+  return t('{v0} …（共 {v1} 行书签清单，点「查看完整提示词」展开）', { v0: head, v1: bookmarkCount });
 }

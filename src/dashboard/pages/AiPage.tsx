@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -25,19 +26,19 @@ export function AiPage() {
     setTestResult(null);
     try {
       if (!isAiConfigured(settings.ai)) {
-        setTestResult({ ok: false, text: '先填好接口地址、模型名和密钥再测试' });
+        setTestResult({ ok: false, text: t('先填好接口地址、模型名和密钥再测试') });
         return;
       }
       const ok = await requestHostPermission();
       if (!ok) {
-        setTestResult({ ok: false, text: '需要访问网站的权限才能连 AI 接口' });
+        setTestResult({ ok: false, text: t('需要访问网站的权限才能连 AI 接口') });
         return;
       }
       const started = Date.now();
-      const reply = await callChat(settings.ai, '只回复两个字：正常');
-      setTestResult({ ok: true, text: `连接正常（${Date.now() - started}ms）：${reply.slice(0, 20)}` });
+      const reply = await callChat(settings.ai, t('只回复两个字：正常'));
+      setTestResult({ ok: true, text: t('连接正常（{v0}ms）：{v1}', { v0: Date.now() - started, v1: reply.slice(0, 20) }) });
     } catch (err) {
-      setTestResult({ ok: false, text: `连接失败：${err instanceof Error ? err.message : String(err)}` });
+      setTestResult({ ok: false, text: t('连接失败：{v0}', { v0: err instanceof Error ? err.message : String(err) }) });
     } finally {
       setTesting(false);
     }
@@ -47,18 +48,17 @@ export function AiPage() {
 
   return (
     <div className="page">
-      <PageHeader title="AI 助手" subtitle="帮你自动打标签、改标题、智能整理书签">
-        {savedAt && <span className="text-xs text-[var(--text-3)]">已自动保存</span>}
+      <PageHeader title={t('AI 助手')} subtitle={t('帮你自动打标签、改标题、智能整理书签')}>
+        {savedAt && <span className="text-xs text-[var(--text-3)]">{t('已自动保存')}</span>}
       </PageHeader>
 
-      <Section title="接口配置">
+      <Section title={t('接口配置')}>
         <p className="mb-4 text-xs leading-6 text-[var(--text-3)]">
-          AI 功能需要你自己准备服务商的接口地址和密钥，不配置也不影响其他功能。密钥在服务商官网注册后申请。
-        </p>
+          {t('AI 功能需要你自己准备服务商的接口地址和密钥，不配置也不影响其他功能。密钥在服务商官网注册后申请。')}</p>
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">服务商</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('服务商')}</span>
               <select
                 className="input"
                 value={preset?.id ?? 'custom'}
@@ -78,16 +78,16 @@ export function AiPage() {
               </select>
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">模型</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('模型')}</span>
               <input
                 className="input"
                 value={settings.ai.model}
-                placeholder="例如 deepseek-flash"
+                placeholder={t('例如 deepseek-flash')}
                 onChange={(e) => patchAi({ model: e.target.value })}
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">接口地址</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('接口地址')}</span>
               <input
                 className="input"
                 value={settings.ai.baseUrl}
@@ -96,19 +96,19 @@ export function AiPage() {
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">密钥</span>
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('密钥')}</span>
               <div className="relative">
                 <input
                   className="input pr-11"
                   type={showKey ? 'text' : 'password'}
                   value={settings.ai.apiKey}
-                  placeholder="在服务商官网申请"
+                  placeholder={t('在服务商官网申请')}
                   onChange={(e) => patchAi({ apiKey: e.target.value })}
                 />
                 <button
                   type="button"
                   className="icon-btn absolute right-1 top-1/2 -translate-y-1/2"
-                  aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+                  aria-label={showKey ? t('隐藏密钥') : t('显示密钥')}
                   onClick={() => setShowKey(!showKey)}
                 >
                   {showKey ? <EyeOff size={15} strokeWidth={1.75} aria-hidden /> : <Eye size={15} strokeWidth={1.75} aria-hidden />}
@@ -117,8 +117,8 @@ export function AiPage() {
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-            <span className="text-xs text-[var(--text-3)]">思考强度</span>
-            <div className="tab-strip" role="tablist" aria-label="思考强度">
+            <span className="text-xs text-[var(--text-3)]">{t('思考强度')}</span>
+            <div className="tab-strip" role="tablist" aria-label={t('思考强度')}>
               {REASONING_EFFORTS.map((e) => (
                 <button
                   key={e}
@@ -127,11 +127,11 @@ export function AiPage() {
                   aria-selected={(settings.ai.reasoningEffort ?? 'low') === e}
                   onClick={() => patchAi({ reasoningEffort: e as ReasoningEffort })}
                 >
-                  {e === 'low' ? '低' : e === 'medium' ? '中' : '高'}
+                  {e === 'low' ? t('低') : e === 'medium' ? t('中') : t('高')}
                 </button>
               ))}
             </div>
-            <span className="text-xs text-[var(--text-3)]">默认低；不支持该参数的服务商会自动忽略</span>
+            <span className="text-xs text-[var(--text-3)]">{t('默认低；不支持该参数的服务商会自动忽略')}</span>
           </div>
           <div
             className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
@@ -144,11 +144,10 @@ export function AiPage() {
                 checked={settings.ai.privacy}
                 onChange={(e) => patchAi({ privacy: e.target.checked })}
               />
-              发送前去掉网址里的查询参数和登录信息，只保留页面地址
-            </label>
+              {t('发送前去掉网址里的查询参数和登录信息，只保留页面地址')}</label>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className="btn btn-primary" disabled={testing} onClick={() => void testAi()}>
-                {testing ? '测试中…' : '测试连接'}
+                {testing ? t('测试中…') : t('测试连接')}
               </button>
               {testResult && (
                 <span className="text-xs" style={{ color: testResult.ok ? 'var(--ok)' : 'var(--danger)' }} role="status">
@@ -161,33 +160,32 @@ export function AiPage() {
       </Section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Section title="发给 AI 的内容示例">
+        <Section title={t('发给 AI 的内容示例')}>
           <div className="panel p-4 text-xs leading-6 text-[var(--text-2)]">
-            <div className="text-[var(--text-3)]">原始网址</div>
+            <div className="text-[var(--text-3)]">{t('原始网址')}</div>
             <div className="truncate">https://example.com/article?id=42&amp;utm_source=weixin#comments</div>
-            <div className="mt-3 text-[var(--text-3)]">发给 AI 的网址</div>
+            <div className="mt-3 text-[var(--text-3)]">{t('发给 AI 的网址')}</div>
             <div className="truncate">{settings.ai.privacy ? 'https://example.com/article' : 'https://example.com/article?id=42&utm_source=weixin#comments'}</div>
-            <div className="mt-3 text-[var(--text-3)]">不会发给 AI：内网地址、带账号密码的链接</div>
+            <div className="mt-3 text-[var(--text-3)]">{t('不会发给 AI：内网地址、带账号密码的链接')}</div>
           </div>
         </Section>
-        <Section title="隐私与数据">
+        <Section title={t('隐私与数据')}>
           <ul className="space-y-2 text-sm leading-6 text-[var(--text-2)]">
-            <li>不用 AI 也能用：失效检查、重复清理、文件夹整理、标签、规则、智能文件夹、导入导出、时间线。</li>
-            <li>只有扫描链接或使用 AI 功能时才会联网，其他操作都在本机完成。</li>
-            <li>密钥只保存在本机浏览器里，不会导出，也不会写进日志。</li>
+            <li>{t('不用 AI 也能用：失效检查、重复清理、文件夹整理、标签、规则、智能文件夹、导入导出、时间线。')}</li>
+            <li>{t('只有扫描链接或使用 AI 功能时才会联网，其他操作都在本机完成。')}</li>
+            <li>{t('密钥只保存在本机浏览器里，不会导出，也不会写进日志。')}</li>
           </ul>
           <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
             <button
               type="button"
               className="btn btn-danger"
               onClick={() =>
-                askConfirm('清除 AI 配置（接口地址、密钥、模型）？', () => {
+                askConfirm(t('清除 AI 配置（接口地址、密钥、模型）？'), () => {
                   patchAi({ apiKey: '', model: '', baseUrl: 'https://api.deepseek.com/v1' });
                 }, true)
               }
             >
-              清除 AI 配置
-            </button>
+              {t('清除 AI 配置')}</button>
           </div>
         </Section>
       </div>

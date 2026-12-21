@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { CheckStatus } from '../types';
 
 export type ReasonCode =
@@ -20,31 +21,72 @@ export type ReasonCode =
   | 'credentials'
   | 'unknown';
 
-export const REASON_LABELS: Record<ReasonCode, string> = {
-  not_found: '页面不存在',
-  gone: '页面已删除',
-  dns: '域名无法解析',
-  cert: '证书错误',
-  timeout: '超时',
-  refused: '连接失败',
-  vpn: '可能需要 VPN',
-  homepage: '跳到了首页',
-  loop: '无限跳转',
-  login: '需要登录',
-  rate_limit: '被限流',
-  server_error: '网站暂时故障',
-  forbidden: '请求被拒绝',
-  site_down: '整个网站当前无法访问',
-  insecure: '跳到了不安全的 http',
-  intranet: '内网地址',
-  credentials: '带登录凭据',
-  unknown: '其他原因',
-};
-
-export function reasonLabel(code?: string): string {
-  if (code && code in REASON_LABELS) return REASON_LABELS[code as ReasonCode];
-  return REASON_LABELS.unknown;
+function rawReasonLabel(code: ReasonCode): string {
+  switch (code) {
+    case 'not_found':
+      return t('页面不存在');
+    case 'gone':
+      return t('页面已删除');
+    case 'dns':
+      return t('域名无法解析');
+    case 'cert':
+      return t('证书错误');
+    case 'timeout':
+      return t('超时');
+    case 'refused':
+      return t('连接失败');
+    case 'vpn':
+      return t('可能需要 VPN');
+    case 'homepage':
+      return t('跳到了首页');
+    case 'loop':
+      return t('无限跳转');
+    case 'login':
+      return t('需要登录');
+    case 'rate_limit':
+      return t('被限流');
+    case 'server_error':
+      return t('网站暂时故障');
+    case 'forbidden':
+      return t('请求被拒绝');
+    case 'site_down':
+      return t('整个网站当前无法访问');
+    case 'insecure':
+      return t('跳到了不安全的 http');
+    case 'intranet':
+      return t('内网地址');
+    case 'credentials':
+      return t('带登录凭据');
+    default:
+      return t('其他原因');
+  }
 }
+
+/** 原因代码 → 当前语言文案（按需取，切换语言后立即生效）。 */
+export function reasonLabel(code?: string): string {
+  return rawReasonLabel(code && REASON_CODES.has(code as ReasonCode) ? (code as ReasonCode) : 'unknown');
+}
+
+const REASON_CODES = new Set<ReasonCode>([
+  'not_found',
+  'gone',
+  'dns',
+  'cert',
+  'timeout',
+  'refused',
+  'vpn',
+  'homepage',
+  'loop',
+  'login',
+  'rate_limit',
+  'server_error',
+  'forbidden',
+  'site_down',
+  'insecure',
+  'intranet',
+  'credentials',
+  'unknown',
+]);
 
 export function classifyHttp(status: number): CheckStatus {
   if (status >= 200 && status < 300) return 'ok';
@@ -79,17 +121,17 @@ export function reasonForError(err: { name?: string; message?: string }): Reason
 export function statusLabel(status: CheckStatus): string {
   switch (status) {
     case 'ok':
-      return '能正常打开';
+      return t('能正常打开');
     case 'redirected':
-      return '网址已搬家';
+      return t('网址已搬家');
     case 'dead':
-      return '打不开';
+      return t('打不开');
     case 'needs-review':
-      return '待确认';
+      return t('待确认');
     case 'pending':
-      return '未检查';
+      return t('未检查');
     case 'skipped':
-      return '已跳过';
+      return t('已跳过');
   }
 }
 
@@ -101,32 +143,32 @@ export function reasonHint(code?: string): string {
   switch (code) {
     case 'not_found':
     case 'gone':
-      return '页面可能已删除，可删除或留档';
+      return t('页面可能已删除，可删除或留档');
     case 'login':
-      return '可能需要登录，确认可用请点「其实能用」';
+      return t('可能需要登录，确认可用请点「其实能用」');
     case 'forbidden':
-      return '网站拒绝访问，确认可用请点「其实能用」';
+      return t('网站拒绝访问，确认可用请点「其实能用」');
     case 'rate_limit':
-      return '被网站限流，建议稍后重试';
+      return t('被网站限流，建议稍后重试');
     case 'timeout':
-      return '网络慢或服务器无响应，可稍后重新检测';
+      return t('网络慢或服务器无响应，可稍后重新检测');
     case 'refused':
     case 'dns':
-      return '连不上网站，可能是网络或 VPN 问题';
+      return t('连不上网站，可能是网络或 VPN 问题');
     case 'server_error':
-      return '网站暂时故障，可稍后重试';
+      return t('网站暂时故障，可稍后重试');
     case 'homepage':
-      return '跳到了首页，原页面可能已删除';
+      return t('跳到了首页，原页面可能已删除');
     case 'loop':
-      return '网址反复跳转，可能配置错误';
+      return t('网址反复跳转，可能配置错误');
     case 'insecure':
-      return '跳到了不安全的 http 页面';
+      return t('跳到了不安全的 http 页面');
     case 'cert':
-      return '证书有问题，可能不安全';
+      return t('证书有问题，可能不安全');
     case 'intranet':
-      return '内网地址，已跳过';
+      return t('内网地址，已跳过');
     case 'credentials':
-      return '带登录凭据的链接，已跳过';
+      return t('带登录凭据的链接，已跳过');
     default:
       return '';
   }

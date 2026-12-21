@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { Info } from 'lucide-react';
 import { isAiConfigured } from '../../core/ai/providers';
 import { useAppStore } from '../store/app';
@@ -12,11 +13,9 @@ export function AiNotice() {
     <div className="notice">
       <span className="flex items-center gap-2">
         <Info size={15} strokeWidth={1.75} aria-hidden />
-        还没配置 AI 助手，本地整理照常能用
-      </span>
+        {t('还没配置 AI 助手，本地整理照常能用')}</span>
       <button type="button" className="btn btn-sm" onClick={() => setRoute('ai')}>
-        去配置 →
-      </button>
+        {t('去配置 →')}</button>
     </div>
   );
 }

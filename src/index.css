@@ -372,16 +372,6 @@ select.input {
   color: var(--text-3);
 }
 
-.seal-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid var(--accent);
-  color: var(--accent-ink);
-  border-radius: 6px;
-  font-weight: 700;
-}
-
 /* ---------- layout ---------- */
 
 .nav-group-label {
@@ -573,19 +563,6 @@ select.input {
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent), var(--accent-strong));
   transition: width 0.25s ease-out;
-}
-
-.empty-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 28px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-  color: var(--text-3);
-  font-size: 13px;
 }
 
 /* ---------- dialog ---------- */
@@ -1262,14 +1239,6 @@ html.dark .tag-c7 { background: rgba(236, 72, 153, 0.18); color: #f9a8d4; }
   color: var(--text-3);
 }
 
-.tag-chip .icon-btn {
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.tag-chip:hover .icon-btn,
-.tag-chip:focus-within .icon-btn {
-  opacity: 1;
-}
 .pick-row[data-selected="true"] {
   background: var(--accent-soft);
 }
@@ -1346,14 +1315,7 @@ html.dark .badge-purple {
 
 /* 触屏没有 hover：悬停才出现的操作按钮改为常显 */
 @media (hover: none), (pointer: coarse) {
-  .hover-only-actions,
-  .group .opacity-0 {
-    opacity: 1 !important;
-  }
-}
-
-/* 触屏无 hover：悬停才出现的操作按钮改为常显（仅作用于标记了 hover-reveal 的元素） */
-@media (hover: none), (pointer: coarse) {
+  .group .opacity-0,
   .hover-reveal {
     opacity: 1 !important;
   }

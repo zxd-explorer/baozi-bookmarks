@@ -1,6 +1,6 @@
 # 包子书签整理（Baozi Bookmark Organizer）
 
-一个本地优先的浏览器书签整理扩展（Edge / Chrome MV3）。不联网、不上传，所有数据存在本机。
+一个本地优先的浏览器书签整理扩展（Edge / Chrome MV3）。书签与整理数据存在本机；只有失效链接扫描和你主动使用 AI 时才联网。
 
 ## 功能
 
@@ -30,10 +30,15 @@ npm run build     # 产物在 dist/
 
 ## 文档
 
-见 `docs/README.md`。规则见 `AGENTS.md`。
+- `docs/handoff.md`：当前状态、待办、发布清单、已知坑
+- `docs/architecture.md`：模块、数据流、存储键、关键决策
+- `docs/contracts.md`：功能行为契约
+- `docs/store/`：上架文案、隐私政策、截图与宣传图
+
+Agent 规则见 `AGENTS.md`；版本记录见 `CHANGELOG.md`。
 
 ## 说明
 
 - `bookmark-checkup/` 是旧版构建产物，仅作行为参考，已 gitignore，不参与构建。
 - 图标由 `npm run icons`（`scripts/gen-icons.mjs`）生成到 `public/icons/`：橙色圆角框 + 「包子」文字。
-- 发布前清单见 `docs/release-checklist.md`。
+- 发布前清单见 `docs/handoff.md` 的「发布清单」。

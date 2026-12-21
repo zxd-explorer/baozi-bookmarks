@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { useAppStore } from '../store/app';
 import { hostOf } from '../../core/url';
@@ -22,37 +23,45 @@ export function Distribution() {
   const setBookmarkFilter = useUiStore((s) => s.setBookmarkFilter);
 
   const data = useMemo(() => {
+    // 前三个特殊键用稳定代码，展示时再翻译
+    const NONE = '\u0000none';
+    const OTHER = '\u0000other';
+    const ROOT = '\u0000root';
     const map = new Map<string, number>();
     for (const b of index.bookmarks) {
-      let key = '其他';
-      if (dim === 'domain') key = hostOf(b.url) || '其他';
-      else if (dim === 'folder') key = b.folderPath.split('/')[0] || '根目录';
-      else {
+      if (dim === 'tag') {
         const tags = meta[b.urlKey]?.tags ?? [];
-        if (tags.length === 0) key = '无标签';
-        else {
-          for (const t of tags) map.set(t, (map.get(t) ?? 0) + 1);
-          continue;
-        }
+        if (tags.length === 0) map.set(NONE, (map.get(NONE) ?? 0) + 1);
+        else for (const tag of tags) map.set(tag, (map.get(tag) ?? 0) + 1);
+        continue;
       }
+      const key = dim === 'domain' ? hostOf(b.url) || OTHER : b.folderPath.split('/')[0] || ROOT;
       map.set(key, (map.get(key) ?? 0) + 1);
     }
     return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20);
   }, [index, meta, dim]);
 
+  const NONE = '\u0000none';
+  const ROOT = '\u0000root';
+  const keyLabel = (key: string) => (key === NONE ? t('无标签') : key === '\u0000other' ? t('其他') : key === ROOT ? t('根目录') : key);
+
   const max = data[0]?.[1] ?? 1;
 
   const insights = useMemo(() => {
     const total = Math.max(1, index.bookmarks.length);
-    const https = index.bookmarks.filter((b) => b.url.startsWith('https://')).length;
-    const untagged = index.bookmarks.filter((b) => (meta[b.urlKey]?.tags?.length ?? 0) === 0).length;
-    const dead = index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored && meta[b.urlKey]?.check?.status === 'dead').length;
+    let https = 0;
+    let untagged = 0;
+    let dead = 0;
     const years = new Map<string, number>();
     for (const b of index.bookmarks) {
-      const y = b.dateAdded ? String(new Date(b.dateAdded).getFullYear()) : '未知';
+      if (b.url.startsWith('https://')) https++;
+      const entry = meta[b.urlKey];
+      if ((entry?.tags?.length ?? 0) === 0) untagged++;
+      if (!entry?.ignored && entry?.check?.status === 'dead') dead++;
+      const y = b.dateAdded ? String(new Date(b.dateAdded).getFullYear()) : '';
       years.set(y, (years.get(y) ?? 0) + 1);
     }
-    const byYear = [...years.entries()].filter(([y]) => y !== '未知').sort(([a], [b]) => a.localeCompare(b));
+    const byYear = [...years.entries()].filter(([y]) => y !== '').sort(([a], [b]) => a.localeCompare(b));
     return {
       https: Math.round((https / total) * 100),
       untagged: Math.round((untagged / total) * 100),
@@ -64,52 +73,52 @@ export function Distribution() {
 
   return (
     <div className="page">
-      <PageHeader title="分布" subtitle="书签都集中在哪些网站、目录和标签">
+      <PageHeader title={t('分布')} subtitle={t('书签都集中在哪些网站、目录和标签')}>
         <div className="flex flex-wrap items-center gap-4">
-          <div className="tab-strip" role="tablist" aria-label="统计维度">
+          <div className="tab-strip" role="tablist" aria-label={t('统计维度')}>
             {(['domain', 'folder', 'tag'] as const).map((d) => (
               <button key={d} type="button" role="tab" aria-selected={dim === d} onClick={() => setDim(d)}>
-                {d === 'domain' ? '按网站' : d === 'folder' ? '按目录' : '按标签'}
+                {d === 'domain' ? t('按网站') : d === 'folder' ? t('按目录') : t('按标签')}
               </button>
             ))}
           </div>
-          <div className="tab-strip" role="tablist" aria-label="显示方式">
+          <div className="tab-strip" role="tablist" aria-label={t('显示方式')}>
             {(['bar', 'shelf'] as const).map((v) => (
               <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>
-                {v === 'bar' ? '列表' : '方块'}
+                {v === 'bar' ? t('列表') : t('方块')}
               </button>
             ))}
           </div>
         </div>
       </PageHeader>
 
-      <ThreeState loading={loading} error={error} empty={data.length === 0} emptyText="没有可以统计的书签" onRetry={() => void reload()}>
+      <ThreeState loading={loading} error={error} empty={data.length === 0} emptyText={t('没有可以统计的书签')} onRetry={() => void reload()}>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <Section title="排行前 20">
+          <Section title={t('排行前 20')}>
           {view === 'bar' ? (
             <div className="space-y-2">
               {data.map(([key, count]) => {
                 const pct = Math.round((count / Math.max(1, index.bookmarks.length)) * 100);
                 return (
-                  <div key={key} className="grid grid-cols-[minmax(0,160px)_1fr_110px] items-center gap-3">
+                  <div key={key} className="grid grid-cols-[minmax(0,110px)_1fr_84px] items-center gap-2 sm:grid-cols-[minmax(0,160px)_1fr_110px] sm:gap-3">
                     <button
                       type="button"
                       className="truncate text-left text-xs text-[var(--text-2)] hover:underline"
-                      title={key}
+                      title={keyLabel(key)}
                       onClick={() => {
                         if (dim === 'domain') setBookmarkFilter({ domain: key });
-                        else if (dim === 'tag') setBookmarkFilter({ tag: key === '无标签' ? '__none__' : key });
-                        else setBookmarkFilter(key === '根目录' ? null : { search: key });
+                        else if (dim === 'tag') setBookmarkFilter({ tag: key === NONE ? '__none__' : key });
+                        else setBookmarkFilter(key === ROOT ? null : { search: key });
                         setRoute('bookmarks');
                       }}
                     >
-                      {key}
+                      {keyLabel(key)}
                     </button>
                     <div className="h-2.5 overflow-hidden rounded-full" style={{ background: 'var(--sub)' }}>
                       <div className="h-full rounded-full" style={{ width: `${(count / max) * 100}%`, background: 'var(--accent)' }} />
                     </div>
                     <div className="text-right text-xs tabular-nums text-[var(--text-2)]">
-                      {count} 条<span className="mx-1.5 text-[var(--text-3)]">·</span>
+                      {t('{v0} 条', { v0: count })}<span className="mx-1.5 text-[var(--text-3)]">·</span>
                       <span className="text-[var(--text-3)]">{pct}%</span>
                     </div>
                   </div>
@@ -128,7 +137,7 @@ export function Distribution() {
                     background: count > max * 0.5 ? 'var(--amber-soft)' : 'var(--bg)',
                   }}
                 >
-                  <div className="max-w-24 truncate text-xs">{key}</div>
+                  <div className="max-w-24 truncate text-xs">{keyLabel(key)}</div>
                   <div className="mt-1 text-lg font-bold tabular-nums">{count}</div>
                 </div>
               ))}
@@ -139,23 +148,23 @@ export function Distribution() {
           <div className="flex flex-col gap-4">
             <div className="grid grid-cols-3 gap-3 lg:grid-cols-1">
               <div className="stat-tile !p-4">
-                <div className="label">HTTPS 占比</div>
+                <div className="label">{t('HTTPS 占比')}</div>
                 <div className="value !text-2xl">{insights.https}%</div>
               </div>
               <div className="stat-tile !p-4">
-                <div className="label">未贴标签</div>
+                <div className="label">{t('未贴标签')}</div>
                 <div className="value !text-2xl">{insights.untagged}%</div>
               </div>
               <div className="stat-tile !p-4">
-                <div className="label">失效比例</div>
+                <div className="label">{t('失效比例')}</div>
                 <div className="value !text-2xl">{insights.dead}%</div>
               </div>
             </div>
-            <Section title="按年份收藏" className="flex-1">
+            <Section title={t('按年份收藏')} className="flex-1">
               {insights.byYear.length === 0 ? (
-                <p className="text-sm text-[var(--text-3)]">没有收藏时间数据</p>
+                <p className="text-sm text-[var(--text-3)]">{t('没有收藏时间数据')}</p>
               ) : (
-                <BarChart data={insights.byYear.map(([year, n]) => ({ label: year, value: n }))} unit="条" height={170} />
+                <BarChart data={insights.byYear.map(([year, n]) => ({ label: year, value: n }))} unit={t('条')} height={170} />
               )}
             </Section>
           </div>

@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import type { AffectedItem, OpRecord } from '../../core/undo';
 import { newOpId } from '../../core/undo';
 import type { BookmarkIndex, FlatBookmark, MetaMap } from '../../core/types';
@@ -25,7 +26,7 @@ export async function deleteFolderTreesWithRecord(
       id: newOpId(),
       at: Date.now(),
       action: 'delete',
-      summary: tree.length > 1 ? `删除空文件夹「${root.title}」及 ${tree.length - 1} 个子目录` : `删除空文件夹「${root.title}」`,
+      summary: tree.length > 1 ? t('删除空文件夹「{v0}」及 {v1} 个子目录', { v0: root.title, v1: tree.length - 1 }) : t('删除空文件夹「{v0}」', { v0: root.title }),
       affected: tree.map((f) => ({
         folderId: f.id,
         before: { parentId: f.parentId, title: f.title, isFolder: true, folderPath: f.path },
@@ -51,7 +52,7 @@ export async function deleteBookmarksWithRecord(bookmarks: FlatBookmark[]): Prom
     id: newOpId(),
     at: Date.now(),
     action: 'delete',
-    summary: `删除 ${bookmarks.length} 个书签`,
+    summary: t('删除 {v0} 个书签', { v0: bookmarks.length }),
     affected,
   };
 }
@@ -74,7 +75,7 @@ export async function moveBookmarksWithRecord(
     id: newOpId(),
     at: Date.now(),
     action: 'move',
-    summary: `移动 ${bookmarks.length} 个书签到其他目录`,
+    summary: t('移动 {v0} 个书签到其他目录', { v0: bookmarks.length }),
     affected,
   };
 }
@@ -91,7 +92,7 @@ export async function updateBookmarkWithRecord(
     id: newOpId(),
     at: Date.now(),
     action: 'update',
-    summary: `修改「${b.title}」`,
+    summary: t('修改「{v0}」', { v0: b.title }),
     affected: [{ bookmarkId: b.id, before, after: changes }],
   };
 }
@@ -117,7 +118,7 @@ export async function tagBookmarksWithRecord(
       id: newOpId(),
       at: Date.now(),
       action: 'tag',
-      summary: `给 ${affected.length} 个书签打标签「${tag}」`,
+      summary: t('给 {v0} 个书签打标签「{v1}」', { v0: affected.length, v1: tag }),
       affected,
     },
     meta: next,
@@ -152,7 +153,7 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResu
       const mappedParent = folderIdMap[before.parentId] ?? before.parentId;
       if (before.isFolder) {
         const oldId = item.folderId ?? item.bookmarkId;
-        const newId = await createFolder(mappedParent, before.title ?? '未命名');
+        const newId = await createFolder(mappedParent, before.title ?? t('未命名'));
         if (oldId) folderIdMap[oldId] = newId;
       } else if (before.url) {
         await createBookmark(mappedParent, before.title ?? '', before.url);

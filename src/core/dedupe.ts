@@ -42,5 +42,11 @@ export function pickKeep(group: FlatBookmark[], visits?: Record<string, number>)
 }
 
 export function countDuplicateExtras(index: BookmarkIndex): number {
-  return groupDuplicates(index).reduce((sum, g) => sum + g.bookmarks.length - 1, 0);
+  const counts = new Map<string, number>();
+  for (const b of index.bookmarks) {
+    if (b.urlKey) counts.set(b.urlKey, (counts.get(b.urlKey) ?? 0) + 1);
+  }
+  let extras = 0;
+  for (const n of counts.values()) if (n > 1) extras += n - 1;
+  return extras;
 }

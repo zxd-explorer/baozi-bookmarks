@@ -1,3 +1,4 @@
+import { localeTag, t } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -62,13 +63,13 @@ export function Duplicates() {
     const keepId = resolveKeepId(key, group);
     const keep = group.find((b) => b.id === keepId) ?? group[0];
     const toDelete = group.filter((b) => b.id !== keepId);
-    const names = toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (toDelete.length > 3 ? ` 等 ${toDelete.length} 条` : '');
-    askConfirm(`保留「${keep.title || keep.url}」，删除 ${names}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。`, () => {
+    const names = toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (toDelete.length > 3 ? t('等 {v0} 条', { v0: toDelete.length }) : '');
+    askConfirm(t('保留「{v0}」，删除 {v1}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。', { v0: keep.title || keep.url, v1: names }), () => {
       void (async () => {
-        await snapshotBeforeChange('清理重复书签前');
+        await snapshotBeforeChange(t('清理重复书签前'));
         const rec = await deleteBookmarksWithRecord(toDelete);
         await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: `清理重复：${rec.summary}` });
+        await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('清理重复：{v0}', { v0: rec.summary }) });
         if (keep) {
           const longest = group.reduce((best, b) => ((b.title?.length ?? 0) > (best.title?.length ?? 0) ? b : best), keep);
           if (longest.id !== keep.id) {
@@ -78,7 +79,7 @@ export function Duplicates() {
           }
         }
         await reload();
-        pushToast(`已删除 ${toDelete.length} 条重复书签`, { label: '撤销', run: () => void undo(rec.id) });
+        pushToast(t('已删除 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     }, true);
   };
@@ -90,33 +91,33 @@ export function Duplicates() {
       for (const b of g.bookmarks) if (b.id !== keepId) toDelete.push(b);
     }
     if (toDelete.length === 0) {
-      pushToast('没有可清理的重复书签');
+      pushToast(t('没有可清理的重复书签'));
       return;
     }
     const names =
       toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') +
-      (toDelete.length > 3 ? ` 等 ${toDelete.length} 条` : '');
-    askConfirm(`每组保留 1 条推荐书签，删除其余 ${toDelete.length} 条重复（${names}）？执行前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。`, () => {
+      (toDelete.length > 3 ? t('等 {v0} 条', { v0: toDelete.length }) : '');
+    askConfirm(t('每组保留 1 条推荐书签，删除其余 {v0} 条重复（{v1}）？执行前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。', { v0: toDelete.length, v1: names }), () => {
       void (async () => {
-        await snapshotBeforeChange('清理重复书签前');
+        await snapshotBeforeChange(t('清理重复书签前'));
         const rec = await deleteBookmarksWithRecord(toDelete);
         await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: `一键清理重复书签：${rec.summary}` });
+        await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('一键清理重复书签：{v0}', { v0: rec.summary }) });
         await reload();
-        pushToast(`已清理 ${toDelete.length} 条重复书签`, { label: '撤销', run: () => void undo(rec.id) });
+        pushToast(t('已清理 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     }, true);
   };
 
   return (
     <div className="page">
-      <PageHeader title="重复书签" subtitle="同一个网址只留一条">
-        <div className="tab-strip" role="tablist" aria-label="保留规则">
+      <PageHeader title={t('重复书签')} subtitle={t('同一个网址只留一条')}>
+        <div className="tab-strip" role="tablist" aria-label={t('保留规则')}>
           {(
             [
-              { id: 'visits' as const, label: '保留访问最多' },
-              { id: 'earliest' as const, label: '保留最早添加' },
-              { id: 'latest' as const, label: '保留最新添加' },
+              { id: 'visits' as const, label: t('保留访问最多') },
+              { id: 'earliest' as const, label: t('保留最早添加') },
+              { id: 'latest' as const, label: t('保留最新添加') },
             ]
           ).map((r) => (
             <button key={r.id} type="button" role="tab" aria-selected={keepRule === r.id} onClick={() => setKeepRule(r.id)}>
@@ -127,13 +128,12 @@ export function Duplicates() {
         {groups.length > 0 && (
           <button type="button" className="btn btn-sm btn-danger" onClick={cleanAll}>
             <Trash2 size={13} aria-hidden />
-            一键清理全部重复（{groups.reduce((n, g) => n + g.bookmarks.length - 1, 0)} 条）
-          </button>
+            {t('一键清理全部重复（{v0} 条）', { v0: groups.reduce((n, g) => n + g.bookmarks.length - 1, 0) })}</button>
         )}
       </PageHeader>
-      <ThreeState loading={loading} error={error} empty={groups.length === 0} emptyText="没有重复书签，很干净" onRetry={() => void reload()}>
+      <ThreeState loading={loading} error={error} empty={groups.length === 0} emptyText={t('没有重复书签，很干净')} onRetry={() => void reload()}>
         {groups.length === 0 ? (
-          <EmptyState icon={Copy} title="没有重复书签" />
+          <EmptyState icon={Copy} title={t('没有重复书签')} />
         ) : (
           groups.map((g) => {
             const keepId = resolveKeepId(g.key, g.bookmarks);
@@ -148,7 +148,7 @@ export function Duplicates() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate text-sm font-semibold">{g.bookmarks[0].title || g.key}</h2>
-                      <span className="badge badge-accent shrink-0 !px-2.5 !py-1 text-xs font-semibold">优化建议：{reason}</span>
+                      <span className="badge badge-accent shrink-0 !px-2.5 !py-1 text-xs font-semibold">{t('优化建议：')}{reason}</span>
                     </div>
                     <p className="mt-0.5 truncate text-xs text-[var(--text-3)]" title={g.bookmarks[0].url}>
                       {g.bookmarks[0].url}
@@ -156,8 +156,7 @@ export function Duplicates() {
                   </div>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteOthers(g.key, g.bookmarks)}>
                     <Trash2 size={13} aria-hidden />
-                    保留此条，删除其余 {g.bookmarks.length - 1} 条
-                  </button>
+                    {t('保留此条，删除其余 {v0} 条', { v0: g.bookmarks.length - 1 })}</button>
                 </div>
                 <div className="card-body space-y-1">
                   {g.bookmarks.map((b) => (
@@ -184,12 +183,12 @@ export function Duplicates() {
                           >
                             {b.title || b.url}
                           </a>
-                          {b.id === keepId && <span className="badge badge-ok">推荐保留</span>}
+                          {b.id === keepId && <span className="badge badge-ok">{t('推荐保留')}</span>}
                         </span>
                         <span className="meta-sep block truncate text-xs text-[var(--text-3)]">
                           <span>{b.url}</span>
                           <span>{b.folderPath}</span>
-                          <span>{visits[b.id] ? `访问 ${visits[b.id]} 次` : b.dateAdded ? `添加于 ${new Date(b.dateAdded).toLocaleDateString('zh-CN')}` : '无访问记录'}</span>
+                          <span>{visits[b.id] ? t('访问 {v0} 次', { v0: visits[b.id] }) : b.dateAdded ? t('添加于 {v0}', { v0: new Date(b.dateAdded).toLocaleDateString(localeTag()) }) : t('无访问记录')}</span>
                         </span>
                       </span>
                     </label>

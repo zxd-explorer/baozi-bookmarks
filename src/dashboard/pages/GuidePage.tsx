@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import { PageHeader } from '../components/PageHeader';
 import { Steps } from '../components/Guide';
 import { useUiStore } from '../store/ui';
@@ -23,16 +24,15 @@ export function GuidePage() {
   const setRoute = useUiStore((s) => s.setRoute);
   return (
     <div className="page">
-      <PageHeader title="使用指南" subtitle="五步上手，常见问题">
+      <PageHeader title={t('使用指南')} subtitle={t('五步上手，常见问题')}>
         <button type="button" className="btn btn-ghost" onClick={() => setRoute('overview')}>
-          回到总览
-        </button>
+          {t('回到总览')}</button>
       </PageHeader>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="card">
           <div className="card-head">
-            <h2 className="text-[15px] font-semibold">五步上手</h2>
+            <h2 className="text-[15px] font-semibold">{t('五步上手')}</h2>
           </div>
           <div className="card-body">
             <Steps steps={STEPS} />
@@ -41,7 +41,7 @@ export function GuidePage() {
 
         <section className="card">
           <div className="card-head">
-            <h2 className="text-[15px] font-semibold">常见问题</h2>
+            <h2 className="text-[15px] font-semibold">{t('常见问题')}</h2>
           </div>
           <div className="card-body space-y-2">
             {FAQ.map((item) => (
@@ -67,12 +67,12 @@ export function GuidePage() {
 
       <section className="card">
         <div className="card-head">
-          <h2 className="text-[15px] font-semibold">怎么导出浏览器书签</h2>
+          <h2 className="text-[15px] font-semibold">{t('怎么导出浏览器书签')}</h2>
         </div>
         <div className="card-body grid grid-cols-1 gap-3 text-sm text-[var(--text-2)] md:grid-cols-3">
-          <p className="rounded-[var(--radius-sm)] p-3" style={{ background: 'var(--sub)' }}>Chrome / Edge：打开 chrome://bookmarks 或 edge://bookmarks，右上角「更多」→「导出书签」。</p>
-          <p className="rounded-[var(--radius-sm)] p-3" style={{ background: 'var(--sub)' }}>Firefox：书签管理器 → 导入和备份 → 导出书签为 HTML。</p>
-          <p className="rounded-[var(--radius-sm)] p-3" style={{ background: 'var(--sub)' }}>Safari：文件 → 导出 → 书签。</p>
+          <p className="rounded-[var(--radius-sm)] p-3" style={{ background: 'var(--sub)' }}>{t('Chrome / Edge：打开 chrome://bookmarks 或 edge://bookmarks，右上角「更多」→「导出书签」。')}</p>
+          <p className="rounded-[var(--radius-sm)] p-3" style={{ background: 'var(--sub)' }}>{t('Firefox：书签管理器 → 导入和备份 → 导出书签为 HTML。')}</p>
+          <p className="rounded-[var(--radius-sm)] p-3" style={{ background: 'var(--sub)' }}>{t('Safari：文件 → 导出 → 书签。')}</p>
         </div>
       </section>
     </div>

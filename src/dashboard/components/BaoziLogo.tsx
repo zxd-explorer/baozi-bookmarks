@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 export function BaoziLogo({ size = 40 }: { size?: number }) {
   const fontSize = Math.max(10, Math.round(size * 0.32));
   return (
@@ -16,7 +17,6 @@ export function BaoziLogo({ size = 40 }: { size?: number }) {
         color: 'var(--accent-ink)',
       }}
     >
-      包子
-    </span>
+      {t('包子')}</span>
   );
 }

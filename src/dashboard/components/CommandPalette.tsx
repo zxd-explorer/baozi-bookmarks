@@ -1,6 +1,7 @@
+import { t } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
-import { NAV, useUiStore } from '../store/ui';
+import { NAV, navLabel, useUiStore } from '../store/ui';
 import { useAppStore } from '../store/app';
 import { snapshotFromIndex, addSnapshot } from '../../core/snapshots';
 import { filterBookmarks, parseQuery } from '../../core/search';
@@ -45,7 +46,7 @@ export function CommandPalette() {
 
   const commands = useMemo(() => {
     const needle = text.trim().toLowerCase();
-    return NAV.filter((n) => !needle || n.label.includes(needle) || n.id.includes(needle));
+    return NAV.filter((n) => !needle || navLabel(n.id).toLowerCase().includes(needle) || n.id.includes(needle));
   }, [text]);
 
   const go = (r: Route) => {
@@ -54,37 +55,37 @@ export function CommandPalette() {
   };
 
   const actions = [
-    { label: '开始扫描', hint: '扫描', run: () => go('scan') },
+    { label: t('开始扫描'), hint: t('扫描'), run: () => go('scan') },
     {
-      label: '创建恢复点',
-      hint: '备份',
+      label: t('创建恢复点'),
+      hint: t('备份'),
       run: () => {
         const st = useAppStore.getState();
-        const snap = snapshotFromIndex(st.index, st.meta, st.tree, '命令面板创建');
-        void st.setSnapshots(addSnapshot(st.snapshots, snap)).then(() => pushToast('已创建恢复点'));
+        const snap = snapshotFromIndex(st.index, st.meta, st.tree, t('命令面板创建'));
+        void st.setSnapshots(addSnapshot(st.snapshots, snap)).then(() => pushToast(t('已创建恢复点')));
         setOpen(false);
       },
     },
     {
-      label: '切换主题',
-      hint: '外观',
+      label: t('切换主题'),
+      hint: t('外观'),
       run: () => {
         const st = useAppStore.getState();
         const cur = st.settings.ui.theme;
         const next = cur === 'system' ? 'light' : cur === 'light' ? 'dark' : 'system';
         void st.setSettings({ ...st.settings, ui: { ...st.settings.ui, theme: next } });
-        pushToast(`主题：${next === 'system' ? '跟随系统' : next === 'dark' ? '深色' : '浅色'}`);
+        pushToast(t('主题：{v0}', { v0: next === 'system' ? t('跟随系统') : next === 'dark' ? t('深色') : t('浅色') }));
         setOpen(false);
       },
     },
-    { label: '新建规则', hint: '规则', run: () => go('rules') },
+    { label: t('新建规则'), hint: t('规则'), run: () => go('rules') },
   ].filter((a) => !text.trim() || a.label.includes(text.trim()));
 
   const entries = [
-    ...commands.map((c) => ({ kind: '页面' as const, label: c.label, sub: '', hint: `#/${c.id}`, run: () => go(c.id) })),
-    ...actions.map((a) => ({ kind: '动作' as const, label: a.label, sub: '', hint: a.hint, run: a.run })),
+    ...commands.map((c) => ({ kind: t('页面') as '页面' | '动作' | '书签', label: navLabel(c.id), sub: '', hint: `#/${c.id}`, run: () => go(c.id) })),
+    ...actions.map((a) => ({ kind: t('动作') as '页面' | '动作' | '书签', label: a.label, sub: '', hint: a.hint, run: a.run })),
     ...results.map((b) => ({
-      kind: '书签' as const,
+      kind: t('书签') as '页面' | '动作' | '书签',
       label: b.title || b.url,
       sub: b.url,
       hint: b.folderPath,
@@ -112,7 +113,7 @@ export function CommandPalette() {
   let lastKind = '';
 
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} label="搜索和跳转">
+    <Dialog open={open} onClose={() => setOpen(false)} label={t('搜索和跳转')}>
       <div className="flex items-center gap-2.5 border-b px-4 py-2" style={{ borderColor: 'var(--border)' }}>
         <Search size={18} className="shrink-0 text-[var(--text-3)]" aria-hidden />
         <input
@@ -123,13 +124,13 @@ export function CommandPalette() {
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder="搜索书签、页面或动作…"
-          aria-label="搜索书签、页面或动作"
+          placeholder={t('搜索书签、页面或动作…')}
+          aria-label={t('搜索书签、页面或动作')}
           className="h-11 w-full bg-transparent text-[15px] outline-none"
         />
       </div>
-      <div className="max-h-80 overflow-auto p-2" role="listbox" aria-label="结果">
-        {entries.length === 0 && <div className="px-3 py-6 text-center text-sm text-[var(--text-3)]">没有匹配的内容</div>}
+      <div className="max-h-80 overflow-auto p-2" role="listbox" aria-label={t('结果')}>
+        {entries.length === 0 && <div className="px-3 py-6 text-center text-sm text-[var(--text-3)]">{t('没有匹配的内容')}</div>}
         {entries.map((entry, i) => {
           const showHeader = entry.kind !== lastKind;
           lastKind = entry.kind;

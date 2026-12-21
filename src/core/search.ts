@@ -26,28 +26,32 @@ export function parseQuery(input: string): SearchQuery {
   return q;
 }
 
-export function fuzzyMatch(text: string, needle: string): boolean {
+function fuzzyMatchLower(text: string, needle: string): boolean {
   if (!needle) return true;
-  const t = text.toLowerCase();
-  const n = needle.toLowerCase();
   let i = 0;
-  for (const ch of t) {
-    if (ch === n[i]) i++;
-    if (i === n.length) return true;
+  for (const ch of text) {
+    if (ch === needle[i]) i++;
+    if (i === needle.length) return true;
   }
-  return i === n.length;
+  return i === needle.length;
+}
+
+export function fuzzyMatch(text: string, needle: string): boolean {
+  return fuzzyMatchLower(text.toLowerCase(), needle.toLowerCase());
 }
 
 function dupKeys(index: BookmarkIndex): Set<string> {
-  const count = new Map<string, number>();
+  const seen = new Set<string>();
+  const dups = new Set<string>();
   for (const b of index.bookmarks) {
     if (!b.urlKey) continue;
-    count.set(b.urlKey, (count.get(b.urlKey) ?? 0) + 1);
+    if (seen.has(b.urlKey)) dups.add(b.urlKey);
+    else seen.add(b.urlKey);
   }
-  return new Set([...count.entries()].filter(([, n]) => n > 1).map(([k]) => k));
+  return dups;
 }
 
-export function matchBookmark(q: SearchQuery, b: FlatBookmark, meta: MetaMap, dups?: Set<string>): boolean {
+function matchWith(q: SearchQuery, b: FlatBookmark, meta: MetaMap, dups: Set<string> | undefined, needle: string): boolean {
   const m = meta[b.urlKey];
   if (q.site) {
     const host = hostOf(b.url);
@@ -60,14 +64,26 @@ export function matchBookmark(q: SearchQuery, b: FlatBookmark, meta: MetaMap, du
   if (q.is === 'untagged' && !isUnclassified(b, meta)) return false;
   if (q.is === 'dup' && (!dups || !dups.has(b.urlKey))) return false;
   if (q.text) {
-    const hay = `${b.title} ${b.url} ${b.folderPath}`.toLowerCase();
-    if (!hay.includes(q.text.toLowerCase()) && !fuzzyMatch(b.title, q.text)) return false;
+    const title = b.title.toLowerCase();
+    const hay = `${title} ${b.url.toLowerCase()} ${b.folderPath.toLowerCase()}`;
+    if (!hay.includes(needle) && !fuzzyMatchLower(title, needle)) return false;
   }
   return true;
+}
+
+export function matchBookmark(
+  q: SearchQuery,
+  b: FlatBookmark,
+  meta: MetaMap,
+  dups?: Set<string>,
+  needle = q.text.toLowerCase(),
+): boolean {
+  return matchWith(q, b, meta, dups, needle);
 }
 
 export function filterBookmarks(index: BookmarkIndex, q: SearchQuery, meta: MetaMap): FlatBookmark[] {
   // shortcut: linear filter, upgrade to inverted index if bookmarks > 20k
   const dups = q.is === 'dup' ? dupKeys(index) : undefined;
-  return index.bookmarks.filter((b) => matchBookmark(q, b, meta, dups));
+  const needle = q.text.toLowerCase();
+  return index.bookmarks.filter((b) => matchBookmark(q, b, meta, dups, needle));
 }

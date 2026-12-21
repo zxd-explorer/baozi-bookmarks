@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n';
 import type { ReactNode } from 'react';
 import { AlertCircle, Inbox, Loader2 } from 'lucide-react';
 
@@ -6,7 +7,7 @@ export function ThreeState({
   empty,
   error,
   onRetry,
-  emptyText = '这里还没有内容',
+  emptyText = t('这里还没有内容'),
   emptyAction,
   children,
 }: {
@@ -22,7 +23,7 @@ export function ThreeState({
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--text-3)]">
         <Loader2 size={22} className="animate-spin" aria-hidden />
-        <span className="text-sm">正在读取书签…</span>
+        <span className="text-sm">{t('正在读取书签…')}</span>
       </div>
     );
   }
@@ -33,8 +34,7 @@ export function ThreeState({
         <span className="text-sm">{error}</span>
         {onRetry && (
           <button type="button" className="btn mt-1" onClick={onRetry}>
-            重试
-          </button>
+            {t('重试')}</button>
         )}
       </div>
     );

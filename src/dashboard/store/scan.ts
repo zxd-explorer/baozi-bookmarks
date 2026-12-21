@@ -13,7 +13,7 @@ export interface ScanState {
   start: (items: { id: string; url: string }[], config: ScanConfig) => void;
   pause: () => void;
   resume: () => void;
-  cancel: () => void;
+  cancel: () => Promise<void>;
   acknowledge: () => void;
   applyResults: (meta: MetaMap, idToKey: Map<string, string>) => MetaMap;
 }
@@ -25,13 +25,45 @@ interface PersistedScan {
   results?: Record<string, CheckResult>;
 }
 
+type SetFn = (partial: Partial<ScanState>) => void;
+
 let activeWorker: Worker | null = null;
 let pendingItems: { id: string; url: string }[] = [];
 let scanConfig: ScanConfig = { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true };
+let pendingResults: Record<string, CheckResult> = {};
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearPending(): void {
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  pendingResults = {};
+}
+
+function flushResults(set: SetFn, get: () => ScanState): void {
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  const keys = Object.keys(pendingResults);
+  if (keys.length === 0) return;
+  const incoming = pendingResults;
+  pendingResults = {};
+  set({ results: { ...get().results, ...incoming } });
+}
+
+function scheduleFlush(set: SetFn, get: () => ScanState): void {
+  if (flushTimer !== null) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    flushResults(set, get);
+  }, 50);
+}
 
 function spawnWorker(
   items: { id: string; url: string }[],
-  set: (partial: Partial<ScanState>) => void,
+  set: SetFn,
   get: () => ScanState,
   base = 0,
 ): void {
@@ -43,11 +75,12 @@ function spawnWorker(
       | { type: 'progress'; done: number; total: number; url: string }
       | { type: 'done' };
     if (msg.type === 'result') {
-      const state = get();
-      set({ results: { ...state.results, [msg.id]: msg.result } });
+      pendingResults[msg.id] = msg.result;
+      scheduleFlush(set, get);
     } else if (msg.type === 'progress') {
       set({ done: base + msg.done, currentUrl: msg.url });
     } else if (msg.type === 'done') {
+      flushResults(set, get);
       activeWorker = null;
       pendingItems = [];
       void setStored(STORAGE_KEYS.scanState, null);
@@ -55,6 +88,7 @@ function spawnWorker(
     }
   };
   worker.onerror = () => {
+    flushResults(set, get);
     activeWorker = null;
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
@@ -83,12 +117,14 @@ export const useScanStore = create<ScanState>((set, get) => ({
     const saved = await getStored<PersistedScan | null>(STORAGE_KEYS.scanState, null);
     if (!saved || !Array.isArray(saved.pending) || saved.pending.length === 0) return;
     if (get().status !== 'idle') return;
+    clearPending();
     pendingItems = saved.pending;
     set({ status: 'paused', done: saved.done, total: saved.total, results: saved.results ?? {} });
   },
 
   start: (items, config) => {
     activeWorker?.terminate();
+    clearPending();
     scanConfig = config;
     pendingItems = [...items];
     set({ status: 'running', done: 0, total: items.length, results: {}, currentUrl: '' });
@@ -99,6 +135,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
     if (get().status !== 'running') return;
     activeWorker?.terminate();
     activeWorker = null;
+    flushResults(set, get);
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
     pendingItems = pendingItems.filter((it) => !finishedIds.has(it.id));
@@ -113,15 +150,19 @@ export const useScanStore = create<ScanState>((set, get) => ({
     spawnWorker(pendingItems, set, get, state.done);
   },
 
-  cancel: () => {
+  cancel: async () => {
+    clearPending();
     activeWorker?.terminate();
     activeWorker = null;
     pendingItems = [];
-    void setStored(STORAGE_KEYS.scanState, null);
+    await setStored(STORAGE_KEYS.scanState, null);
     set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '' });
   },
 
-  acknowledge: () => set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '' }),
+  acknowledge: () => {
+    clearPending();
+    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '' });
+  },
 
   applyResults: (meta, idToKey) => {
     const state = get();

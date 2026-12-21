@@ -1,3 +1,4 @@
+import { localeTag, t } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
@@ -22,7 +23,7 @@ import {
   Scissors,
   Tags,
 } from 'lucide-react';
-import { NAV, useUiStore, type Route } from '../store/ui';
+import { NAV, navLabel, useUiStore, type Route } from '../store/ui';
 import { useAppStore } from '../store/app';
 import { computeTaskCounts } from '../../core/tasks';
 import { planUrlCleanup } from '../../core/url-clean';
@@ -51,14 +52,16 @@ const ICONS: Record<Route, typeof LayoutDashboard> = {
   guide: BookOpen,
 };
 
-const GROUPS: { key: string; label: string }[] = [
-  { key: '书签', label: '书签' },
-  { key: '整理', label: '整理' },
-  { key: '分析', label: '分析' },
-  { key: '工具', label: '工具' },
-];
+const GROUPS = ['书签', '整理', '分析', '工具'] as const;
 
 const COLLAPSIBLE = new Set(['分析', '工具']);
+
+function groupLabel(key: string): string {
+  if (key === '书签') return t('书签');
+  if (key === '整理') return t('整理');
+  if (key === '分析') return t('分析');
+  return t('工具');
+}
 
 type Badge = { count: number; tone: 'accent' | 'danger' | 'muted' } | null;
 
@@ -120,10 +123,12 @@ export function Sidebar() {
   const urlCleanCount = useMemo(() => planUrlCleanup(index).length, [index]);
   const earliest = useMemo(
     () =>
-      [...index.bookmarks]
-        .sort((a, b) => (a.dateAdded ?? Number.MAX_SAFE_INTEGER) - (b.dateAdded ?? Number.MAX_SAFE_INTEGER))
-        .slice(0, 5),
-    [index.bookmarks],
+      earlyOpen
+        ? [...index.bookmarks]
+            .sort((a, b) => (a.dateAdded ?? Number.MAX_SAFE_INTEGER) - (b.dateAdded ?? Number.MAX_SAFE_INTEGER))
+            .slice(0, 5)
+        : [],
+    [index.bookmarks, earlyOpen],
   );
 
   const onVersionClick = () => {
@@ -154,33 +159,33 @@ export function Sidebar() {
       <div className="flex items-center gap-3 px-4 py-4">
         <BaoziLogo size={40} />
         <div className="min-w-0">
-          <div className="truncate text-[15px] font-bold leading-tight">包子书签整理</div>
-          <div className="text-xs text-[var(--text-3)]">书签只在本机，不上传</div>
+          <div className="truncate text-[15px] font-bold leading-tight">{t('包子书签整理')}</div>
+          <div className="text-xs text-[var(--text-3)]">{t('书签只在本机，不上传')}</div>
         </div>
       </div>
-      <nav className="flex-1 overflow-auto px-2 pb-4" aria-label="主导航">
-        <NavButton id={home.id} label={home.label} />
-        {GROUPS.map((g) => {
-          const foldable = COLLAPSIBLE.has(g.key);
-          const closed = foldable && collapsed.has(g.key);
+      <nav className="flex-1 overflow-auto px-2 pb-4" aria-label={t('主导航')}>
+        <NavButton id={home.id} label={navLabel(home.id)} />
+        {GROUPS.map((group) => {
+          const foldable = COLLAPSIBLE.has(group);
+          const closed = foldable && collapsed.has(group);
           return (
-            <div key={g.key}>
+            <div key={group}>
               {foldable ? (
                 <button
                   type="button"
                   className="nav-group-toggle"
                   aria-expanded={!closed}
-                  onClick={() => toggleGroup(g.key)}
+                  onClick={() => toggleGroup(group)}
                 >
                   {closed ? <ChevronRight size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />}
-                  {g.label}
+                  {groupLabel(group)}
                 </button>
               ) : (
-                <div className="nav-group-label">{g.label}</div>
+                <div className="nav-group-label">{groupLabel(group)}</div>
               )}
               {!closed &&
-                NAV.filter((n) => n.group === g.key).map((n) => (
-                  <NavButton key={n.id} id={n.id} label={n.label} badge={badges[n.id]} />
+                NAV.filter((n) => n.group === group).map((n) => (
+                  <NavButton key={n.id} id={n.id} label={navLabel(n.id)} badge={badges[n.id]} />
                 ))}
             </div>
           );
@@ -188,34 +193,32 @@ export function Sidebar() {
       </nav>
       <div className="px-2 pb-2" style={{ borderTop: '1px solid var(--border)' }}>
         {bottom.map((n) => (
-          <NavButton key={n.id} id={n.id} label={n.label} />
+          <NavButton key={n.id} id={n.id} label={navLabel(n.id)} />
         ))}
       </div>
       <div className="flex items-center justify-between px-4 pb-3 text-xs text-[var(--text-3)]">
         <button type="button" className="text-left" onClick={onVersionClick}>
-          版本 {APP_VERSION}
+          {t('版本 {v0}', { v0: APP_VERSION })}
         </button>
         <button
           type="button"
           className="inline-flex items-center gap-1 hover:text-[var(--text)]"
           onClick={() => {
-            setFeedbackText(`版本 ${APP_VERSION}\n浏览器 ${navigator.userAgent}\n\n问题描述：`);
+            setFeedbackText(t('版本 {v0} 浏览器 {v1} 问题描述：', { v0: APP_VERSION, v1: navigator.userAgent }));
             setFeedbackOpen(true);
           }}
         >
           <Mail size={12} strokeWidth={1.75} aria-hidden />
-          反馈
-        </button>
+          {t('反馈')}</button>
       </div>
 
-      <Dialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} label="反馈与建议">
+      <Dialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} label={t('反馈与建议')}>
         <div className="p-6">
-          <h2 className="text-base font-bold">反馈与建议</h2>
+          <h2 className="text-base font-bold">{t('反馈与建议')}</h2>
           <p className="mt-2 text-xs leading-5 text-[var(--text-3)]">
-            把下面的内容发到 {FEEDBACK_EMAIL}，也可以一键复制到你的邮箱客户端。
-          </p>
+            {t('把下面的内容发到 {v0}，也可以一键复制到你的邮箱客户端。', { v0: FEEDBACK_EMAIL })}</p>
           <label className="mt-4 block">
-            <span className="mb-1.5 block text-xs text-[var(--text-3)]">反馈内容（可修改）</span>
+            <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('反馈内容（可修改）')}</span>
             <textarea
               className="input min-h-32 w-full resize-y text-xs leading-5"
               value={feedbackText}
@@ -224,48 +227,44 @@ export function Sidebar() {
           </label>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button type="button" className="btn" onClick={() => setFeedbackOpen(false)}>
-              关闭
-            </button>
+              {t('关闭')}</button>
             <button
               type="button"
               className="btn"
               onClick={() => {
                 void navigator.clipboard?.writeText(feedbackText).then(
-                  () => useUiStore.getState().pushToast('已复制反馈内容，粘贴到邮件里发送即可'),
-                  () => useUiStore.getState().pushToast('复制失败，请手动选中文本复制'),
+                  () => useUiStore.getState().pushToast(t('已复制反馈内容，粘贴到邮件里发送即可')),
+                  () => useUiStore.getState().pushToast(t('复制失败，请手动选中文本复制')),
                 );
               }}
             >
-              复制内容
-            </button>
+              {t('复制内容')}</button>
             <button
               type="button"
               className="btn"
               onClick={() => {
                 void navigator.clipboard?.writeText(FEEDBACK_EMAIL).then(
-                  () => useUiStore.getState().pushToast(`已复制邮箱 ${FEEDBACK_EMAIL}`),
-                  () => useUiStore.getState().pushToast(`邮箱：${FEEDBACK_EMAIL}`),
+                  () => useUiStore.getState().pushToast(t('已复制邮箱 {v0}', { v0: FEEDBACK_EMAIL })),
+                  () => useUiStore.getState().pushToast(t('邮箱：{v0}', { v0: FEEDBACK_EMAIL })),
                 );
               }}
             >
-              复制邮箱
-            </button>
+              {t('复制邮箱')}</button>
             <a
               className="btn btn-primary"
-              href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('包子书签整理反馈')}&body=${encodeURIComponent(feedbackText)}`}
+              href={t('mailto:{v0}?subject={v1}&body={v2}', { v0: FEEDBACK_EMAIL, v1: encodeURIComponent('包子书签整理反馈'), v2: encodeURIComponent(feedbackText) })}
               onClick={() => setFeedbackOpen(false)}
             >
-              打开邮件客户端
-            </a>
+              {t('打开邮件客户端')}</a>
           </div>
         </div>
       </Dialog>
 
-      <Dialog open={earlyOpen} onClose={() => setEarlyOpen(false)} label="你最早留下的书签">
+      <Dialog open={earlyOpen} onClose={() => setEarlyOpen(false)} label={t('你最早留下的书签')}>
         <div className="p-6">
-          <h2 className="text-base font-bold">你最早留下的书签</h2>
+          <h2 className="text-base font-bold">{t('你最早留下的书签')}</h2>
           {earliest.length === 0 ? (
-            <p className="mt-4 text-sm text-[var(--text-3)]">还没有书签</p>
+            <p className="mt-4 text-sm text-[var(--text-3)]">{t('还没有书签')}</p>
           ) : (
             <div className="mt-4 space-y-1">
               {earliest.map((b) => (
@@ -282,7 +281,7 @@ export function Sidebar() {
                   </span>
                   {b.dateAdded && (
                     <span className="mt-0.5 block text-xs text-[var(--text-3)]">
-                      {new Date(b.dateAdded).toLocaleDateString('zh-CN')}
+                      {new Date(b.dateAdded).toLocaleDateString(localeTag())}
                     </span>
                   )}
                 </a>
@@ -291,8 +290,7 @@ export function Sidebar() {
           )}
           <div className="mt-5 flex justify-end">
             <button type="button" className="btn" onClick={() => setEarlyOpen(false)}>
-              关闭
-            </button>
+              {t('关闭')}</button>
           </div>
         </div>
       </Dialog>

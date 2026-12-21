@@ -1,8 +1,9 @@
+import { t } from '../../core/i18n';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Download, GripVertical, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { planAllRules, planRule } from '../../core/rules';
+import { planRule, type RulePlanItem } from '../../core/rules';
 import { buildNlCommandPrompt, callChat, parseNlCommand, type NlCommand } from '../../core/ai/providers';
 import { findOrCreateFolderPath, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { moveBookmarksWithRecord, tagBookmarksWithRecord, deleteBookmarksWithRecord } from '../lib/ops';
@@ -19,19 +20,19 @@ import { EmptyState } from '../components/EmptyState';
 
 type MatchType = 'domain' | 'keyword' | 'urlContains';
 
-const MATCH_LABELS: Record<MatchType, string> = {
-  domain: '域名',
-  keyword: '关键词',
-  urlContains: '网址包含',
-};
+function matchLabel(m: MatchType): string {
+  if (m === 'domain') return t('域名');
+  if (m === 'keyword') return t('关键词');
+  return t('网址包含');
+}
 
 function describeRule(r: Rule): string {
   const cond = r.match.domain
-    ? `域名 ${r.match.domain}`
+    ? t('域名 {v0}', { v0: r.match.domain })
     : r.match.keyword
-      ? `关键词 ${r.match.keyword}`
-      : `网址包含 ${r.match.urlContains ?? ''}`;
-  const act = [r.action.tag ? `贴标签「${r.action.tag}」` : '', r.action.folder ? `移到「${r.action.folder}」` : '']
+      ? t('关键词 {v0}', { v0: r.match.keyword })
+      : t('网址包含 {v0}', { v0: r.match.urlContains ?? '' });
+  const act = [r.action.tag ? t('贴标签「{v0}」', { v0: r.action.tag }) : '', r.action.folder ? t('移到「{v0}」', { v0: r.action.folder }) : '']
     .filter(Boolean)
     .join('，');
   return `${cond} → ${act}`;
@@ -65,7 +66,24 @@ export function RulesPage() {
   const importRef = useRef<HTMLInputElement>(null);
   const aiReady = isAiReady(settings);
 
-  const plans = useMemo(() => planAllRules(rules, index), [rules, index]);
+  const rulePlans = useMemo(
+    () => rules.map((rule) => ({ rule, items: planRule(rule, index) })),
+    [rules, index],
+  );
+  const ruleCounts = useMemo(() => new Map(rulePlans.map((p) => [p.rule.id, p.items.length])), [rulePlans]);
+  const plans = useMemo(() => {
+    const seen = new Set<string>();
+    const out: RulePlanItem[] = [];
+    for (const { items } of rulePlans) {
+      for (const item of items) {
+        const key = `${item.bookmark.id}|${item.tag ?? ''}|${item.folder ?? ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(item);
+      }
+    }
+    return out;
+  }, [rulePlans]);
 
   const resolveRuleFolder = async (path: string): Promise<string> => {
     const parts = path.split('/').map((part) => part.trim()).filter(Boolean);
@@ -87,22 +105,22 @@ export function RulesPage() {
   const saveRule = async () => {
     const value = matchValue.trim();
     if (!value) {
-      pushToast(`请填写${MATCH_LABELS[matchType]}`);
+      pushToast(t('请填写{v0}', { v0: matchLabel(matchType) }));
       return;
     }
     if (!tag.trim() && !folder.trim()) {
-      pushToast('至少要填标签或目标文件夹');
+      pushToast(t('至少要填标签或目标文件夹'));
       return;
     }
     const match: Rule['match'] = { [matchType]: value };
     const action = { tag: tag.trim() || undefined, folder: folder.trim() || undefined };
     if (editId) {
       await setRules(rules.map((r) => (r.id === editId ? { ...r, match, action } : r)));
-      pushToast('规则已更新');
+      pushToast(t('规则已更新'));
     } else {
       const rule: Rule = { id: `rule-${Date.now()}`, match, action, enabled: true };
       await setRules([...rules, rule]);
-      pushToast('规则已添加');
+      pushToast(t('规则已添加'));
     }
     resetForm();
   };
@@ -148,11 +166,11 @@ export function RulesPage() {
 
   const duplicateRule = async (r: Rule) => {
     await setRules([...rules, { ...r, id: `rule-${Date.now()}`, enabled: true }]);
-    pushToast('已复制规则');
+    pushToast(t('已复制规则'));
   };
 
   const exportRules = () => {
-    downloadText('包子书签规则.json', JSON.stringify(rules, null, 2), 'application/json');
+    downloadText(t('包子书签规则.json'), JSON.stringify(rules, null, 2), 'application/json');
   };
 
   const importRules = async (file: File) => {
@@ -166,17 +184,17 @@ export function RulesPage() {
         if (!merged.some((x) => x.id === r.id)) merged.push({ ...r, enabled: r.enabled !== false });
       }
       await setRules(merged);
-      pushToast(`已导入 ${valid.length} 条规则`);
+      pushToast(t('已导入 {v0} 条规则', { v0: valid.length }));
     } catch {
-      pushToast('规则文件解析失败');
+      pushToast(t('规则文件解析失败'));
     }
   };
 
   const applyRules = () => {
     if (plans.length === 0) return;
-    askConfirm(`按规则处理 ${plans.length} 条书签？执行前会自动创建恢复点。`, () => {
+    askConfirm(t('按规则处理 {v0} 条书签？执行前会自动创建恢复点。', { v0: plans.length }), () => {
       void (async () => {
-        await snapshotBeforeChange('应用规则前');
+        await snapshotBeforeChange(t('应用规则前'));
         let nextMeta = { ...meta };
         let moved = 0;
         let tagged = 0;
@@ -199,8 +217,8 @@ export function RulesPage() {
         }
         await setMeta(nextMeta);
         await reload();
-        await pushAudit({ at: Date.now(), action: 'rules', count: tagged + moved, summary: `规则执行：打标签 ${tagged} 条，移动 ${moved} 条` });
-        pushToast(`规则执行完成：打标签 ${tagged} 条，移动 ${moved} 条`);
+        await pushAudit({ at: Date.now(), action: 'rules', count: tagged + moved, summary: t('规则执行：打标签 {v0} 条，移动 {v1} 条', { v0: tagged, v1: moved }) });
+        pushToast(t('规则执行完成：打标签 {v0} 条，移动 {v1} 条', { v0: tagged, v1: moved }));
       })();
     });
   };
@@ -213,7 +231,7 @@ export function RulesPage() {
       const content = await callChat(settings.ai, buildNlCommandPrompt(nl));
       const cmd = parseNlCommand(content);
       if (!cmd) {
-        pushToast('没听懂这条指令，换个说法试试');
+        pushToast(t('没听懂这条指令，换个说法试试'));
         return;
       }
       const query = parseQuery(
@@ -229,12 +247,12 @@ export function RulesPage() {
       );
       const targets = filterBookmarks(index, query, meta);
       if (targets.length === 0) {
-        pushToast('没有匹配的书签');
+        pushToast(t('没有匹配的书签'));
         return;
       }
       setNlPreview({ cmd, targets });
     } catch (err) {
-      pushToast(`指令失败：${err instanceof Error ? err.message : String(err)}`);
+      pushToast(t('指令失败：{v0}', { v0: err instanceof Error ? err.message : String(err) }));
     } finally {
       setBusy(false);
     }
@@ -245,13 +263,13 @@ export function RulesPage() {
     const { cmd, targets } = nlPreview;
     const text =
       cmd.action === 'move'
-        ? `把 ${targets.length} 条书签移到「${cmd.to}」`
+        ? t('把 {v0} 条书签移到「{v1}」', { v0: targets.length, v1: cmd.to ?? '' })
         : cmd.action === 'tag'
-          ? `给 ${targets.length} 条书签打标签「${cmd.tag}」`
-          : `删除 ${targets.length} 条书签`;
-    askConfirm(`将${text}？执行前会自动创建恢复点。`, () => {
+          ? t('给 {v0} 条书签打标签「{v1}」', { v0: targets.length, v1: cmd.tag ?? '' })
+          : t('删除 {v0} 条书签', { v0: targets.length });
+    askConfirm(t('将{v0}？执行前会自动创建恢复点。', { v0: text }), () => {
       void (async () => {
-        await snapshotBeforeChange('自然语言指令前');
+        await snapshotBeforeChange(t('自然语言指令前'));
         if (cmd.action === 'move' && cmd.to) {
           const folderId = await resolveRuleFolder(cmd.to);
           const rec = await moveBookmarksWithRecord(targets, folderId);
@@ -265,10 +283,10 @@ export function RulesPage() {
           await pushOp(rec);
         }
         await reload();
-        await pushAudit({ at: Date.now(), action: `nl-${cmd.action}`, count: targets.length, summary: `自然语言指令：${nl}` });
+        await pushAudit({ at: Date.now(), action: `nl-${cmd.action}`, count: targets.length, summary: t('自然语言指令：{v0}', { v0: nl }) });
         setNlPreview(null);
         setNl('');
-        pushToast('指令已执行');
+        pushToast(t('指令已执行'));
       })();
     }, cmd.action === 'delete');
   };
@@ -277,7 +295,7 @@ export function RulesPage() {
     if (!nlPreview) return;
     const { cmd } = nlPreview;
     if (cmd.filter.tag && !cmd.filter.site) {
-      pushToast('按标签筛选的指令不适合保存为规则，建议直接执行一次');
+      pushToast(t('按标签筛选的指令不适合保存为规则，建议直接执行一次'));
       return;
     }
     const match: Rule['match'] = cmd.filter.site
@@ -286,108 +304,107 @@ export function RulesPage() {
         ? { keyword: cmd.filter.text }
         : {};
     if (!match.domain && !match.keyword) {
-      pushToast('这条指令条件太宽，建议直接用一次执行');
+      pushToast(t('这条指令条件太宽，建议直接用一次执行'));
       return;
     }
     const action = cmd.action === 'move' ? { folder: cmd.to } : cmd.action === 'tag' ? { tag: cmd.tag } : null;
     if (!action) {
-      pushToast('删除类指令不适合保存为规则');
+      pushToast(t('删除类指令不适合保存为规则'));
       return;
     }
     await setRules([...rules, { id: `rule-${Date.now()}`, match, action, enabled: true }]);
     setNlPreview(null);
     setNl('');
-    pushToast('已保存为规则');
+    pushToast(t('已保存为规则'));
   };
 
   const describeCmd = (cmd: NlCommand): string => {
     const filter = [
-      cmd.filter.site && `网站 ${cmd.filter.site}`,
-      cmd.filter.folder && `目录 ${cmd.filter.folder}`,
-      cmd.filter.tag && `标签 ${cmd.filter.tag}`,
-      cmd.filter.is && `状态 ${cmd.filter.is}`,
-      cmd.filter.text && `文字 ${cmd.filter.text}`,
+      cmd.filter.site && t('网站 {v0}', { v0: cmd.filter.site }),
+      cmd.filter.folder && t('目录 {v0}', { v0: cmd.filter.folder }),
+      cmd.filter.tag && t('标签 {v0}', { v0: cmd.filter.tag }),
+      cmd.filter.is && t('状态 {v0}', { v0: cmd.filter.is }),
+      cmd.filter.text && t('文字 {v0}', { v0: cmd.filter.text }),
     ]
       .filter(Boolean)
       .join('，');
-    if (cmd.action === 'move') return `匹配（${filter}）→ 移到「${cmd.to}」`;
-    if (cmd.action === 'tag') return `匹配（${filter}）→ 打标签「${cmd.tag}」`;
-    return `匹配（${filter}）→ 删除`;
+    if (cmd.action === 'move') return t('匹配（{v0}）→ 移到「{v1}」', { v0: filter, v1: cmd.to ?? '' });
+    if (cmd.action === 'tag') return t('匹配（{v0}）→ 打标签「{v1}」', { v0: filter, v1: cmd.tag ?? '' });
+    return t('匹配（{v0}）→ 删除', { v0: filter });
   };
 
   return (
     <div className="page">
-      <PageHeader title="规则" subtitle="按网站、关键词或网址自动整理" />
+      <PageHeader title={t('规则')} subtitle={t('按网站、关键词或网址自动整理')} />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <Section title={editId ? '编辑规则' : '新增规则'}>
+          <Section title={editId ? t('编辑规则') : t('新增规则')}>
             <div className="space-y-4">
               <div>
-                <span className="mb-1.5 block text-xs text-[var(--text-3)]">匹配方式</span>
-                <div className="tab-strip" role="tablist" aria-label="匹配方式">
-                  {(Object.keys(MATCH_LABELS) as MatchType[]).map((m) => (
+                <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('匹配方式')}</span>
+                <div className="tab-strip" role="tablist" aria-label={t('匹配方式')}>
+                  {(['domain', 'keyword', 'urlContains'] as MatchType[]).map((m) => (
                     <button key={m} type="button" role="tab" aria-selected={matchType === m} onClick={() => setMatchType(m)}>
-                      {MATCH_LABELS[m]}
+                      {matchLabel(m)}
                     </button>
                   ))}
                 </div>
               </div>
               <label className="block">
                 <span className="mb-1.5 block text-xs text-[var(--text-3)]">
-                  {matchType === 'domain' ? '网站域名' : matchType === 'keyword' ? '标题或网址里的关键词' : '网址包含的文字'}
+                  {matchType === 'domain' ? t('网站域名') : matchType === 'keyword' ? t('标题或网址里的关键词') : t('网址包含的文字')}
                 </span>
                 <input
                   className="input"
                   value={matchValue}
                   onChange={(e) => setMatchValue(e.target.value)}
-                  placeholder={matchType === 'domain' ? '例如 github.com' : matchType === 'keyword' ? '例如 教程' : '例如 /docs/'}
+                  placeholder={matchType === 'domain' ? t('例如 github.com') : matchType === 'keyword' ? t('例如 教程') : t('例如 /docs/')}
                 />
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-xs text-[var(--text-3)]">贴标签（可选）</span>
-                  <input className="input" value={tag} onChange={(e) => setTag(e.target.value)} placeholder="例如 开发" />
+                  <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('贴标签（可选）')}</span>
+                  <input className="input" value={tag} onChange={(e) => setTag(e.target.value)} placeholder={t('例如 开发')} />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-xs text-[var(--text-3)]">移到文件夹（可选）</span>
-                  <input className="input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="例如 开发" />
+                  <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('移到文件夹（可选）')}</span>
+                  <input className="input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={t('例如 开发')} />
                 </label>
               </div>
               <div className="flex gap-2">
                 <button type="button" className="btn btn-primary" onClick={() => void saveRule()}>
-                  {editId ? '保存修改' : '添加规则'}
+                  {editId ? t('保存修改') : t('添加规则')}
                 </button>
                 {editId && (
                   <button type="button" className="btn" onClick={resetForm}>
-                    取消编辑
-                  </button>
+                    {t('取消编辑')}</button>
                 )}
               </div>
             </div>
           </Section>
 
-          <Section title="用一句话整理" action={<span className="text-xs text-[var(--text-3)]">需配置 AI</span>}>
+          <Section title={t('用一句话整理')} action={<span className="text-xs text-[var(--text-3)]">{t('需配置 AI')}</span>}>
             <div className="flex flex-col gap-4">
               <AiNotice />
               <div className="flex flex-col gap-3">
                 <input
                   className="input"
-                  placeholder="例如：把 github 相关的书签都移到 开发 文件夹"
+                  placeholder={t('例如：把 github 相关的书签都移到 开发 文件夹')}
                   value={nl}
                   onChange={(e) => setNl(e.target.value)}
                 />
                 <div className="flex flex-wrap items-center gap-3">
                   <button type="button" className="btn" disabled={busy || !aiReady} onClick={() => void previewNl()}>
                     <Sparkles size={14} strokeWidth={1.75} aria-hidden />
-                    {busy ? '解析中…' : '解析指令'}
+                    {busy ? t('解析中…') : t('解析指令')}
                   </button>
                 </div>
               </div>
               {nlPreview && (
                 <div className="panel p-4">
-                  <div className="text-xs text-[var(--text-3)]">解析结果</div>
+                  <div className="text-xs text-[var(--text-3)]">{t('解析结果')}</div>
                   <div className="mt-1 text-sm font-medium">{describeCmd(nlPreview.cmd)}</div>
-                  <div className="mt-1 text-xs text-[var(--text-3)]">匹配 {nlPreview.targets.length} 条书签</div>
+                  <div className="mt-1 text-xs text-[var(--text-3)]">{t('匹配 {v0} 条书签', { v0: nlPreview.targets.length })}</div>
                   <div className="panel mt-2">
                     {nlPreview.targets.slice(0, 20).map((b) => (
                       <div key={b.id} className="row !py-1.5 text-xs">
@@ -408,23 +425,20 @@ export function RulesPage() {
                       </div>
                     ))}
                     {nlPreview.targets.length > 20 && (
-                      <p className="p-2 text-xs text-[var(--text-3)]">其余 {nlPreview.targets.length - 20} 条未显示</p>
+                      <p className="p-2 text-xs text-[var(--text-3)]">{t('其余 {v0} 条未显示', { v0: nlPreview.targets.length - 20 })}</p>
                     )}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" className="btn btn-sm" onClick={() => setNlPreview(null)}>
-                      取消
-                    </button>
+                      {t('取消')}</button>
                     <button type="button" className="btn btn-sm" onClick={() => void saveNlAsRule()}>
-                      保存为规则
-                    </button>
+                      {t('保存为规则')}</button>
                     <button
                       type="button"
                       className={`btn btn-sm ${nlPreview.cmd.action === 'delete' ? 'btn-danger-solid' : 'btn-primary'}`}
                       onClick={applyNl}
                     >
-                      执行一次
-                    </button>
+                      {t('执行一次')}</button>
                   </div>
                 </div>
               )}
@@ -433,20 +447,18 @@ export function RulesPage() {
         </div>
 
         <Section
-          title={`已有规则 ${rules.length} 条`}
+          title={t('已有规则 {v0} 条', { v0: rules.length })}
           action={
             <>
               <button type="button" className="btn btn-sm" onClick={() => setShowPreview(!showPreview)}>
-                {showPreview ? '收起预览' : '预览影响'}
+                {showPreview ? t('收起预览') : t('预览影响')}
               </button>
               <button type="button" className="btn btn-sm" onClick={exportRules}>
                 <Download size={13} aria-hidden />
-                导出规则
-              </button>
+                {t('导出规则')}</button>
               <button type="button" className="btn btn-sm" onClick={() => importRef.current?.click()}>
                 <Upload size={13} aria-hidden />
-                导入规则
-              </button>
+                {t('导入规则')}</button>
               <input
                 ref={importRef}
                 type="file"
@@ -459,13 +471,13 @@ export function RulesPage() {
                 }}
               />
               <button type="button" className="btn btn-sm btn-soft" disabled={plans.length === 0} onClick={applyRules}>
-                应用规则{plans.length > 0 ? `（${plans.length} 条）` : ''}
+                {t('应用规则')}{plans.length > 0 ? t('（{v0} 条）', { v0: plans.length }) : ''}
               </button>
             </>
           }
         >
           {rules.length === 0 ? (
-            <EmptyState icon={Pencil} title="还没有规则" />
+            <EmptyState icon={Pencil} title={t('还没有规则')} />
           ) : (
             <div className="panel">
               {rules.map((r, i) => (
@@ -513,34 +525,34 @@ export function RulesPage() {
                       className="accent-[var(--accent)]"
                       checked={r.enabled}
                       onChange={() => void toggleRule(r.id)}
-                      aria-label={`启用规则 ${describeRule(r)}`}
+                      aria-label={t('启用规则 {v0}', { v0: describeRule(r) })}
                     />
                     <span className="min-w-0">
                       <span className={`block truncate text-sm ${r.enabled ? '' : 'text-[var(--text-3)] line-through'}`}>
                         {describeRule(r)}
                       </span>
-                      <span className="block text-xs text-[var(--text-3)]">命中 {planRule(r, index).length} 条</span>
+                      <span className="block text-xs text-[var(--text-3)]">{t('命中 {v0} 条', { v0: ruleCounts.get(r.id) ?? 0 })}</span>
                     </span>
                   </label>
                   <div className="flex shrink-0 items-center gap-0.5">
-                    <button type="button" className="icon-btn" aria-label="上移" disabled={i === 0} onClick={() => void moveRule(i, -1)}>
+                    <button type="button" className="icon-btn" aria-label={t('上移')} disabled={i === 0} onClick={() => void moveRule(i, -1)}>
                       <ArrowUp size={14} strokeWidth={1.75} aria-hidden />
                     </button>
-                    <button type="button" className="icon-btn" aria-label="下移" disabled={i === rules.length - 1} onClick={() => void moveRule(i, 1)}>
+                    <button type="button" className="icon-btn" aria-label={t('下移')} disabled={i === rules.length - 1} onClick={() => void moveRule(i, 1)}>
                       <ArrowDown size={14} strokeWidth={1.75} aria-hidden />
                     </button>
-                    <button type="button" className="icon-btn" aria-label="编辑" onClick={() => startEdit(r)}>
+                    <button type="button" className="icon-btn" aria-label={t('编辑')} onClick={() => startEdit(r)}>
                       <Pencil size={14} strokeWidth={1.75} aria-hidden />
                     </button>
-                    <button type="button" className="icon-btn" aria-label="复制" onClick={() => void duplicateRule(r)}>
+                    <button type="button" className="icon-btn" aria-label={t('复制')} onClick={() => void duplicateRule(r)}>
                       <Copy size={14} strokeWidth={1.75} aria-hidden />
                     </button>
                     <button
                       type="button"
                       className="icon-btn"
-                      aria-label="删除"
+                      aria-label={t('删除')}
                       onClick={() =>
-                        askConfirm('删除这条规则？', () => {
+                        askConfirm(t('删除这条规则？'), () => {
                           void setRules(rules.filter((x) => x.id !== r.id));
                         }, true)
                       }
@@ -570,11 +582,11 @@ export function RulesPage() {
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-[var(--text-3)]">
-                    {p.tag ? `标签 ${p.tag}` : ''} {p.folder ? `移到 ${p.folder}` : ''}
+                    {p.tag ? t('标签 {v0}', { v0: p.tag }) : ''} {p.folder ? t('移到 {v0}', { v0: p.folder }) : ''}
                   </span>
                 </div>
               ))}
-              {plans.length > 20 && <p className="p-3 text-xs text-[var(--text-3)]">其余 {plans.length - 20} 条未显示</p>}
+              {plans.length > 20 && <p className="p-3 text-xs text-[var(--text-3)]">{t('其余 {v0} 条未显示', { v0: plans.length - 20 })}</p>}
             </div>
           )}
         </Section>

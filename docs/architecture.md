@@ -1,50 +1,52 @@
 # 架构
 
 ## 总览
-- MV3 扩展，单页面 dashboard（`dashboard.html` → `src/dashboard/main.tsx`），无 popup。
-- `src/background.ts`：图标点击 → 打开 dashboard。
-- 扫描在 Web Worker（`src/worker/scan.worker.ts`）里执行，Vite 以 `new Worker(new URL(...))` 打包。
-- 书签数据只读 `chrome.bookmarks`；扩展只存索引与元数据在 `chrome.storage.local`（键前缀 `baozi.`）。
+- MV3 扩展，单页 dashboard（`dashboard.html` → `src/dashboard/main.tsx`），无 popup。
+- `src/background.ts`：点击扩展图标 → 打开 dashboard。
+- 扫描在 Web Worker（`src/worker/scan.worker.ts`）执行，Vite 用 `new Worker(new URL(...))` 打包。
+- 书签读写 `chrome.bookmarks`；扩展只在本机保存索引与元数据（`chrome.storage.local`，键前缀 `baozi.`）。
+- 本地优先：只有失效扫描和主动使用 AI 时才联网；AI 为 BYOK（用户自填接口地址/密钥/模型）。
 
-## 分层
+## 目录
 ```
-src/core/        纯函数（可单测，无 chrome 依赖；storage.ts 薄封装）
-  types.ts       共享类型与 DEFAULT_SETTINGS
-  url.ts         规范化/urlKey/去跟踪参数/内网/凭据判定
-  tree.ts        书签树扁平化、索引、未归类统计
-  search.ts      搜索语法解析与过滤
-  storage.ts     chrome.storage.local 封装（无 chrome 时内存兜底）
-  undo.ts        操作记录模型与上限
-  stats.ts       整理度公式
-  audit.ts       审计日志
-  overview.ts    总览聚合
-  dedupe.ts      重复分组与保留建议
-  folder.ts      空文件夹/单书签文件夹
-  pollute.ts     书签栏污染
-  flatten.ts     拍平深层目录计划
-  scanner/       失效判定分类
-  ai/providers.ts OpenAI 兼容调用、提示词、响应解析、脱敏
-  importexport.ts HTML/JSON 导入导出
-  snapshots.ts   恢复点与 meta 合并
-  rules.ts       规则匹配与计划
-  smart-folders.ts 智能文件夹求值
-  timeline.ts / habits.ts / trend.ts / report.ts / wayback.ts / dormant.ts
-
-src/dashboard/
-  store/app.ts   主状态（index/meta/ops/settings/rules/snapshots/trend...）
-  store/scan.ts  扫描状态（Worker 生命周期、暂停/续扫）
-  store/ui.ts    路由、toast、确认框、命令面板
-  lib/           chrome API 副作用封装（书签增删改、权限、历史、下载、快照恢复）
-  components/    Sidebar/ThreeState/Toast/ConfirmDialog/Onboarding/CommandPalette/BaoziLogo
-  pages/         11 个页面
+src/
+  background.ts / config.ts
+  core/                纯逻辑（可单测；storage.ts 为薄封装）
+    types.ts / storage.ts / i18n.ts / i18n.{en,es,ja}.ts / url.ts / url-clean.ts / tree.ts / search.ts
+    overview.ts / stats.ts / tasks.ts / dedupe.ts / folder.ts / flatten.ts
+    pollute.ts / similar-folders.ts / bookmarks-view.ts / organize.ts
+    tags.ts / rules.ts / smart-folders.ts / timeline.ts / habits.ts / dormant.ts
+    importexport.ts / changes.ts / snapshots.ts / report.ts / undo.ts / audit.ts
+    scanner/classify.ts / ai/providers.ts
+  worker/scan.worker.ts
+  dashboard/
+    main.tsx / App.tsx
+    store/            app.ts（主状态）/ scan.ts（扫描 Worker）/ ui.ts（路由/弹窗/toast/整理草稿）
+    lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme
+    components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice
+    pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、导入导出、恢复与撤销、AI 助手、设置、使用指南）
+  dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建
+  index.css            全站样式与响应式
+bench/core.perf.ts     核心性能基准（npm run bench）
+scripts/               图标生成、Firefox 构建、dev 启动
+public/                manifest.json、icons/
+docs/                  handoff.md / architecture.md / contracts.md / store/（上架素材）
 ```
 
 ## 数据流
-1. 启动：`store.load()` 并行读 storage + `chrome.bookmarks.getTree()` → `flattenTree` → 内存索引。
-2. 变更：监听 `chrome.bookmarks` 事件，200ms 防抖后 `reload()`（shortcut，>20k 改增量）。
-3. 写操作：`lib/ops.ts` 捕获 before/after → 执行 chrome 调用 → 返回 `OpRecord` → `pushOp` 持久化 → `audit` → `reload()`。
-4. 扫描：`ScanPage` 申请 `<all_urls>` → `useScanStore.start()` 起 Worker → 结果写 `meta[urlKey].check`。
-5. AI：`callChat` 直连用户配置的 OpenAI 兼容 `/chat/completions`，发送前 `redactUrl`。
+1. 启动：`store.load()` 并行读 storage + `chrome.bookmarks.getTree()` → `flattenTree` 建内存索引；若当天无恢复点且有书签，自动建每日恢复点。
+2. 变更监听：`chrome.bookmarks` 的 created/removed/changed/moved 事件 200ms 防抖后 `reload()` 全量重建索引（shortcut：>20k 再改增量）。
+3. 写操作：`lib/ops.ts` 捕获 before/after → 执行 chrome 调用 → 返回 `OpRecord` → `pushOp` 持久化 → `pushAudit` → `reload()`；破坏性操作前 `snapshotBeforeChange()` 自动建恢复点。
+4. 扫描：`ScanPage` 申请 `<all_urls>` → `useScanStore.start()` 起 Worker → 结果 50ms 批量写入 → 完成后写 `meta[urlKey].check`。
+5. AI：`callChat` 直连用户配置的 OpenAI 兼容 `/chat/completions`，遵守脱敏与内网过滤；流式 SSE 增量追加到 ui store 的 `organizeTurns`。
 
-## 存储键
-`baozi.settings`、`baozi.meta`、`baozi.ops`、`baozi.audit`、`baozi.rules`、`baozi.smartFolders`、`baozi.trend`、`baozi.snapshots`、`baozi.scanState`。
+## 存储键（全部 `baozi.` 前缀）
+`baozi.settings`、`baozi.meta`、`baozi.ops`、`baozi.audit`、`baozi.rules`、`baozi.smartFolders`、`baozi.snapshots`、`baozi.scanState`。
+
+## 关键决策
+- **技术栈**：Vite 8 多入口 + React 19 语法（`vite.config.ts` alias 到 `preact/compat` 运行时）+ TS strict + Tailwind v4 + zustand + `@tanstack/react-virtual` + lucide-react + vitest；`sharp` 仅 dev 生成图标。不用 CRXJS/WXT，manifest 手写；扫描放 Worker 避免卡 UI。包体预算 < 300KB gzip（当前 JS 约 99KB + CSS 约 10KB gzip）。
+- **meta 按 `urlKey` 存**（规范化 URL，见 `core/url.ts`），不按 bookmarkId：书签重建（撤销/导入/恢复点）不丢标签、备注、扫描结果；同 URL 多书签共享元数据；改 URL 后旧 key 不自动迁移；`urlKey` 为空的非 http 书签不参与标签/扫描。
+- **权限最小化**：必需 `bookmarks/storage/unlimitedStorage/favicon/search`；`history` 与 `<all_urls>` 仅 optional，用时再申请；manifest 禁止 `key`、`update_url`。
+- **破坏性操作**：`askConfirm` + 自动恢复点 + `ops`（可撤销）+ `audit`（内部记录）；恢复点走自动快照回退。
+- **界面多语言**：`core/i18n.ts` 轻量方案，中文为源文案键、译文放 `i18n.{en,es,ja}.ts` 词典（缺失回退中文），`t(zh, vars)` / `tn(n, zh, vars)`；支持中文、英文、西班牙语、日语，默认跟随浏览器语言，设置页可覆盖（`settings.ui.lang`）；不引入 i18n 库，避免包体增长；单测校验词典键一致、占位符一致、英文/西语无残留中文。
+- **文档收敛**：只保留 `docs/handoff.md`、`docs/architecture.md`、`docs/contracts.md` 和 `docs/store/`；不新增零散文档，行为变更同步 `contracts.md` 与 `handoff.md`。
