@@ -8,7 +8,7 @@
 - [x] 真实扩展基础功能：读到真实 `chrome.bookmarks`、重复检测、URL 优化列表、创建恢复点写入 `chrome.storage`
 - [ ] 真实扩展手工验收（留给用户最后验证）：扫描联网权限弹窗与结果、AI 测试连接（需用户 Key）、导入 HTML 文件、拖拽移动、撤销/恢复
 - [x] 开发预览 `src/dev/mockChrome.ts` 不进入生产构建
-- [x] 提交改动并打 `v0.3.0-rc1` tag
+- [x] 提交改动并打 `v0.3.0-rc1` tag（docs/handoff 已收敛为唯一文件）
 
 ## 2. 视觉与资产
 - [x] 最终 logo：不用 SVG 图片 logo；界面左上角是带边框的「包子」文字框（`BaoziLogo.tsx`），扩展图标为橙底圆角框 + 「包子」PNG（`npm run icons`）
@@ -23,6 +23,6 @@
 
 ## 4. 遗留体验项（不阻塞上线，但建议排期）
 - 标签页 AI 未配置引导再直白一点（现在有 AiNotice + 禁用 tooltip）
-- `docs/handoff-user-review.md` 里剩余的低优先级项
+- 低优先级项集中见 `docs/handoff.md`「未完成」
 - 性能 shortcut（>20k 书签增量索引、拼音首字母）
 - Firefox 构建产物验收

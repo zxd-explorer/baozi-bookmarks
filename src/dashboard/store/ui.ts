@@ -62,6 +62,13 @@ export interface ToastItem {
   action?: ToastAction;
 }
 
+const MAX_TOASTS = 5;
+
+/** 保留最新 5 条，相同文案不重复堆叠（新提示替换旧提示位置）。 */
+export function appendToast(list: ToastItem[], item: ToastItem): ToastItem[] {
+  return [...list.filter((t) => t.text !== item.text), item].slice(-MAX_TOASTS);
+}
+
 export interface ConfirmState {
   text: string;
   onOk: () => void;
@@ -117,7 +124,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   pushToast: (text, action) => {
     const id = toastSeq++;
-    set({ toasts: [...get().toasts, { id, text, action }] });
+    set({ toasts: appendToast(get().toasts, { id, text, action }) });
     setTimeout(() => get().dismissToast(id), action ? 6000 : 3200);
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),

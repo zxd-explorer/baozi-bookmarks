@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRoute, toHash } from './ui';
+import { appendToast, parseRoute, toHash } from './ui';
 
 describe('route', () => {
   it('parses known routes', () => {
@@ -15,5 +15,17 @@ describe('route', () => {
 
   it('serializes hash', () => {
     expect(toHash('settings')).toBe('#/settings');
+  });
+});
+
+describe('toasts', () => {
+  it('keeps at most 5 toasts and replaces same text', () => {
+    let list = [] as { id: number; text: string }[];
+    for (let i = 0; i < 7; i++) list = appendToast(list, { id: i, text: `t${i}` });
+    expect(list.map((t) => t.id)).toEqual([2, 3, 4, 5, 6]);
+    list = appendToast(list, { id: 9, text: 't4' });
+    expect(list.length).toBe(5);
+    expect(list.filter((t) => t.text === 't4').length).toBe(1);
+    expect(list.at(-1)?.id).toBe(9);
   });
 });
