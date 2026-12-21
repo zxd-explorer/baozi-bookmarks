@@ -132,7 +132,7 @@ export function Sidebar() {
         <BaoziLogo size={40} />
         <div className="min-w-0">
           <div className="truncate text-[15px] font-bold leading-tight">包子书签整理</div>
-          <div className="text-xs text-[var(--text-3)]">本地整理，不上传</div>
+          <div className="text-xs text-[var(--text-3)]">书签只在本机，不上传</div>
         </div>
       </div>
       <nav className="flex-1 overflow-auto px-2 pb-4" aria-label="主导航">

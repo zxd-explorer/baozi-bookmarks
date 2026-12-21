@@ -41,12 +41,12 @@ export function OrganizePage() {
 
   const propose = async () => {
     if (!settings.ai.baseUrl || !settings.ai.apiKey || !settings.ai.model) {
-      pushToast('先去设置页填好 AI 接口和模型名');
+      pushToast('先去「AI 助手」页填好接口地址、密钥和模型名');
       return;
     }
     const ok = await requestHostPermission();
     if (!ok) {
-      pushToast('没有获得访问 AI 服务地址的权限');
+      pushToast('没拿到联网权限，连不上 AI 服务');
       return;
     }
     if (scopeBookmarks.length === 0) {
@@ -78,7 +78,7 @@ export function OrganizePage() {
   const refine = async () => {
     if (!taxonomy || !refineText.trim()) return;
     if (!settings.ai.baseUrl || !settings.ai.apiKey || !settings.ai.model) {
-      pushToast('先去设置页填好 AI 接口和模型名');
+      pushToast('先去「AI 助手」页填好接口地址、密钥和模型名');
       return;
     }
     setBusy(true);
@@ -192,11 +192,11 @@ export function OrganizePage() {
         {aiReady ? (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void propose()}>
             <Sparkles size={14} strokeWidth={1.75} aria-hidden />
-            {busy ? 'AI 思考中…' : '让 AI 提出分类方案'}
+            {busy ? 'AI 正在整理…' : '让 AI 提出分类方案'}
           </button>
         ) : (
           <button type="button" className="btn btn-primary" onClick={() => setRoute('ai')}>
-            去设置 AI 助手
+            去 AI 助手
           </button>
         )}
         {busy && (
@@ -204,14 +204,14 @@ export function OrganizePage() {
             取消
           </button>
         )}
-        <span className="text-xs text-[var(--text-3)]">将处理 {scopeBookmarks.length} 条（内网地址不会上传）</span>
+        <span className="text-xs text-[var(--text-3)]">共 {scopeBookmarks.length} 条会参与整理（内网地址不会发给 AI）</span>
       </div>
     </Section>
   );
 
   return (
     <div className="page">
-      <PageHeader title="智能整理" subtitle="让 AI 按主题提出分类体系，确认后才会移动书签" />
+      <PageHeader title="智能整理" subtitle="让 AI 按主题给出分类方案，确认后才移动书签" />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <AiNotice />
         {!aiReady ? (

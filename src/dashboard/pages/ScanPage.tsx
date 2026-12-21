@@ -15,7 +15,7 @@ import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { Dialog } from '../components/Dialog';
 import { ProgressBar } from '../components/Progress';
-import type { FlatBookmark } from '../../core/types';
+import type { FlatBookmark, MetaMap } from '../../core/types';
 
 type Group = 'dead' | 'redirected' | 'needs-review';
 
@@ -46,12 +46,26 @@ export function ScanPage() {
   const acknowledge = useScanStore((s) => s.acknowledge);
   const [hasPerm, setHasPerm] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [reasonFilter, setReasonFilter] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [scope, setScope] = useState<Set<string>>(new Set(['dead']));
   const [groupFilter, setGroupFilter] = useState<string>('all');
 
   const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta]);
+
+  // 扫描进行中/暂停时把已返回的结果叠加到 meta，让下方统计和列表实时变化
+  const liveMeta = useMemo(() => {
+    const entries = Object.entries(scan.results);
+    if (entries.length === 0) return meta;
+    const idToKey = new Map(index.bookmarks.map((b) => [b.id, b.urlKey]));
+    let next: MetaMap | null = null;
+    for (const [id, result] of entries) {
+      const key = idToKey.get(id);
+      if (!key) continue;
+      if (!next) next = { ...meta };
+      next[key] = { ...(next[key] ?? {}), check: result };
+    }
+    return next ?? meta;
+  }, [meta, index, scan.results]);
 
   useEffect(() => {
     void hasHostPermission().then(setHasPerm);
@@ -82,24 +96,13 @@ export function ScanPage() {
   const byStatus = useMemo(() => {
     const groups: Record<string, FlatBookmark[]> = { dead: [], redirected: [], 'needs-review': [], skipped: [], ok: [] };
     for (const b of index.bookmarks) {
-      const entry = meta[b.urlKey];
+      const entry = liveMeta[b.urlKey];
       if (entry?.ignored) continue;
       const st = entry?.check?.status;
       if (st && groups[st]) groups[st].push(b);
     }
     return groups;
-  }, [index, meta]);
-
-  const reasons = useMemo(() => {
-    const set = new Map<string, number>();
-    for (const g of ['dead', 'needs-review'] as Group[]) {
-      for (const b of byStatus[g]) {
-        const code = meta[b.urlKey]?.check?.reasonCode ?? 'unknown';
-        set.set(code, (set.get(code) ?? 0) + 1);
-      }
-    }
-    return [...set.entries()];
-  }, [byStatus, meta]);
+  }, [index, liveMeta]);
 
   const siteDown = useMemo(() => {
     const totalByHost = new Map<string, number>();
@@ -120,8 +123,7 @@ export function ScanPage() {
     return out;
   }, [index, byStatus.dead]);
 
-  const visible = (g: Group) =>
-    byStatus[g].filter((b) => reasonFilter === 'all' || (meta[b.urlKey]?.check?.reasonCode ?? 'unknown') === reasonFilter);
+  const visible = (g: Group) => byStatus[g];
 
   const config = {
     concurrency: settings.scan.concurrency,
@@ -196,7 +198,7 @@ export function ScanPage() {
       void (async () => {
         let count = 0;
         for (const b of targets) {
-          const finalUrl = meta[b.urlKey]?.check?.finalUrl;
+          const finalUrl = liveMeta[b.urlKey]?.check?.finalUrl;
           if (!finalUrl) continue;
           const rec = await updateBookmarkWithRecord(b, { url: finalUrl });
           await pushOp(rec);
@@ -321,54 +323,63 @@ export function ScanPage() {
       >
         <div className="panel">
           {items.map((b) => {
-            const result = meta[b.urlKey]?.check;
+            const result = liveMeta[b.urlKey]?.check;
             return (
-              <div key={b.id} className="row">
-                <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+              <div key={b.id} className="row !items-start">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
                   <input
                     type="checkbox"
                     className="mt-1 accent-[var(--accent)]"
                     checked={selected.has(b.id)}
                     onChange={() => toggle(b.id)}
+                    aria-label={`选择 ${b.title || b.url}`}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{b.title || b.url}</span>
-                    <span className="meta-sep block truncate text-xs text-[var(--text-3)]">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={b.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="在新标签页打开看看"
+                        className="min-w-0 truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
+                      >
+                        {b.title || b.url}
+                      </a>
+                      {g === 'redirected' && result?.finalUrl && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            askConfirm(`把「${b.title || b.url}」的地址改成 ${result.finalUrl}？`, () => {
+                              void (async () => {
+                                const rec = await updateBookmarkWithRecord(b, { url: result.finalUrl! });
+                                await pushOp(rec);
+                                await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+                                await reload();
+                                pushToast('已更新为新地址');
+                              })();
+                            });
+                          }}
+                        >
+                          更新
+                        </button>
+                      )}
+                      {g === 'needs-review' && (
+                        <button type="button" className="btn btn-sm" onClick={() => markUsable(b)}>
+                          其实能用
+                        </button>
+                      )}
+                    </span>
+                    <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
                       <span>{g === 'redirected' ? '网址已搬家' : result?.reasonCode ? reasonLabel(result.reasonCode) : b.url}</span>
                       {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>可能需要 VPN</span> : null}
                       {result?.code ? <span>HTTP {result.code}</span> : null}
                       {g === 'redirected' && result?.finalUrl ? <span>新地址：{result.finalUrl}</span> : null}
                     </span>
                     {g !== 'redirected' && reasonHint(result?.reasonCode) && (
-                      <span className="block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
+                      <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
                     )}
                   </span>
-                </label>
-                <div className="flex shrink-0 items-center gap-2">
-                  {g === 'redirected' && result?.finalUrl && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        askConfirm(`把「${b.title || b.url}」的地址改成 ${result.finalUrl}？`, () => {
-                          void (async () => {
-                            const rec = await updateBookmarkWithRecord(b, { url: result.finalUrl! });
-                            await pushOp(rec);
-                            await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
-                            await reload();
-                            pushToast('已更新为新地址');
-                          })();
-                        });
-                      }}
-                    >
-                      更新
-                    </button>
-                  )}
-                  {g === 'needs-review' && (
-                    <button type="button" className="btn btn-sm" onClick={() => markUsable(b)}>
-                      其实能用
-                    </button>
-                  )}
                 </div>
               </div>
             );
@@ -452,24 +463,6 @@ export function ScanPage() {
             ))}
           </div>
 
-          {reasons.length > 1 && (
-            <label className="flex items-center gap-2 text-xs text-[var(--text-3)]">
-              只看原因
-              <select
-                className="input !w-auto text-sm text-[var(--text)]"
-                value={reasonFilter}
-                onChange={(e) => setReasonFilter(e.target.value)}
-              >
-                <option value="all">全部原因</option>
-                {reasons.map(([code, n]) => (
-                  <option key={code} value={code}>
-                    {reasonLabel(code)}（{n}）
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
           {siteDown.length > 0 && (
             <div className="notice !border-[var(--danger)] text-xs">
               <span>
@@ -503,7 +496,7 @@ export function ScanPage() {
                   {byStatus.skipped.slice(0, 100).map((b) => (
                     <div key={b.id} className="row !py-1.5 text-xs">
                       <span className="truncate">{b.title || b.url}</span>
-                      <span className="shrink-0 text-[var(--text-3)]">{reasonLabel(meta[b.urlKey]?.check?.reasonCode)}</span>
+                      <span className="shrink-0 text-[var(--text-3)]">{reasonLabel(liveMeta[b.urlKey]?.check?.reasonCode)}</span>
                     </div>
                   ))}
                 </div>

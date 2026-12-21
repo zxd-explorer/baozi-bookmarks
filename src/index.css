@@ -67,10 +67,43 @@ body,
 html,
 body {
   overflow-x: clip;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+dialog,
+dialog * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+dialog input,
+dialog textarea,
+dialog [contenteditable="true"],
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 main {
   scrollbar-gutter: stable;
+}
+
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, fill 0.35s ease, stroke 0.35s ease, box-shadow 0.35s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: none !important;
+  }
 }
 
 body {
@@ -81,14 +114,6 @@ body {
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
-  user-select: none;
-  -webkit-user-select: none;
-}
-input,
-textarea,
-[contenteditable="true"] {
-  user-select: text;
-  -webkit-user-select: text;
 }
 
 ::selection {

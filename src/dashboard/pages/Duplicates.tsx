@@ -83,6 +83,31 @@ export function Duplicates() {
     }, true);
   };
 
+  const cleanAll = () => {
+    const toDelete: FlatBookmark[] = [];
+    for (const g of groups) {
+      const keepId = resolveKeepId(g.key, g.bookmarks);
+      for (const b of g.bookmarks) if (b.id !== keepId) toDelete.push(b);
+    }
+    if (toDelete.length === 0) {
+      pushToast('没有可清理的重复书签');
+      return;
+    }
+    const names =
+      toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') +
+      (toDelete.length > 3 ? ` 等 ${toDelete.length} 条` : '');
+    askConfirm(`每组保留 1 条推荐书签，删除其余 ${toDelete.length} 条重复（${names}）？执行前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。`, () => {
+      void (async () => {
+        await snapshotBeforeChange('清理重复书签前');
+        const rec = await deleteBookmarksWithRecord(toDelete);
+        await pushOp(rec);
+        await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: `一键清理重复书签：${rec.summary}` });
+        await reload();
+        pushToast(`已清理 ${toDelete.length} 条重复书签`, { label: '撤销', run: () => void undo(rec.id) });
+      })();
+    }, true);
+  };
+
   return (
     <div className="page">
       <PageHeader title="重复书签" subtitle="同一个网址只留一条">
@@ -99,6 +124,12 @@ export function Duplicates() {
             </button>
           ))}
         </div>
+        {groups.length > 0 && (
+          <button type="button" className="btn btn-sm btn-danger" onClick={cleanAll}>
+            <Trash2 size={13} aria-hidden />
+            一键清理全部重复（{groups.reduce((n, g) => n + g.bookmarks.length - 1, 0)} 条）
+          </button>
+        )}
       </PageHeader>
       <p className="text-xs text-[var(--text-3)]">
         这几条其实是同一个网页，推荐留下带「推荐保留」的那条；删错了可在左侧「恢复与撤销」里点撤销。

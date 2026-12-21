@@ -354,18 +354,23 @@ export function RulesPage() {
           </Section>
 
           <Section title="用一句话整理" action={<span className="text-xs text-[var(--text-3)]">需配置 AI</span>}>
-            <AiNotice />
-            <div className="space-y-3">
-              <input
-                className="input"
-                placeholder="例如：把 github 相关的书签都移到 开发 文件夹"
-                value={nl}
-                onChange={(e) => setNl(e.target.value)}
-              />
-              <button type="button" className="btn" disabled={busy || !aiReady} onClick={() => void previewNl()}>
-                <Sparkles size={14} strokeWidth={1.75} aria-hidden />
-                {busy ? '解析中…' : '解析指令'}
-              </button>
+            <div className="flex flex-col gap-4">
+              <AiNotice />
+              <div className="flex flex-col gap-3">
+                <input
+                  className="input"
+                  placeholder="例如：把 github 相关的书签都移到 开发 文件夹"
+                  value={nl}
+                  onChange={(e) => setNl(e.target.value)}
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" className="btn" disabled={busy || !aiReady} onClick={() => void previewNl()}>
+                    <Sparkles size={14} strokeWidth={1.75} aria-hidden />
+                    {busy ? '解析中…' : '解析指令'}
+                  </button>
+                  <span className="text-xs leading-5 text-[var(--text-3)]">AI 会先给出解析结果和匹配书签，确认后才会执行。</span>
+                </div>
+              </div>
               {nlPreview && (
                 <div className="panel p-4">
                   <div className="text-xs text-[var(--text-3)]">解析结果</div>

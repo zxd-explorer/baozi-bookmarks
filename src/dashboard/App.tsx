@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Monitor, Moon, Search, Sun } from 'lucide-react';
 import { useAppStore } from './store/app';
 import { useUiStore, parseRoute } from './store/ui';
@@ -57,16 +57,30 @@ function useBookmarkWatcher() {
 
 function useTheme() {
   const theme = useAppStore((s) => s.settings.ui.theme);
+  const prevDark = useRef<boolean | null>(null);
+  const timer = useRef<number | undefined>(undefined);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const root = document.documentElement;
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && media.matches);
-      document.documentElement.classList.toggle('dark', dark);
-      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      const changed = prevDark.current !== null && prevDark.current !== dark;
+      if (changed && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        root.classList.add('theme-transition');
+        void root.offsetWidth;
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => root.classList.remove('theme-transition'), 380);
+      }
+      root.classList.toggle('dark', dark);
+      root.style.colorScheme = dark ? 'dark' : 'light';
+      prevDark.current = dark;
     };
     apply();
     media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
+    return () => {
+      media.removeEventListener('change', apply);
+      window.clearTimeout(timer.current);
+    };
   }, [theme]);
 }
 
