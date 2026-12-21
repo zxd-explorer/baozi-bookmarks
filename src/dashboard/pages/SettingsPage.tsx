@@ -4,6 +4,7 @@ import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { useScanStore } from '../store/scan';
 import { STORAGE_KEYS, clearAllStored, setStored } from '../../core/storage';
+import { runThemeReveal } from '../lib/theme-transition';
 import { DEFAULT_SETTINGS } from '../../core/types';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
@@ -80,7 +81,12 @@ export function SettingsPage() {
                     type="button"
                     role="tab"
                     aria-selected={settings.ui.theme === t.id}
-                    onClick={() => patch({ ui: { ...settings.ui, theme: t.id } })}
+                    onClick={(e) => {
+                      runThemeReveal(
+                        () => patch({ ui: { ...settings.ui, theme: t.id } }),
+                        { x: e.clientX, y: e.clientY },
+                      );
+                    }}
                     className="inline-flex items-center gap-1.5"
                   >
                     <Icon size={14} strokeWidth={1.75} aria-hidden />

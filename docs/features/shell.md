@@ -19,3 +19,7 @@
 ## 响应式与移动端
 - `<1024px` 时侧边栏收成左侧抽屉（顶栏汉堡按钮开关，路由切换自动关闭，带遮罩），不写死像素宽度：抽屉 `min(84vw, 280px)`、搜索框 `flex: 1 1 160px`、`<640px` 顶栏换行且搜索框占满一行、主区内边距 12px。
 - 触屏（`hover: none` / `pointer: coarse`）下 `.hover-reveal` 常显（原悬停才出现的重命名/删除/改分类按钮）。
+
+## 主题切换动效
+- 颜色过渡 `html.theme-transition` 0.22s。
+- 支持 View Transitions 的浏览器（Edge/Chrome）在点击主题按钮时以点击坐标为圆心做 `circle()` 圆形揭示（`runThemeReveal`，坐标由 `e.clientX/clientY` 取，默认右上角），过渡 0.32s，结束后清理 `theme-reveal` 类与 CSS 变量；不支持或 `prefers-reduced-motion` 时退回普通 0.22s 颜色过渡。
