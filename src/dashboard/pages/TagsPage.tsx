@@ -54,6 +54,7 @@ export function TagsPage() {
   const [aliasDraft, setAliasDraft] = useState('');
   const [mergeDialog, setMergeDialog] = useState<{ from: string; to: string; name: string } | null>(null);
   const [newTagOpen, setNewTagOpen] = useState(false);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
   const [newTag, setNewTag] = useState('');
   const [preview, setPreview] = useState<TagPreviewRow[] | null>(null);
   const [renamePreview, setRenamePreview] = useState<RenameRow[] | null>(null);
@@ -81,6 +82,21 @@ export function TagsPage() {
     }
     return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [meta, settings.customTags]);
+
+  // 默认只展示 3 行（列数跟随响应式断点，其中一格留给「新建标签」）：超出收进下拉
+  const [tagCols, setTagCols] = useState(4);
+  useEffect(() => {
+    const update = () => {
+      const w = window.innerWidth;
+      setTagCols(w >= 1280 ? 4 : w >= 640 ? 3 : 2);
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  const visibleLimit = tagCols * 3 - 1;
+  const visibleTags = tagCounts.slice(0, visibleLimit);
+  const hiddenTags = tagCounts.slice(visibleLimit);
 
   const untagged = useMemo(
     () => index.bookmarks.filter((b) => b.urlKey && (meta[b.urlKey]?.tags?.length ?? 0) === 0),
@@ -507,6 +523,41 @@ export function TagsPage() {
 
         <Section
           title={`全部标签 ${tagCounts.length} 个`}
+          action={
+            hiddenTags.length > 0 ? (
+              <details
+                className="relative"
+                onToggle={(e) => setHiddenOpen((e.currentTarget as HTMLDetailsElement).open)}
+              >
+                <summary className="btn btn-ghost btn-sm cursor-pointer list-none">
+                  {hiddenOpen ? '收起标签 ▴' : `还有 ${hiddenTags.length} 个标签 ▾`}
+                </summary>
+                <div className="absolute right-0 z-40 mt-1 max-h-64 w-56 overflow-auto rounded-lg border p-1 shadow-xl" style={{ background: 'var(--card)', borderColor: 'var(--border-strong)' }}>
+                  {hiddenTags.map(([name, count]) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-[var(--sub)]"
+                        style={{ color: filterTag === name ? 'var(--accent-ink)' : 'var(--text)' }}
+                        onClick={(e) => {
+                          setFilterTag(filterTag === name ? null : name);
+                          const d = (e.currentTarget as HTMLElement).closest('details');
+                          if (d) d.open = false;
+                        }}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className={`tag-glyph ${tagColorClass(name)} !h-4 !w-4 !text-[9px]`} aria-hidden>
+                            {name.slice(0, 1)}
+                          </span>
+                          <span className="truncate">{name}</span>
+                        </span>
+                      <span className="shrink-0 tabular-nums text-[var(--text-3)]">{count}</span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            ) : undefined
+          }
           className={`origin-top transition-[transform,box-shadow,border-color] duration-[400ms] ease-out ${
             mainScrolled ? 'sticky top-2 z-30 shadow-xl' : ''
           }`}
@@ -516,8 +567,8 @@ export function TagsPage() {
               : { transform: 'scale(1)' }
           }
         >
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-            {tagCounts.map(([name, count]) => {
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tagCols}, minmax(0, 1fr))` }}>
+            {visibleTags.map(([name, count]) => {
               const active = filterTag === name;
               const isDropTarget = dropTagName === name;
               return (
