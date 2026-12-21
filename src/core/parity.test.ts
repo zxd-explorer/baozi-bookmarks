@@ -94,6 +94,21 @@ describe('organize taxonomy', () => {
     expect(buildOrganizePrompt([bm])).not.toContain('secret=1');
     expect(buildOrganizePrompt([bm], false)).toContain('secret=1');
   });
+
+  it('respects requested depth in prompt and parser', () => {
+    const bm = { id: '1', parentId: '10', title: 'T', url: 'https://example.com/a', urlKey: 'k', folderId: '10', folderPath: '开发', folderDepth: 1 };
+    expect(buildOrganizePrompt([bm], true, 2)).toContain('最多 2 层');
+    expect(buildOrganizePrompt([bm], true, 9)).toContain('最多 3 层');
+    const raw = '{"folders":[{"name":"编程","children":[{"name":"前端","children":[{"name":"JS","bookmarkIds":["1"]}],"bookmarkIds":[]}],"bookmarkIds":["2"]}]}';
+    const flat = parseTaxonomy(raw, new Set(['1', '2']), 1);
+    expect(flat[0].children).toEqual([]);
+    expect(flat[0].bookmarkIds).toEqual(['2']);
+    const two = parseTaxonomy(raw, new Set(['1', '2']), 2);
+    expect(two[0].children[0].name).toBe('前端');
+    expect(two[0].children[0].children).toEqual([]);
+    const three = parseTaxonomy(raw, new Set(['1', '2']), 3);
+    expect(three[0].children[0].children[0].name).toBe('JS');
+  });
 });
 
 import { canonicalFolderName, planFolderMerges } from './similar-folders';

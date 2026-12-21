@@ -40,6 +40,7 @@ export function OrganizePage() {
   const askConfirm = useUiStore((s) => s.askConfirm);
   const setRoute = useUiStore((s) => s.setRoute);
   const [scopeId, setScopeId] = useState<string>('all');
+  const [depth, setDepth] = useState<1 | 2 | 3>(2);
   const [busy, setBusy] = useState(false);
   const [taxonomy, setTaxonomy] = useState<TaxonomyNode[] | null>(null);
   const [refineText, setRefineText] = useState('');
@@ -62,7 +63,7 @@ export function OrganizePage() {
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
-    const prompt = buildOrganizePrompt(scopeBookmarks, settings.ai.privacy);
+    const prompt = buildOrganizePrompt(scopeBookmarks, settings.ai.privacy, depth);
     const turnIndex = turns.length;
     setTurns([...turns, { prompt }]);
     const note = (patch: Partial<ChatTurn>) =>
@@ -70,7 +71,7 @@ export function OrganizePage() {
     try {
       const content = await callChat(settings.ai, prompt, controller.signal);
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
-      const nodes = parseTaxonomy(content, allowed);
+      const nodes = parseTaxonomy(content, allowed, depth);
       if (nodes.length === 0) {
         note({ reply: content, summary: '没有解析出可用分类' });
         pushToast('AI 没有返回可用的分类方案');
@@ -104,7 +105,7 @@ export function OrganizePage() {
     const prompt = [
       '这是当前的分类方案 JSON：',
       JSON.stringify(taxonomy),
-      `请按用户要求调整：${refineText}`,
+      `请按用户要求调整（最多 ${depth} 层）：${refineText}`,
       '只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。',
     ].join('\n');
     const turnIndex = turns.length;
@@ -114,7 +115,7 @@ export function OrganizePage() {
     try {
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
       const content = await callChat(settings.ai, prompt, controller.signal);
-      const nodes = parseTaxonomy(content, allowed);
+      const nodes = parseTaxonomy(content, allowed, depth);
       if (nodes.length === 0) {
         note({ reply: content, summary: '没有解析出可用分类' });
         pushToast('AI 没有返回可用方案，换个说法试试');
@@ -237,6 +238,23 @@ export function OrganizePage() {
         )}
         <span className="text-xs text-[var(--text-3)]">共 {scopeBookmarks.length} 条会参与整理（内网地址不会发给 AI）</span>
       </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-[var(--text-3)]">整理成几层</span>
+        <div className="tab-strip" role="tablist" aria-label="整理层数">
+          {([1, 2, 3] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={depth === d}
+              disabled={busy}
+              onClick={() => setDepth(d)}
+            >
+              {d} 层{d === 1 ? '（只分大类）' : d === 2 ? '（大类 + 小类）' : '（再来一层）'}
+            </button>
+          ))}
+        </div>
+      </div>
     </Section>
   );
 
@@ -288,24 +306,24 @@ export function OrganizePage() {
 
         {turns.length > 0 && (
           <Section title="AI 对话过程">
-            <details className="panel" open>
-              <summary className="cursor-pointer select-none px-4 py-2.5 text-xs text-[var(--text-3)]">
-                共 {turns.length} 轮，点开查看发给 AI 的提示词和 AI 返回的内容
+            <details className="panel">
+              <summary className="cursor-pointer select-none px-4 py-2 text-xs text-[var(--text-3)]">
+                AI 对话过程 · {turns.length} 轮（点开查看）
               </summary>
-              <div className="space-y-3 p-4 pt-0">
+              <div className="space-y-1.5 p-3 pt-1">
                 {turns.map((turn, i) => (
-                  <div key={i} className="space-y-2 border-t pt-3 text-xs" style={{ borderColor: 'var(--border)' }}>
+                  <div key={i} className="space-y-1.5 border-t pt-2 text-[11px] leading-5" style={{ borderColor: 'var(--border)' }}>
                     <div className="font-medium text-[var(--text-2)]">第 {i + 1} 轮</div>
                     <div>
                       <div className="text-[var(--text-3)]">发给 AI（提示词）</div>
-                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md p-2 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
+                      <pre className="mt-0.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-md p-1.5 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
                         {turn.prompt}
                       </pre>
                     </div>
                     {turn.reply !== undefined && (
                       <div>
                         <div className="text-[var(--text-3)]">AI 返回</div>
-                        <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md p-2 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
+                        <pre className="mt-0.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-md p-1.5 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
                           {turn.reply || '（空）'}
                         </pre>
                       </div>
