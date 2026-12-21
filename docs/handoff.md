@@ -19,7 +19,7 @@
 ### 1. 多语言（已落地）
 
 - 支持：中文、英文、西班牙语、日语；默认跟随浏览器语言，设置页「界面语言」可覆盖。
-- 实现：`src/core/i18n.ts` + `i18n.{en,es,ja}.ts` 词典（1021 条），无第三方 i18n 库；单测守护词典覆盖与占位符。
+- 实现：`src/core/i18n.ts` + `i18n.{en,es,ja}.ts` 词典（1090 条），无第三方 i18n 库；单测守护词典覆盖与占位符。
 - 后续：新增文案时补三语词条；商店文案（`docs/store/listing.md`）与隐私政策后续可出多语言版本。
 
 ### 2. Chrome / Firefox 扩展
@@ -93,7 +93,7 @@
 
 ## 未完成（集中）
 - **真机手工验收**（用户进行）：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML、拖拽移动、撤销/恢复。
-- **正式发版**：验收后确认版本号与 tag（当前 `v0.3.0-rc1`），提交商店审核；隐私政策 `docs/store/privacy-policy.html` 需托管为可访问 URL（如 GitHub Pages）。
+- **正式发版**：验收后打 `v0.4.0` tag 并提交商店审核；隐私政策已托管 GitHub Pages（https://zxd-explorer.github.io/baozi-privacy/），需把该 URL 填进 `docs/store/partner-center-copy.md` 的 `<PRIVACY_POLICY_URL>` 与商店后台。
 - **低优先级 backlog**：
   - 侧栏徽标加 `title` / `aria-label` 说明
   - >20k 书签增量索引、拼音首字母匹配（代码中已有 shortcut 标注）
@@ -108,6 +108,7 @@
 - [ ] 真实扩展手工验收（扫描权限与结果、AI 测试连接、导入 HTML、拖拽、撤销/恢复）
 - [x] `src/dev/mockChrome.ts` 不进入生产构建；`manifest.json` 无 `key`/`update_url`，`history`/`<all_urls>` 为 optional
 - [x] 提交改动并打 `v0.3.0-rc1` tag
+- [ ] 0.4.0 改动已提交并推送（`b95e114`）；待验收后打 `v0.4.0` tag
 
 ### 视觉与资产
 - [x] 左上角为带边框的「包子」文字框（`BaoziLogo.tsx`）；扩展图标为橙底圆角框 +「包子」PNG（`npm run icons`）
@@ -118,7 +119,8 @@
 ### 商店文案与合规
 - [x] 商店文案：`docs/store/listing.md`
 - [x] 隐私政策：`docs/store/privacy-policy.md` + 自包含单文件 `docs/store/privacy-policy.html`（图标已内联，可直接上传托管）
-- [ ] 隐私政策托管为公开可访问 URL（如 GitHub Pages），填到商店后台
+- [x] 隐私政策托管为公开可访问 URL：https://zxd-explorer.github.io/baozi-privacy/（已可访问 200）
+- [ ] 把隐私政策 URL 填进 `docs/store/partner-center-copy.md` 与商店后台
 - [x] 权限说明与隐私披露见 `docs/store/listing.md`
 
 ## 已知坑 / 约束
@@ -132,7 +134,7 @@
 - 文档只维护 3 个文件 + `docs/store/`；改行为同步 `docs/contracts.md`，改状态/坑/待办同步本文件，不新增零散 md。
 
 ## 最近 10 条记录
-0. **界面多语言**：新增 `core/i18n.ts` 四语（中/英/西/日）方案，默认跟随浏览器语言，设置页可切换；全站 40+ 文件文案改为 `t()`/`tn()`；日期与数字改用 `localeTag()`；新增 1021 条三语词典与 i18n 单测；`AGENTS.md` 增加版本号规则
+0. **界面多语言**：新增 `core/i18n.ts` 四语（中/英/西/日）方案，默认跟随浏览器语言，设置页可切换；全站 40+ 文件文案改为 `t()`/`tn()`；日期与数字改用 `localeTag()`；新增 1090 条三语词典（含模板化拼接补全）与 i18n 单测；`AGENTS.md` 增加版本号规则
 1. **商店素材重拍**：按最终 UI 重新生成 6 张 1280×800 截图（总览/链接检查/全部书签/标签/文件夹/使用指南）与 440×280、1400×560 宣传图；同步 handoff 清单
 2. **文档收敛**：`docs/features/*` 合并为 `docs/contracts.md`，两份 ADR 并入 `docs/architecture.md`，`release-checklist`/`perf-baseline` 有效内容并入本文件；删除 `docs/README.md`、`specs/`、`superpowers/`、`features/`、`decisions/`；修正导航 18 项、规则 `urlContains`、标签缩放 1.02、标签改名站内弹窗、包体与测试数等冲突；同步 `AGENTS.md`/`README.md`/`listing.md`
 3. **代码优化（不依赖 git 历史）**：核心 `url/url-clean/flatten/dedupe/bookmarks-view/changes/search/organize/providers` 去重复解析与循环内查找、流式回退 JSON/尾行修复、`estimateTokens` 改 code point 判断、`mergeTags` 抽取；扫描结果按 50ms 批量写入并缓存 id→key、`cancel` 可等待；标签批量写入不再逐条复制 meta，标签改名改用站内弹窗并抽出重复改写逻辑；智能整理范围计数/行统计/目标查找优化；规则命中数预计算；历史读取并发 6 + 节流进度；导入进度节流并 memo 重计算；侧栏最早书签按需计算；恢复出厂去掉 setTimeout 补丁；抽共享主题常量；删除未使用导出/样式，合并触屏媒体查询
