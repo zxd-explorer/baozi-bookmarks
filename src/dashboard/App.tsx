@@ -175,10 +175,27 @@ function TopbarScan() {
   );
 }
 
-function TopbarStatus() {
+function TopbarScore() {
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
   const setRoute = useUiStore((s) => s.setRoute);
+  const score = useMemo(() => computeOverviewData(index, meta).score, [index, meta]);
+  return (
+    <button
+      type="button"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs transition-colors hover:bg-[var(--sub)]"
+      style={{ borderColor: 'var(--border)', color: 'var(--text-2)' }}
+      title="查看总览"
+      onClick={() => setRoute('overview')}
+    >
+      <Activity size={13} strokeWidth={1.75} aria-hidden />
+      整理度 <b className="tabular-nums text-[var(--text)]">{score}</b>
+    </button>
+  );
+}
+
+function TopbarLastScan() {
+  const meta = useAppStore((s) => s.meta);
   const lastScan = useMemo(() => {
     let max = 0;
     for (const e of Object.values(meta)) {
@@ -187,25 +204,11 @@ function TopbarStatus() {
     }
     return max;
   }, [meta]);
-  const score = useMemo(() => computeOverviewData(index, meta).score, [index, meta]);
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs text-[var(--text-3)]">
-      <span>
-        {lastScan > 0
-          ? `上次扫描 ${new Date(lastScan).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
-          : '还没扫描过'}
-      </span>
-      <button
-        type="button"
-        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-colors hover:bg-[var(--sub)]"
-        style={{ borderColor: 'var(--border)', color: 'var(--text-2)' }}
-        title="查看总览"
-        onClick={() => setRoute('overview')}
-      >
-        <Activity size={13} strokeWidth={1.75} aria-hidden />
-        整理度 <b className="tabular-nums text-[var(--text)]">{score}</b>
-      </button>
-      <TopbarScan />
+    <div className="min-w-0 truncate text-xs text-[var(--text-3)]">
+      {lastScan > 0
+        ? `上次扫描 ${new Date(lastScan).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+        : '还没扫描过'}
     </div>
   );
 }
@@ -238,8 +241,10 @@ export function App() {
           className="flex items-center justify-between gap-4 border-b px-8 py-3"
           style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
         >
-          <TopbarStatus />
-          <div className="flex items-center gap-2">
+          <TopbarLastScan />
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <TopbarScore />
+            <TopbarScan />
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
