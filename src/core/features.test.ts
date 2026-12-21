@@ -160,6 +160,43 @@ describe('ai providers', () => {
     );
   });
 
+  it('streams sse deltas and falls back when server returns plain json', async () => {
+    const sse = [
+      'data: {"choices":[{"delta":{"content":"你"}}]}',
+      '',
+      'data: {"choices":[{"delta":{"content":"好"}}]}',
+      'data: [DONE]',
+    ].join('\n');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(sse, { status: 200 })));
+    const deltas: string[] = [];
+    const text = await callChat(
+      { baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true },
+      'hi',
+      undefined,
+      (c) => deltas.push(c),
+    );
+    expect(text).toBe('你好');
+    expect(deltas).toEqual(['你', '好']);
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string) as { stream?: boolean };
+    expect(body.stream).toBe(true);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ choices: [{ message: { content: '完整回复' } }] }), { status: 200 }),
+      ),
+    );
+    const fallbackDeltas: string[] = [];
+    const fallback = await callChat(
+      { baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true },
+      'hi',
+      undefined,
+      (c) => fallbackDeltas.push(c),
+    );
+    expect(fallback).toBe('完整回复');
+    expect(fallbackDeltas).toEqual(['完整回复']);
+  });
+
   it('keeps user abort as AbortError and times out stalled requests', async () => {
     vi.stubGlobal(
       'fetch',

@@ -245,7 +245,7 @@ function chatSignal(timeoutMs: number, signal?: AbortSignal): { signal: AbortSig
   };
 }
 
-export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSignal): Promise<string> {
+export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSignal, onDelta?: (chunk: string) => void): Promise<string> {
   const baseUrl = cfg.baseUrl.trim();
   const apiKey = cfg.apiKey.trim();
   const model = cfg.model.trim();
@@ -261,6 +261,7 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
       body: JSON.stringify({
         model,
         temperature: 0.2,
+        stream: Boolean(onDelta),
         messages: [{ role: 'user', content: prompt }],
       }),
       signal: requestSignal,
@@ -268,6 +269,47 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       throw aiHttpError(res.status, body);
+    }
+    if (onDelta && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let content = '';
+      let sawEvent = false;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() ?? '';
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[] };
+            sawEvent = true;
+            const piece = chunk.choices?.[0]?.delta?.content;
+            if (piece) {
+              content += piece;
+              onDelta(piece);
+            }
+          } catch {
+            // 忽略非 JSON 行
+          }
+        }
+      }
+      if (sawEvent) {
+        if (!content) throw new Error('AI 返回内容为空');
+        return content;
+      }
+      // 服务端忽略了 stream，把已读内容当 JSON 解析
+      const data = JSON.parse(buf) as { choices?: { message?: { content?: string } }[] };
+      const fallback = data.choices?.[0]?.message?.content;
+      if (!fallback) throw new Error('AI 返回内容为空');
+      onDelta(fallback);
+      return fallback;
     }
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
     const content = data.choices?.[0]?.message?.content;
@@ -285,6 +327,8 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
     cleanup();
   }
 }
+
+
 
 export function applyTags(meta: Record<string, MetaEntry>, urlKey: string, tags: string[]): Record<string, MetaEntry> {
   const entry = meta[urlKey] ?? {};

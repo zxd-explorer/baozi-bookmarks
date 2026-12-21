@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore, type OrganizeTurn } from '../store/ui';
 import { callChat } from '../../core/ai/providers';
@@ -64,7 +64,10 @@ export function OrganizePage() {
   const turns = useUiStore((s) => s.organizeTurns);
   const pushTurn = useUiStore((s) => s.pushOrganizeTurn);
   const patchTurn = useUiStore((s) => s.patchOrganizeTurn);
+  const appendOrganizeTurn = useUiStore((s) => s.appendOrganizeTurn);
   const clearTurns = useUiStore((s) => s.clearOrganizeTurns);
+  const appendTurnRef = useRef(appendOrganizeTurn);
+  appendTurnRef.current = appendOrganizeTurn;
   const [scopeId, setScopeId] = useState<string>('all');
   const [generatedDepth, setGeneratedDepth] = useState<1 | 2 | 3>(2);
   const [viewDepth, setViewDepth] = useState<1 | 2 | 3>(2);
@@ -111,6 +114,17 @@ export function OrganizePage() {
     () => coverage.unclassified.map((id) => bookmarksById.get(id)).filter((b): b is NonNullable<typeof b> => Boolean(b)),
     [coverage.unclassified, bookmarksById],
   );
+  const groupedPreview = useMemo(() => {
+    const map = new Map<string, { root: string; count: number; rows: PlanRow[] }>();
+    for (const r of viewRows) {
+      const root = r.path.split('/')[0];
+      const g = map.get(root) ?? { root, count: 0, rows: [] };
+      g.rows.push(r);
+      g.count += r.bookmarkIds.length;
+      map.set(root, g);
+    }
+    return [...map.values()];
+  }, [viewRows]);
 
   const resetPlan = () => {
     setTaxonomy(null);
@@ -147,8 +161,10 @@ export function OrganizePage() {
     try {
       if (!tooBig) {
         const prompt = fullPrompt;
-        const turn = pushTurn({ prompt });
-        const content = await callChat(settings.ai, prompt, controller.signal);
+        const turn = pushTurn({ prompt, reply: '' });
+        const content = await callChat(settings.ai, prompt, controller.signal, (chunk) =>
+          appendTurnRef.current(turn, chunk),
+        );
         const allowed = new Set(scopeBookmarks.map((b) => b.id));
         const nodes = parseTaxonomy(content, allowed, depth);
         if (nodes.length === 0) {
@@ -169,8 +185,10 @@ export function OrganizePage() {
         // 两阶段：先抽样定分类树，再分批分配
         const sample = sampleForTaxonomy(scopeBookmarks);
         const taxPrompt = buildTaxonomyPrompt(sample, settings.ai.privacy, depth);
-        const taxTurn = pushTurn({ prompt: taxPrompt });
-        const taxContent = await callChat(settings.ai, taxPrompt, controller.signal);
+        const taxTurn = pushTurn({ prompt: taxPrompt, reply: '' });
+        const taxContent = await callChat(settings.ai, taxPrompt, controller.signal, (chunk) =>
+          appendTurnRef.current(taxTurn, chunk),
+        );
         const nodes = parseTaxonomy(taxContent, new Set(), depth);
         if (nodes.length === 0) {
           patchTurn(taxTurn, { reply: taxContent, summary: '没有解析出可用分类树' });
@@ -187,8 +205,10 @@ export function OrganizePage() {
           const batch = scopeBookmarks.slice(i, i + ORGANIZE_BATCH_SIZE);
           setProgress(`分配中 ${Math.min(scopeBookmarks.length, i + ORGANIZE_BATCH_SIZE)}/${scopeBookmarks.length}`);
           const assignPrompt = buildAssignPrompt(batch, paths, settings.ai.privacy);
-          const assignTurn = pushTurn({ prompt: assignPrompt });
-          const content = await callChat(settings.ai, assignPrompt, controller.signal);
+          const assignTurn = pushTurn({ prompt: assignPrompt, reply: '' });
+          const content = await callChat(settings.ai, assignPrompt, controller.signal, (chunk) =>
+            appendTurnRef.current(assignTurn, chunk),
+          );
           const part = parseAssignments(content, allowed, new Set(paths));
           Object.assign(assignments, part);
           patchTurn(assignTurn, { reply: content, summary: `本批分配 ${Object.keys(part).length} 条` });
@@ -232,9 +252,11 @@ export function OrganizePage() {
       `请按用户要求调整（只调整分类结构，最多 ${viewDepth} 层，不要新增书签 id）：${refineText}`,
       '只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。',
     ].join('\n');
-    const turn = pushTurn({ prompt });
+    const turn = pushTurn({ prompt, reply: '' });
     try {
-      const content = await callChat(settings.ai, prompt, controller.signal);
+      const content = await callChat(settings.ai, prompt, controller.signal, (chunk) =>
+        appendTurnRef.current(turn, chunk),
+      );
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
       const nodes = parseTaxonomy(content, allowed, viewDepth);
       if (nodes.length === 0) {
@@ -485,25 +507,27 @@ export function OrganizePage() {
           >
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span>
-                  已归类 {coverage.classified} / {scopeBookmarks.length} 条
-                  {coverage.unclassified.length > 0 && (
-                    <button
-                      type="button"
-                      className="ml-2 underline underline-offset-2"
-                      style={{ color: 'var(--warn)' }}
-                      onClick={() => setShowUncovered((v) => !v)}
-                    >
-                      未归类 {coverage.unclassified.length} 条（{showUncovered ? '收起' : '点开查看'}）
-                    </button>
-                  )}
-                </span>
+                <span className="badge badge-ok">已归类 {coverage.classified} / {scopeBookmarks.length}</span>
+                {coverage.unclassified.length > 0 && (
+                  <button
+                    type="button"
+                    className="badge"
+                    style={{ color: 'var(--warn)', border: '1px solid var(--amber)' }}
+                    onClick={() => setShowUncovered((v) => !v)}
+                  >
+                    未归类 {coverage.unclassified.length} 条 {showUncovered ? '收起' : '查看'}
+                  </button>
+                )}
                 {projected && projected.lifted > 0 && (
-                  <span style={{ color: 'var(--warn)' }}>
-                    已按 {viewDepth} 层压平，上提 {projected.lifted} 条书签
+                  <span className="badge" style={{ color: 'var(--warn)', border: '1px solid var(--amber)' }}>
+                    已按 {viewDepth} 层压平，上提 {projected.lifted} 条
                   </span>
                 )}
-                {depthNote && <span style={{ color: 'var(--warn)' }}>{depthNote}</span>}
+                {depthNote && (
+                  <span className="badge" style={{ color: 'var(--warn)', border: '1px solid var(--amber)' }}>
+                    {depthNote}
+                  </span>
+                )}
               </div>
               {showUncovered && uncovered.length > 0 && (
                 <div className="panel max-h-40 overflow-auto p-2 text-xs">
@@ -515,19 +539,7 @@ export function OrganizePage() {
                   {uncovered.length > 50 && <div className="text-[var(--text-3)]">…另有 {uncovered.length - 50} 条</div>}
                 </div>
               )}
-              <div className="flex flex-wrap gap-2">
-                <input
-                  className="input max-w-72"
-                  placeholder="不满意？输入调整要求，例如：把设计合并到工具"
-                  value={refineText}
-                  onChange={(e) => setRefineText(e.target.value)}
-                />
-                <button type="button" className="btn btn-sm" disabled={busy || !refineText.trim()} onClick={() => void refine()}>
-                  {busy ? '调整中…' : '让 AI 调整方案'}
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-[var(--text-3)]">预览层数</span>
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="tab-strip" role="tablist" aria-label="预览层数">
                   {([1, 2, 3] as const).map((d) => (
                     <button
@@ -542,101 +554,127 @@ export function OrganizePage() {
                     </button>
                   ))}
                 </div>
+                <input
+                  className="input max-w-72"
+                  placeholder="不满意？输入调整要求，例如：把设计合并到工具"
+                  value={refineText}
+                  onChange={(e) => setRefineText(e.target.value)}
+                />
+                <button type="button" className="btn btn-sm" disabled={busy || !refineText.trim()} onClick={() => void refine()}>
+                  {busy ? '调整中…' : '让 AI 调整'}
+                </button>
               </div>
-              {(showAll ? viewRows : viewRows.slice(0, 30)).map((r) => (
-                <div key={r.path} className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2">
-                    {editingPath === r.path ? (
-                      <>
-                        <input
-                          className="input max-w-52"
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          autoFocus
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            if (!rows) return;
-                            setRows(renamePlanPath(rows, r.path, editName));
-                            setEditingPath(null);
-                          }}
-                        >
-                          保存
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => setEditingPath(null)}>
-                          取消
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-sm font-medium">{r.path}</span>
-                        <button
-                          type="button"
-                          className="text-xs underline underline-offset-2 text-[var(--text-3)] hover:text-[var(--text)]"
-                          onClick={() => {
-                            setEditingPath(r.path);
-                            setEditName(r.path.split('/').pop() ?? '');
-                          }}
-                        >
-                          改名
-                        </button>
-                        <button
-                          type="button"
-                          className="text-xs underline underline-offset-2 text-[var(--text-3)] hover:text-[var(--text)]"
-                          onClick={() => {
-                            setMergeFrom(r.path);
-                            setMergeTarget('');
-                          }}
-                        >
-                          合并到…
-                        </button>
-                        <button
-                          type="button"
-                          className="text-xs underline underline-offset-2 text-[var(--text-3)] hover:text-[var(--text)]"
-                          onClick={() => rows && setRows(removePlanPath(rows, r.path))}
-                        >
-                          删除
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  <span className="text-xs text-[var(--text-3)]">{r.bookmarkIds.length} 条</span>
-                  {mergeFrom === r.path && (
-                    <div className="flex w-full flex-wrap items-center gap-2 border-t pt-2 text-xs" style={{ borderColor: 'var(--border)' }}>
-                      <select className="input max-w-52" value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)}>
-                        <option value="">选择目标分类</option>
-                        {viewRows
-                          .filter((x) => x.path !== r.path)
-                          .map((x) => (
-                            <option key={x.path} value={x.path}>
-                              {x.path}
-                            </option>
-                          ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={!mergeTarget}
-                        onClick={() => {
-                          if (!rows) return;
-                          setRows(mergePlanPath(rows, r.path, mergeTarget));
-                          setMergeFrom(null);
-                        }}
-                      >
-                        确认合并
-                      </button>
-                      <button type="button" className="btn btn-sm" onClick={() => setMergeFrom(null)}>
-                        取消
-                      </button>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {(showAll ? groupedPreview : groupedPreview.slice(0, 12)).map((g) => (
+                  <div key={g.root} className="panel p-3">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold">{g.root}</span>
+                      <span className="shrink-0 text-xs text-[var(--text-3)]">{g.count} 条</span>
                     </div>
-                  )}
-                </div>
-              ))}
-              {!showAll && viewRows.length > 30 && (
+                    <div className="space-y-0.5">
+                      {g.rows.map((r) => (
+                        <div key={r.path} className="group flex items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-[var(--sub)]">
+                          {editingPath === r.path ? (
+                            <>
+                              <input
+                                className="input !min-h-7 !py-0.5 max-w-36 text-xs"
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                autoFocus
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-sm !min-h-7 !px-1.5"
+                                onClick={() => {
+                                  if (!rows) return;
+                                  setRows(renamePlanPath(rows, r.path, editName));
+                                  setEditingPath(null);
+                                }}
+                              >
+                                保存
+                              </button>
+                              <button type="button" className="btn btn-sm !min-h-7 !px-1.5" onClick={() => setEditingPath(null)}>
+                                取消
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <span className="min-w-0 flex-1 truncate" title={r.path}>
+                                {r.path === g.root ? '（直接放在大类）' : r.path.slice(g.root.length + 1)}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-[var(--text-3)]">{r.bookmarkIds.length}</span>
+                              <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                                <button
+                                  type="button"
+                                  className="icon-btn !h-6 !w-6"
+                                  aria-label={`重命名 ${r.path}`}
+                                  title="重命名"
+                                  onClick={() => {
+                                    setEditingPath(r.path);
+                                    setEditName(r.path.split('/').pop() ?? '');
+                                  }}
+                                >
+                                  <Pencil size={12} strokeWidth={1.75} aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-btn !h-6 !w-6"
+                                  aria-label={`合并 ${r.path}`}
+                                  title="合并到其他分类"
+                                  onClick={() => {
+                                    setMergeFrom(r.path);
+                                    setMergeTarget('');
+                                  }}
+                                >
+                                  <Merge size={12} strokeWidth={1.75} aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-btn !h-6 !w-6"
+                                  aria-label={`删除 ${r.path}`}
+                                  title="删除这个分类（书签保留，稍后兜底）"
+                                  onClick={() => rows && setRows(removePlanPath(rows, r.path))}
+                                >
+                                  <Trash2 size={12} strokeWidth={1.75} aria-hidden />
+                                </button>
+                              </span>
+                            </>
+                          )}
+                          {mergeFrom === r.path && (
+                            <div className="flex w-full items-center gap-1 pt-1">
+                              <select className="input !min-h-7 max-w-36 text-xs" value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)}>
+                                <option value="">选择目标分类</option>
+                                {viewRows
+                                  .filter((x) => x.path !== r.path)
+                                  .map((x) => (
+                                    <option key={x.path} value={x.path}>
+                                      {x.path}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="btn btn-sm !min-h-7 !px-1.5"
+                                disabled={!mergeTarget}
+                                onClick={() => {
+                                  if (!rows) return;
+                                  setRows(mergePlanPath(rows, r.path, mergeTarget));
+                                  setMergeFrom(null);
+                                }}
+                              >
+                                合并
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {!showAll && groupedPreview.length > 12 && (
                 <button type="button" className="btn btn-sm" onClick={() => setShowAll(true)}>
-                  显示全部 {viewRows.length} 个分类
+                  显示全部 {groupedPreview.length} 个分类
                 </button>
               )}
               <div className="flex flex-wrap items-center gap-3 border-t pt-3 text-xs" style={{ borderColor: 'var(--border)' }}>
@@ -739,9 +777,12 @@ export function OrganizePage() {
                     </div>
                     {turn.reply !== undefined && (
                       <div>
-                        <div className="text-[var(--text-3)]">AI 返回</div>
+                        <div className="flex items-center justify-between text-[var(--text-3)]">
+                          <span>AI 返回</span>
+                          {busy && turn.reply.length === 0 ? null : <span className="tabular-nums">{turn.reply.length} 字</span>}
+                        </div>
                         <pre className="mt-0.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-md p-1.5 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
-                          {turn.reply || '（空）'}
+                          {turn.reply || '…'}
                         </pre>
                       </div>
                     )}

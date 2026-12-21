@@ -102,6 +102,7 @@ export interface UiState {
   dismissToast: (id: number) => void;
   pushOrganizeTurn: (turn: OrganizeTurn) => number;
   patchOrganizeTurn: (index: number, patch: Partial<OrganizeTurn>) => void;
+  appendOrganizeTurn: (index: number, chunk: string) => void;
   clearOrganizeTurns: () => void;
   askConfirm: (text: string, onOk: () => void, danger?: boolean) => void;
   closeConfirm: () => void;
@@ -147,6 +148,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   patchOrganizeTurn: (index, patch) =>
     set({ organizeTurns: get().organizeTurns.map((t, i) => (i === index ? { ...t, ...patch } : t)) }),
+  appendOrganizeTurn: (index, chunk) =>
+    set({
+      organizeTurns: get().organizeTurns.map((t, i) => (i === index ? { ...t, reply: (t.reply ?? '') + chunk } : t)),
+    }),
   clearOrganizeTurns: () => set({ organizeTurns: [] }),
   askConfirm: (text, onOk, danger = false) => set({ confirm: { text, onOk, danger } }),
   closeConfirm: () => set({ confirm: null }),
