@@ -7,28 +7,171 @@ export interface TaxonomyNode {
   bookmarkIds: string[];
 }
 
+export interface PlanRow {
+  path: string;
+  bookmarkIds: string[];
+}
+
+export const ORGANIZE_TOKEN_BUDGET = 30_000;
+export const ORGANIZE_BATCH_SIZE = 200;
+export const ORGANIZE_SAMPLE_SIZE = 100;
+const MAX_DEPTH = 3;
+
+function clampDepth(depth: number): number {
+  return Math.min(MAX_DEPTH, Math.max(1, Math.trunc(depth) || 1));
+}
+
+/** 粗略估算 token：中文约 1 字 1 token，其余约 4 字符 1 token。 */
+export function estimateTokens(text: string): number {
+  let n = 0;
+  for (const ch of text) n += /[\u3400-\u9fff\uF900-\uFAFF]/.test(ch) ? 1 : 0.28;
+  return Math.max(1, Math.ceil(n));
+}
+
+/** 书签行：隐私开时只发标题和域名（不含路径/参数）；关时发完整网址。 */
+export function bookmarkLine(b: { id: string; title: string; url: string }, privacy = true): string {
+  if (!privacy) return `${b.id} | ${b.title} | ${b.url}`;
+  const safe = aiSafeUrl(b.url, privacy) ?? redactUrl(b.url);
+  let host = safe;
+  try {
+    host = new URL(safe).host;
+  } catch {
+    // 非法网址保留原样
+  }
+  return `${b.id} | ${b.title} | ${host}`;
+}
+
 export function buildOrganizePrompt(bookmarks: FlatBookmark[], privacy = true, depth = 3): string {
-  const maxDepth = Math.min(3, Math.max(1, Math.trunc(depth) || 1));
+  const maxDepth = clampDepth(depth);
   const lines = aiEligible(bookmarks)
-    .slice(0, 300)
-    .map((b) => `${b.id} | ${b.title} | ${aiSafeUrl(b.url, privacy) ?? redactUrl(b.url)} | ${b.folderPath}`)
+    .map((b) => bookmarkLine(b, privacy))
     .join('\n');
   return [
     '你是一个书签整理助手。请把下面的书签按主题重新整理成清晰的分类体系。',
     `要求：一级分类最多 6 个，最多 ${maxDepth} 层，总分类数不超过 30 个；每个书签最多分到一个分类；分类名用中文或通用英文术语，不要写整句话。`,
-    '只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[],"bookmarkIds":["id1"]}],"bookmarkIds":[]}]}，不要输出其他内容。',
-    '书签格式：id | 标题 | 网址 | 所在目录',
+    '只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[],"bookmarkIds":["id1"]}],"bookmarkIds":[]}]}，不要输出任何其他内容。',
+    '书签格式：id | 标题 | 网址',
     '',
     lines,
   ].join('\n');
+}
+
+/** 两阶段第一步：抽样书签只设计分类树，不分配书签。 */
+export function sampleForTaxonomy(bookmarks: FlatBookmark[], max = ORGANIZE_SAMPLE_SIZE): FlatBookmark[] {
+  const eligible = aiEligible(bookmarks);
+  if (eligible.length <= max) return eligible;
+  const groups = new Map<string, FlatBookmark[]>();
+  for (const b of eligible) {
+    let key = b.folderPath || '';
+    try {
+      key = `${key}|${new URL(b.url).host}`;
+    } catch {
+      // 非法网址按目录分组
+    }
+    const list = groups.get(key) ?? [];
+    list.push(b);
+    groups.set(key, list);
+  }
+  const out: FlatBookmark[] = [];
+  const lists = [...groups.values()];
+  let i = 0;
+  while (out.length < max) {
+    let added = false;
+    for (const list of lists) {
+      const item = list[i];
+      if (item) {
+        out.push(item);
+        added = true;
+        if (out.length >= max) break;
+      }
+    }
+    if (!added) break;
+    i++;
+  }
+  return out;
+}
+
+export function buildTaxonomyPrompt(sample: FlatBookmark[], privacy = true, depth = 3): string {
+  const maxDepth = clampDepth(depth);
+  const lines = aiEligible(sample)
+    .map((b) => bookmarkLine(b, privacy))
+    .join('\n');
+  return [
+    '你是一个书签整理助手。请根据下面的抽样书签设计一套主题分类树（先不分配书签）。',
+    `要求：一级分类最多 6 个，最多 ${maxDepth} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。`,
+    '只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[]}]}]}，不要输出任何其他内容。',
+    '抽样书签格式：id | 标题 | 网址',
+    '',
+    lines,
+  ].join('\n');
+}
+
+/** 两阶段第二步：把一批书签分配到已有分类路径。 */
+export function buildAssignPrompt(items: FlatBookmark[], paths: string[], privacy = true): string {
+  const lines = aiEligible(items)
+    .map((b) => bookmarkLine(b, privacy))
+    .join('\n');
+  return [
+    '把下面的书签分配到已有分类路径中，每条书签选一个最合适的路径；不确定就留空，不要发明新路径。',
+    `可选路径：${paths.join('；')}`,
+    '只输出 JSON 数组：[{"id":"id1","path":"编程/前端"}]，不要输出任何其他内容。',
+    '书签格式：id | 标题 | 网址',
+    '',
+    lines,
+  ].join('\n');
+}
+
+export function parseAssignments(text: string, allowedIds: Set<string>, paths: Set<string>): Record<string, string> {
+  const raw = extractJson(text, '[', ']');
+  if (!raw) return {};
+  try {
+    const arr = JSON.parse(raw) as { id?: unknown; path?: unknown }[];
+    if (!Array.isArray(arr)) return {};
+    const out: Record<string, string> = {};
+    for (const it of arr) {
+      if (typeof it.id !== 'string' || typeof it.path !== 'string') continue;
+      if (!allowedIds.has(it.id)) continue;
+      const path = it.path.trim();
+      if (!paths.has(path)) continue;
+      if (!(it.id in out)) out[it.id] = path;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function allFolderPaths(nodes: TaxonomyNode[], parent = ''): string[] {
+  const out: string[] = [];
+  for (const n of nodes) {
+    const path = parent ? `${parent}/${n.name}` : n.name;
+    out.push(path);
+    out.push(...allFolderPaths(n.children, path));
+  }
+  return out;
+}
+
+export function planFromAssignments(nodes: TaxonomyNode[], assignments: Record<string, string>): PlanRow[] {
+  const paths = allFolderPaths(nodes);
+  const pathSet = new Set(paths);
+  const byPath = new Map<string, string[]>();
+  for (const [id, path] of Object.entries(assignments)) {
+    if (!pathSet.has(path)) continue;
+    const list = byPath.get(path) ?? [];
+    if (!list.includes(id)) list.push(id);
+    byPath.set(path, list);
+  }
+  return paths
+    .map((path) => ({ path, bookmarkIds: byPath.get(path) ?? [] }))
+    .filter((r) => r.bookmarkIds.length > 0);
 }
 
 function normalizeName(name: string): string {
   return name.trim().slice(0, 30);
 }
 
-export function parseTaxonomy(text: string, allowedIds: Set<string>, maxDepth = 3): TaxonomyNode[] {
-  const depthLimit = Math.min(3, Math.max(1, Math.trunc(maxDepth) || 1));
+export function parseTaxonomy(text: string, allowedIds: Set<string>, maxDepth = MAX_DEPTH): TaxonomyNode[] {
+  const depthLimit = clampDepth(maxDepth);
   const raw = extractJson(text, '{', '}');
   if (!raw) return [];
   try {
@@ -84,4 +227,108 @@ export function flattenTaxonomyPaths(nodes: TaxonomyNode[], parent = ''): { path
     out.push(...flattenTaxonomyPaths(n.children, path));
   }
   return out;
+}
+
+function mergeRows(rows: PlanRow[]): PlanRow[] {
+  const map = new Map<string, string[]>();
+  for (const r of rows) {
+    const list = map.get(r.path) ?? [];
+    for (const id of r.bookmarkIds) if (!list.includes(id)) list.push(id);
+    map.set(r.path, list);
+  }
+  return [...map.entries()]
+    .map(([path, bookmarkIds]) => ({ path, bookmarkIds }))
+    .filter((r) => r.bookmarkIds.length > 0);
+}
+
+/** 把方案压到指定层数：超层路径截到前 depth 段并合并书签。 */
+export function projectPlan(rows: PlanRow[], depth: number): { rows: PlanRow[]; lifted: number } {
+  const d = clampDepth(depth);
+  let lifted = 0;
+  const out: PlanRow[] = [];
+  for (const r of rows) {
+    const parts = r.path.split('/').filter(Boolean);
+    const short = parts.length > d;
+    const path = parts.slice(0, d).join('/') || r.path;
+    if (short) lifted += r.bookmarkIds.length;
+    out.push({ path, bookmarkIds: r.bookmarkIds });
+  }
+  return { rows: mergeRows(out), lifted };
+}
+
+export function coverageOf(rows: PlanRow[], allIds: string[]): { classified: number; unclassified: string[] } {
+  const covered = new Set<string>();
+  for (const r of rows) for (const id of r.bookmarkIds) covered.add(id);
+  const unclassified = allIds.filter((id) => !covered.has(id));
+  return { classified: allIds.length - unclassified.length, unclassified };
+}
+
+/** 本地兜底：未归类的按标题/网址匹配已有分类名，匹配不到放进「其他」。 */
+export function fillUnassigned(
+  rows: PlanRow[],
+  bookmarks: { id: string; title: string; url: string }[],
+): PlanRow[] {
+  const covered = new Set<string>();
+  for (const r of rows) for (const id of r.bookmarkIds) covered.add(id);
+  const missing = bookmarks.filter((b) => !covered.has(b.id));
+  if (missing.length === 0) return rows;
+  const out = rows.map((r) => ({ path: r.path, bookmarkIds: [...r.bookmarkIds] }));
+  const names = out.map((r) => ({ path: r.path, name: r.path.split('/').pop() ?? '' }));
+  const others: string[] = [];
+  for (const b of missing) {
+    let hay = `${b.title} ${b.url}`.toLowerCase();
+    try {
+      const u = new URL(b.url);
+      hay = `${b.title} ${u.host} ${u.pathname}`.toLowerCase();
+    } catch {
+      // 保留原始文本
+    }
+    const hit = names.find((n) => n.name.length >= 2 && hay.includes(n.name.toLowerCase()));
+    if (hit) {
+      const target = out.find((r) => r.path === hit.path)!;
+      if (!target.bookmarkIds.includes(b.id)) target.bookmarkIds.push(b.id);
+    } else if (!others.includes(b.id)) {
+      others.push(b.id);
+    }
+  }
+  if (others.length > 0) {
+    let row = out.find((r) => r.path === '其他');
+    if (!row) {
+      row = { path: '其他', bookmarkIds: [] };
+      out.push(row);
+    }
+    for (const id of others) if (!row.bookmarkIds.includes(id)) row.bookmarkIds.push(id);
+  }
+  return out.filter((r) => r.bookmarkIds.length > 0);
+}
+
+function replacePrefix(rows: PlanRow[], from: string, to: string): PlanRow[] {
+  const out: PlanRow[] = [];
+  for (const r of rows) {
+    if (r.path === from) out.push({ path: to, bookmarkIds: r.bookmarkIds });
+    else if (r.path.startsWith(`${from}/`)) out.push({ path: `${to}${r.path.slice(from.length)}`, bookmarkIds: r.bookmarkIds });
+    else out.push(r);
+  }
+  return out;
+}
+
+export function renamePlanPath(rows: PlanRow[], path: string, newName: string): PlanRow[] {
+  const name = normalizeName(newName);
+  if (!name || name.includes('/')) return rows;
+  const parts = path.split('/');
+  parts[parts.length - 1] = name;
+  const newPath = parts.join('/');
+  if (newPath === path) return rows;
+  return mergeRows(replacePrefix(rows, path, newPath));
+}
+
+export function mergePlanPath(rows: PlanRow[], from: string, into: string): PlanRow[] {
+  if (!from || !into || from === into) return rows;
+  if (from.startsWith(`${into}/`) || into.startsWith(`${from}/`)) return rows;
+  if (!rows.some((r) => r.path === into)) return rows;
+  return mergeRows(replacePrefix(rows, from, into));
+}
+
+export function removePlanPath(rows: PlanRow[], path: string): PlanRow[] {
+  return rows.filter((r) => r.path !== path && !r.path.startsWith(`${path}/`));
 }

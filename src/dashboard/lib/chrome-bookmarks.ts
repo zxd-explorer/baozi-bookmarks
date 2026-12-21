@@ -36,6 +36,12 @@ export async function moveBookmark(id: string, parentId: string, index?: number)
   await chrome.bookmarks.move(id, { parentId, index });
 }
 
+export async function findChildFolder(parentId: string, title: string): Promise<string | null> {
+  const children = await chrome.bookmarks.getChildren(parentId);
+  const existing = children.find((c) => !c.url && c.title === title);
+  return existing ? existing.id : null;
+}
+
 export async function findOrCreateFolder(parentId: string, title: string): Promise<string> {
   const children = await chrome.bookmarks.getChildren(parentId);
   const existing = children.find((c) => !c.url && c.title === title);

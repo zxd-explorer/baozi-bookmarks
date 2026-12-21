@@ -56,6 +56,13 @@ export interface ToastAction {
   run: () => void;
 }
 
+export interface OrganizeTurn {
+  prompt: string;
+  reply?: string;
+  error?: string;
+  summary?: string;
+}
+
 export interface ToastItem {
   id: number;
   text: string;
@@ -87,11 +94,15 @@ export interface UiState {
   bookmarkFilter: BookmarkFilter | null;
   setBookmarkFilter: (f: BookmarkFilter | null) => void;
   toasts: ToastItem[];
+  organizeTurns: OrganizeTurn[];
   confirm: ConfirmState | null;
   paletteOpen: boolean;
   setRoute: (r: Route) => void;
   pushToast: (text: string, action?: ToastAction) => void;
   dismissToast: (id: number) => void;
+  pushOrganizeTurn: (turn: OrganizeTurn) => number;
+  patchOrganizeTurn: (index: number, patch: Partial<OrganizeTurn>) => void;
+  clearOrganizeTurns: () => void;
   askConfirm: (text: string, onOk: () => void, danger?: boolean) => void;
   closeConfirm: () => void;
   setPaletteOpen: (open: boolean) => void;
@@ -113,6 +124,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   bookmarkFilter: null,
   setBookmarkFilter: (bookmarkFilter) => set({ bookmarkFilter }),
   toasts: [],
+  organizeTurns: [],
   confirm: null,
   paletteOpen: false,
   setRoute: (route) => {
@@ -128,6 +140,14 @@ export const useUiStore = create<UiState>((set, get) => ({
     setTimeout(() => get().dismissToast(id), action ? 6000 : 3200);
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  pushOrganizeTurn: (turn) => {
+    const index = get().organizeTurns.length;
+    set({ organizeTurns: [...get().organizeTurns, turn] });
+    return index;
+  },
+  patchOrganizeTurn: (index, patch) =>
+    set({ organizeTurns: get().organizeTurns.map((t, i) => (i === index ? { ...t, ...patch } : t)) }),
+  clearOrganizeTurns: () => set({ organizeTurns: [] }),
   askConfirm: (text, onOk, danger = false) => set({ confirm: { text, onOk, danger } }),
   closeConfirm: () => set({ confirm: null }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),

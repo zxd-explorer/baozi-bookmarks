@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import {
+  allFolderPaths,
+  bookmarkLine,
+  buildAssignPrompt,
+  buildOrganizePrompt,
+  buildTaxonomyPrompt,
+  coverageOf,
+  estimateTokens,
+  fillUnassigned,
+  mergePlanPath,
+  parseAssignments,
+  parseTaxonomy,
+  planFromAssignments,
+  projectPlan,
+  removePlanPath,
+  renamePlanPath,
+  sampleForTaxonomy,
+  type PlanRow,
+} from './organize';
+import type { FlatBookmark } from './types';
+
+function bm(id: string, url: string, title = `T${id}`, folderPath = '开发'): FlatBookmark {
+  return { id, parentId: '10', title, url, urlKey: id, folderId: '10', folderPath, folderDepth: 1 };
+}
+
+const taxRaw = JSON.stringify({
+  folders: [
+    {
+      name: '编程',
+      bookmarkIds: ['101'],
+      children: [{ name: '前端', bookmarkIds: ['100'], children: [] }],
+    },
+  ],
+});
+
+describe('organize core', () => {
+  it('estimates tokens and builds compact / full bookmark lines', () => {
+    expect(estimateTokens('hello')).toBeGreaterThan(0);
+    expect(estimateTokens('中文测试')).toBe(4);
+    expect(bookmarkLine({ id: '1', title: 'T', url: 'https://github.com/a/b?x=1' }, true)).toBe('1 | T | github.com');
+    expect(bookmarkLine({ id: '1', title: 'T', url: 'https://github.com/a/b?x=1' }, false)).toBe('1 | T | https://github.com/a/b?x=1');
+  });
+
+  it('full prompt is small and respects depth', () => {
+    const prompt = buildOrganizePrompt([bm('1', 'https://example.com/a')], true, 2);
+    expect(prompt).toContain('最多 2 层');
+    expect(prompt).toContain('1 | T1 | example.com');
+    expect(buildOrganizePrompt([], true, 9)).toContain('最多 3 层');
+  });
+
+  it('samples evenly across folder+host groups', () => {
+    const list = [
+      bm('1', 'https://a.com/1', 'A1', '开发'),
+      bm('2', 'https://a.com/2', 'A2', '开发'),
+      bm('3', 'https://b.com/1', 'B1', '设计'),
+      bm('4', 'https://b.com/2', 'B2', '设计'),
+    ];
+    const sample = sampleForTaxonomy(list, 2);
+    expect(sample.length).toBe(2);
+    expect(new Set(sample.map((b) => b.url)).size).toBe(2);
+  });
+
+  it('designs taxonomy and assigns bookmarks in two phases', () => {
+    const design = parseTaxonomy(taxRaw, new Set(), 2);
+    expect(allFolderPaths(design)).toEqual(['编程', '编程/前端']);
+    const sample = [bm('1', 'https://a.com'), bm('2', 'https://b.com')];
+    expect(buildTaxonomyPrompt(sample, true, 2)).toContain('抽样书签');
+    const paths = ['编程', '编程/前端'];
+    const prompt = buildAssignPrompt(sample, paths, true);
+    expect(prompt).toContain('编程/前端');
+    const assigned = parseAssignments(
+      '[{"id":"1","path":"编程/前端"},{"id":"2","path":"不存在"},{"id":"9","path":"编程"}]',
+      new Set(['1', '2']),
+      new Set(paths),
+    );
+    expect(assigned).toEqual({ 1: '编程/前端' });
+    const rows = planFromAssignments(design, { 1: '编程/前端', 2: '编程' });
+    expect(rows).toEqual([
+      { path: '编程', bookmarkIds: ['2'] },
+      { path: '编程/前端', bookmarkIds: ['1'] },
+    ]);
+  });
+
+  it('projects plan to requested depth and merges bookmarks', () => {
+    const rows: PlanRow[] = [
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '编程/前端', bookmarkIds: ['2'] },
+      { path: '编程/前端/框架', bookmarkIds: ['3'] },
+    ];
+    const depth1 = projectPlan(rows, 1);
+    expect(depth1.lifted).toBe(2);
+    expect(depth1.rows).toEqual([{ path: '编程', bookmarkIds: ['1', '2', '3'] }]);
+    const depth2 = projectPlan(rows, 2);
+    expect(depth2.rows).toEqual([
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '编程/前端', bookmarkIds: ['2', '3'] },
+    ]);
+  });
+
+  it('reports coverage and fills missing bookmarks locally', () => {
+    const rows: PlanRow[] = [{ path: '开发/前端', bookmarkIds: ['1'] }];
+    const all = [bm('1', 'https://a.com'), bm('2', 'https://github.com/x', '前端教程'), bm('3', 'https://unknown.com')];
+    expect(coverageOf(rows, all.map((b) => b.id))).toEqual({ classified: 1, unclassified: ['2', '3'] });
+    const filled = fillUnassigned(rows, all);
+    expect(filled).toEqual([
+      { path: '开发/前端', bookmarkIds: ['1', '2'] },
+      { path: '其他', bookmarkIds: ['3'] },
+    ]);
+  });
+
+  it('renames, merges and removes plan paths', () => {
+    const rows: PlanRow[] = [
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '编程/前端', bookmarkIds: ['2'] },
+      { path: '工具', bookmarkIds: ['3'] },
+    ];
+    expect(renamePlanPath(rows, '编程/前端', 'Web')).toEqual([
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '编程/Web', bookmarkIds: ['2'] },
+      { path: '工具', bookmarkIds: ['3'] },
+    ]);
+    expect(mergePlanPath(rows, '编程/前端', '工具')).toEqual([
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '工具', bookmarkIds: ['2', '3'] },
+    ]);
+    expect(removePlanPath(rows, '编程')).toEqual([{ path: '工具', bookmarkIds: ['3'] }]);
+  });
+});
