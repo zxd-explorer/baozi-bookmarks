@@ -63,6 +63,7 @@ export function Overview() {
     });
     const empty = findEmptyFolders(index);
     const redirected = index.bookmarks.filter((b) => {
+      if (meta[b.urlKey]?.ignored) return false;
       const c = meta[b.urlKey]?.check;
       return c?.status === 'redirected' && !!c.finalUrl;
     });

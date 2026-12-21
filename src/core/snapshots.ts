@@ -27,7 +27,7 @@ export function snapshotFromIndex(
   changes?: string[],
 ): Snapshot {
   return {
-    id: `snap-${Date.now()}`,
+    id: `snap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     createdAt: Date.now(),
     bookmarkCount: index.bookmarks.length,
     summary,

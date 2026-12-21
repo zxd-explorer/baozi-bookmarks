@@ -57,6 +57,8 @@ const GROUPS: { key: string; label: string }[] = [
   { key: '工具', label: '工具' },
 ];
 
+const COLLAPSIBLE = new Set(['分析', '工具']);
+
 type Badge = { count: number; tone: 'accent' | 'danger' | 'muted' } | null;
 
 function NavButton({ id, label, badge }: { id: Route; label: string; badge?: Badge }) {
@@ -87,18 +89,16 @@ export function Sidebar() {
   const meta = useAppStore((s) => s.meta);
   const route = useUiStore((s) => s.route);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set<string>());
-  const collapsible = new Set(['分析', '工具']);
 
   useEffect(() => {
     const group = NAV.find((n) => n.id === route)?.group;
-    if (!group || !collapsible.has(group)) return;
+    if (!group || !COLLAPSIBLE.has(group)) return;
     setCollapsed((prev) => {
       if (!prev.has(group)) return prev;
       const next = new Set(prev);
       next.delete(group);
       return next;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
 
   const toggleGroup = (key: string) => {
@@ -112,13 +112,14 @@ export function Sidebar() {
   const bottom = NAV.filter((n) => n.group === 'bottom');
   const home = NAV.find((n) => n.id === 'overview')!;
   const counts = computeTaskCounts(index, meta);
+  const urlCleanCount = planUrlCleanup(index).length;
 
   const badges: Partial<Record<Route, Badge>> = {
     scan: counts.broken > 0 ? { count: counts.broken, tone: 'danger' } : null,
     duplicates: counts.duplicates > 0 ? { count: counts.duplicates, tone: 'muted' } : null,
     folders: counts.emptyFolders + counts.singleFolders > 0 ? { count: counts.emptyFolders + counts.singleFolders, tone: 'muted' } : null,
     tags: counts.unclassified > 0 ? { count: counts.unclassified, tone: 'muted' } : null,
-    'url-clean': planUrlCleanup(index).length > 0 ? { count: planUrlCleanup(index).length, tone: 'muted' } : null,
+    'url-clean': urlCleanCount > 0 ? { count: urlCleanCount, tone: 'muted' } : null,
     bookmarks: { count: index.bookmarks.length, tone: 'muted' },
   };
 
@@ -137,7 +138,7 @@ export function Sidebar() {
       <nav className="flex-1 overflow-auto px-2 pb-4" aria-label="主导航">
         <NavButton id={home.id} label={home.label} />
         {GROUPS.map((g) => {
-          const foldable = collapsible.has(g.key);
+          const foldable = COLLAPSIBLE.has(g.key);
           const closed = foldable && collapsed.has(g.key);
           return (
             <div key={g.key}>

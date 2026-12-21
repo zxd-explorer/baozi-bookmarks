@@ -186,8 +186,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!op || !canUndo(op)) return;
     const { meta, folderIdMap } = await undoRecord(op, get().meta);
     const ops = markUndone(remapFolderIds(get().ops, folderIdMap), opId);
-    set({ ops, meta });
-    await Promise.all([setStored(STORAGE_KEYS.ops, ops), setStored(STORAGE_KEYS.meta, meta)]);
+    set({ ops });
+    await Promise.all([setStored(STORAGE_KEYS.ops, ops), get().setMeta(meta)]);
     await get().reload();
   },
 

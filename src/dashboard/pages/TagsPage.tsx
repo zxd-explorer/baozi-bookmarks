@@ -5,6 +5,7 @@ import { useUiStore } from '../store/ui';
 import { tagColorClass } from '../../core/tags';
 import { applyTags, aiEligible, buildRenamePrompt, buildTagPrompt, callChat, parseRenameResponse, parseTagResponse } from '../../core/ai/providers';
 import { planRule } from '../../core/rules';
+import { newOpId } from '../../core/undo';
 import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { updateBookmarkWithRecord, tagBookmarksWithRecord } from '../lib/ops';
 import { ThreeState } from '../components/ThreeState';
@@ -38,6 +39,7 @@ export function TagsPage() {
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
+  const undo = useAppStore((s) => s.undo);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const pushToast = useUiStore((s) => s.pushToast);
@@ -241,14 +243,20 @@ export function TagsPage() {
     askConfirm(`把标签「${oldName}」改名为「${next}」？`, () => {
       void (async () => {
         const nextMeta: MetaMap = { ...meta };
+        const affected = [];
         for (const [key, entry] of Object.entries(nextMeta)) {
           if (!entry.tags?.includes(oldName)) continue;
-          nextMeta[key] = { ...entry, tags: [...new Set(entry.tags.map((t) => (t === oldName ? next : t)))] };
+          const beforeTags = entry.tags;
+          const nextTags = [...new Set(entry.tags.map((t) => (t === oldName ? next : t)))];
+          nextMeta[key] = { ...entry, tags: nextTags };
+          affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
         }
         await setMeta(nextMeta);
+        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `标签改名：${oldName} 改为 ${next}`, affected };
+        await pushOp(rec);
         if (filterTag === oldName) setFilterTag(next);
-        await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: `标签改名：${oldName} 改为 ${next}` });
-        pushToast(`标签「${oldName}」已改名为「${next}」`);
+        await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
+        pushToast(`标签「${oldName}」已改名为「${next}」`, { label: '撤销', run: () => void undo(rec.id) });
       })();
     });
   };
@@ -257,14 +265,20 @@ export function TagsPage() {
     askConfirm(`删除标签「${name}」？书签本身不受影响。`, () => {
       void (async () => {
         const nextMeta: MetaMap = { ...meta };
+        const affected = [];
         for (const [key, entry] of Object.entries(nextMeta)) {
           if (!entry.tags?.includes(name)) continue;
-          nextMeta[key] = { ...entry, tags: entry.tags.filter((t) => t !== name) };
+          const beforeTags = entry.tags;
+          const nextTags = entry.tags.filter((t) => t !== name);
+          nextMeta[key] = { ...entry, tags: nextTags };
+          affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
         }
         await setMeta(nextMeta);
+        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `删除标签「${name}」`, affected };
+        await pushOp(rec);
         if (filterTag === name) setFilterTag(null);
-        await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: `删除标签「${name}」` });
-        pushToast(`已删除标签「${name}」`);
+        await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
+        pushToast(`已删除标签「${name}」`, { label: '撤销', run: () => void undo(rec.id) });
       })();
     }, true);
   };
@@ -274,16 +288,22 @@ export function TagsPage() {
     askConfirm(`把标签「${from}」合并到「${to}」？`, () => {
       void (async () => {
         const nextMeta: MetaMap = { ...meta };
+        const affected = [];
         for (const [key, entry] of Object.entries(nextMeta)) {
           if (!entry.tags?.includes(from)) continue;
-          nextMeta[key] = { ...entry, tags: [...new Set(entry.tags.map((t) => (t === from ? to : t)))] };
+          const beforeTags = entry.tags;
+          const nextTags = [...new Set(entry.tags.map((t) => (t === from ? to : t)))];
+          nextMeta[key] = { ...entry, tags: nextTags };
+          affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
         }
         await setMeta(nextMeta);
+        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `合并标签：${from} 到 ${to}`, affected };
+        await pushOp(rec);
         if (filterTag === from) setFilterTag(to);
         setMergeFrom('');
         setMergeTo('');
-        await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: `合并标签：${from} 到 ${to}` });
-        pushToast(`已把「${from}」合并到「${to}」`);
+        await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
+        pushToast(`已把「${from}」合并到「${to}」`, { label: '撤销', run: () => void undo(rec.id) });
       })();
     });
   };

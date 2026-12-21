@@ -26,7 +26,7 @@ export function computeTaskCounts(index: BookmarkIndex, meta: MetaMap): TaskCoun
     const entry = meta[b.urlKey];
     if (entry?.ignored) continue;
     const st = entry?.check?.status;
-    if (!st) unscanned++;
+    if (!st && b.urlKey) unscanned++;
     else if (st === 'dead') broken++;
     else if (st === 'redirected') redirected++;
     else if (st === 'needs-review') needsReview++;

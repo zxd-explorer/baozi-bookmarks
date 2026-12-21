@@ -5,6 +5,7 @@ import { groupDuplicates, pickKeep, countDuplicateExtras } from './dedupe';
 import { collectFolderTree, findEmptyFolders, findSingleBookmarkFolders, topmostFolders } from './folder';
 import { filterBookmarks, fuzzyMatch, parseQuery } from './search';
 import { computeOverviewData, deriveOverview } from './overview';
+import { computeTaskCounts } from './tasks';
 import { appendAudit } from './audit';
 import { markUndone, canUndo, recordOp, remapFolderIds, type OpRecord } from './undo';
 import type { TreeNode } from './types';
@@ -139,6 +140,26 @@ describe('overview', () => {
     expect(data.dup).toBe(1);
     expect(data.score).toBe(91);
     expect(deriveOverview(index, meta).score).toBe(data.score);
+  });
+
+  it('keeps unscanned counts consistent for malformed urls', () => {
+    const tree: TreeNode[] = [
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: '书签栏',
+            parentId: '0',
+            children: [{ id: 'b1', title: '脚本书签', url: 'javascript:void(0)', parentId: '1' }],
+          },
+        ],
+      },
+    ];
+    const index = flattenTree(tree);
+    expect(computeTaskCounts(index, {}).unscanned).toBe(0);
+    expect(computeOverviewData(index, {}).unscanned).toBe(0);
   });
 });
 

@@ -6,7 +6,7 @@ export function isAiReady(settings: Settings): boolean {
 
 export async function ensureAiReady(settings: Settings, notify?: (message: string) => void): Promise<boolean> {
   if (!isAiReady(settings)) {
-    notify?.('先去设置页填好 AI 接口和模型名');
+    notify?.('先去「AI 助手」页填好接口地址、密钥和模型名');
     return false;
   }
   const ok = await requestHostPermission();
