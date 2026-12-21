@@ -91,6 +91,8 @@ export function Sidebar() {
   const route = useUiStore((s) => s.route);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set<string>());
   const [earlyOpen, setEarlyOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackText, setFeedbackText] = useState('');
   const versionClicks = useRef<number[]>([]);
 
   useEffect(() => {
@@ -193,14 +195,71 @@ export function Sidebar() {
         <button type="button" className="text-left" onClick={onVersionClick}>
           版本 {APP_VERSION}
         </button>
-        <a
-          href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('包子书签整理反馈')}&body=${encodeURIComponent(`版本 ${APP_VERSION}\n浏览器 ${navigator.userAgent}\n\n问题描述：`)}`}
+        <button
+          type="button"
           className="inline-flex items-center gap-1 hover:text-[var(--text)]"
+          onClick={() => {
+            setFeedbackText(`版本 ${APP_VERSION}\n浏览器 ${navigator.userAgent}\n\n问题描述：`);
+            setFeedbackOpen(true);
+          }}
         >
           <Mail size={12} strokeWidth={1.75} aria-hidden />
           反馈
-        </a>
+        </button>
       </div>
+
+      <Dialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} label="反馈与建议">
+        <div className="p-6">
+          <h2 className="text-base font-bold">反馈与建议</h2>
+          <p className="mt-2 text-xs leading-5 text-[var(--text-3)]">
+            把下面的内容发到 {FEEDBACK_EMAIL}，也可以一键复制到你的邮箱客户端。
+          </p>
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-xs text-[var(--text-3)]">反馈内容（可修改）</span>
+            <textarea
+              className="input min-h-32 w-full resize-y text-xs leading-5"
+              value={feedbackText}
+              onChange={(e) => setFeedbackText(e.target.value)}
+            />
+          </label>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn" onClick={() => setFeedbackOpen(false)}>
+              关闭
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void navigator.clipboard?.writeText(feedbackText).then(
+                  () => useUiStore.getState().pushToast('已复制反馈内容，粘贴到邮件里发送即可'),
+                  () => useUiStore.getState().pushToast('复制失败，请手动选中文本复制'),
+                );
+              }}
+            >
+              复制内容
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void navigator.clipboard?.writeText(FEEDBACK_EMAIL).then(
+                  () => useUiStore.getState().pushToast(`已复制邮箱 ${FEEDBACK_EMAIL}`),
+                  () => useUiStore.getState().pushToast(`邮箱：${FEEDBACK_EMAIL}`),
+                );
+              }}
+            >
+              复制邮箱
+            </button>
+            <a
+              className="btn btn-primary"
+              href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('包子书签整理反馈')}&body=${encodeURIComponent(feedbackText)}`}
+              onClick={() => setFeedbackOpen(false)}
+            >
+              打开邮件客户端
+            </a>
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog open={earlyOpen} onClose={() => setEarlyOpen(false)} label="你最早留下的书签">
         <div className="p-6">
