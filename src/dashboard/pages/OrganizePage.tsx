@@ -239,8 +239,8 @@ export function OrganizePage() {
         <span className="text-xs text-[var(--text-3)]">共 {scopeBookmarks.length} 条会参与整理（内网地址不会发给 AI）</span>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-[var(--text-3)]">整理成几层</span>
-        <div className="tab-strip" role="tablist" aria-label="整理层数">
+        <span className="text-xs text-[var(--text-3)]">分类层级</span>
+        <div className="tab-strip" role="tablist" aria-label="分类层级">
           {([1, 2, 3] as const).map((d) => (
             <button
               key={d}
@@ -250,7 +250,7 @@ export function OrganizePage() {
               disabled={busy}
               onClick={() => setDepth(d)}
             >
-              {d} 层{d === 1 ? '（只分大类）' : d === 2 ? '（大类 + 小类）' : '（再来一层）'}
+              {d === 1 ? '一级（只分大类）' : d === 2 ? '二级（大类 + 小类）' : '三级（大类 + 小类 + 细分）'}
             </button>
           ))}
         </div>
