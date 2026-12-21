@@ -36,6 +36,7 @@ export function ScanPage() {
   const [hasPerm, setHasPerm] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [marked, setMarked] = useState<Set<string>>(new Set());
+  const [markedOps, setMarkedOps] = useState<Record<string, string>>({});
   const [expandedSites, setExpandedSites] = useState<Set<string>>(new Set());
   const [otherOpen, setOtherOpen] = useState(false);
 
@@ -60,7 +61,10 @@ export function ScanPage() {
   }, [hydrate]);
 
   useEffect(() => {
-    if (scan.status === 'running') setMarked(new Set());
+    if (scan.status === 'running') {
+      setMarked(new Set());
+      setMarkedOps({});
+    }
   }, [scan.status]);
 
   useEffect(() => {
@@ -100,8 +104,13 @@ export function ScanPage() {
     [index, marked, liveMeta],
   );
 
-  const groupItems = (g: Group): FlatBookmark[] =>
-    g === 'needs-review' ? [...byStatus['needs-review'], ...markedItems] : byStatus[g];
+  const needsReviewItems = useMemo(() => {
+    const ids = new Set([...byStatus['needs-review'].map((b) => b.id), ...markedItems.map((b) => b.id)]);
+    if (ids.size === 0) return [] as FlatBookmark[];
+    return index.bookmarks.filter((b) => ids.has(b.id));
+  }, [index, byStatus, markedItems]);
+
+  const groupItems = (g: Group): FlatBookmark[] => (g === 'needs-review' ? needsReviewItems : byStatus[g]);
 
   const siteDown = useMemo(() => {
     const totalByHost = new Map<string, number>();
@@ -213,20 +222,43 @@ export function ScanPage() {
   };
 
   const markUsable = (b: FlatBookmark) => {
-    const prevCheck = meta[b.urlKey]?.check ?? null;
+    const prevCheck = liveMeta[b.urlKey]?.check ?? null;
     void (async () => {
       const nextCheck = { status: 'ok' as const, checkedAt: Date.now() };
-      await updateMetaEntry(b.urlKey, { check: nextCheck });
-      setMarked((prev) => new Set(prev).add(b.id));
-      await pushOp({
+      const rec = {
         id: newOpId(),
         at: Date.now(),
-        action: 'meta',
+        action: 'meta' as const,
         summary: `标记为其实能用「${b.title || b.url}」`,
         affected: [{ before: { urlKey: b.urlKey, check: prevCheck }, after: { urlKey: b.urlKey, check: nextCheck } }],
-      });
+      };
+      await updateMetaEntry(b.urlKey, { check: nextCheck });
+      setMarked((prev) => new Set(prev).add(b.id));
+      setMarkedOps((prev) => ({ ...prev, [b.id]: rec.id }));
+      await pushOp(rec);
       await pushAudit({ at: Date.now(), action: 'meta', count: 1, summary: `标记为其实能用：${b.title || b.url}` });
       pushToast('已标记为能用，下次扫描不会再判失效');
+    })();
+  };
+
+  const unmarkUsable = (b: FlatBookmark) => {
+    void (async () => {
+      const opId = markedOps[b.id];
+      try {
+        if (opId) await undo(opId);
+      } finally {
+        setMarked((prev) => {
+          const next = new Set(prev);
+          next.delete(b.id);
+          return next;
+        });
+        setMarkedOps((prev) => {
+          const next = { ...prev };
+          delete next[b.id];
+          return next;
+        });
+      }
+      pushToast('已取消标记，恢复为「其实能用」');
     })();
   };
 
@@ -282,7 +314,7 @@ export function ScanPage() {
     { key: 'dead' as const, label: '打不开', count: byStatus.dead.length },
     { key: 'redirected' as const, label: '网址已搬家', count: byStatus.redirected.length },
     { key: 'needs-review' as const, label: '待确认', count: groupItems('needs-review').length },
-    { key: 'other' as const, label: '正常 / 已跳过', count: normalItems.length + byStatus.skipped.length },
+    { key: 'other' as const, label: '正常/跳过', count: normalItems.length + byStatus.skipped.length },
   ].filter((j) => j.count > 0);
 
   const renderRow = (g: Group, b: FlatBookmark) => {
@@ -330,10 +362,15 @@ export function ScanPage() {
               )}
               {g === 'needs-review' &&
                 (confirmed ? (
-                  <span className="btn btn-ok btn-sm !h-7 !min-h-0 !py-0" role="status">
+                  <button
+                    type="button"
+                    className="btn btn-ok btn-sm !h-7 !min-h-0 !py-0"
+                    title="点击取消标记"
+                    onClick={() => unmarkUsable(b)}
+                  >
                     <Check size={13} aria-hidden />
-                    已标记能用
-                  </span>
+                    已标记能用（取消）
+                  </button>
                 ) : (
                   <button type="button" className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
                     其实能用
@@ -341,7 +378,8 @@ export function ScanPage() {
                 ))}
             </span>
             <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
-              <span>{g === 'redirected' ? '网址已搬家' : result?.reasonCode ? reasonLabel(result.reasonCode) : b.url}</span>
+              <span title={b.url}>{b.url}</span>
+              {g === 'redirected' ? <span>网址已搬家</span> : result?.reasonCode ? <span>{reasonLabel(result.reasonCode)}</span> : null}
               {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>可能需要 VPN</span> : null}
               {result?.code ? <span>HTTP {result.code}</span> : null}
               {g === 'redirected' && result?.finalUrl ? <span>新地址：{result.finalUrl}</span> : null}
@@ -534,64 +572,70 @@ export function ScanPage() {
             ))}
           </div>
 
-          {jumps.length > 0 && (
-            <div
-              className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-[var(--radius)] px-2 py-2"
-              style={{ background: 'var(--bg)' }}
-            >
-              <span className="text-xs text-[var(--text-3)]">跳到</span>
-              {jumps.map((j) => (
-                <button key={j.key} type="button" className="btn btn-sm" onClick={() => scrollToGroup(j.key)}>
-                  {j.label} {j.count}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className={jumps.length > 0 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[132px_minmax(0,1fr)]' : undefined}>
+            {jumps.length > 0 && (
+              <nav className="card flex flex-wrap gap-1 p-2 lg:sticky lg:top-0 lg:flex-col" aria-label="跳到分组">
+                <span className="hidden px-2 pb-1 pt-1 text-xs text-[var(--text-3)] lg:block">跳到</span>
+                {jumps.map((j) => (
+                  <button
+                    key={j.key}
+                    type="button"
+                    className="nav-item !min-h-8 !py-1.5 text-xs"
+                    onClick={() => scrollToGroup(j.key)}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-left">{j.label}</span>
+                    <span className="shrink-0 tabular-nums text-[var(--text-3)]">{j.count}</span>
+                  </button>
+                ))}
+              </nav>
+            )}
+            <div className="flex min-w-0 flex-col gap-5">
+              {siteDown.length > 0 && (
+                <div className="notice !border-[var(--danger)] text-xs">
+                  <span>
+                    整个网站当前无法访问：
+                    {siteDown.map((s) => `${s.host}（${s.dead}/${s.total}）`).join('、')}
+                  </span>
+                </div>
+              )}
 
-          {siteDown.length > 0 && (
-            <div className="notice !border-[var(--danger)] text-xs">
-              <span>
-                整个网站当前无法访问：
-                {siteDown.map((s) => `${s.host}（${s.dead}/${s.total}）`).join('、')}
-              </span>
-            </div>
-          )}
+              {renderGroup('dead', '打不开的书签')}
+              {renderGroup('redirected', '网址已搬家')}
+              {renderGroup('needs-review', '需要你确认是否可用')}
 
-          {renderGroup('dead', '打不开的书签')}
-          {renderGroup('redirected', '网址已搬家')}
-          {renderGroup('needs-review', '需要你确认是否可用')}
+              {problemTotal === 0 && (
+                <div className="empty-state">
+                  {running || paused ? '正在检查，结果会实时显示在这里' : '还没有需要处理的链接'}
+                </div>
+              )}
 
-          {problemTotal === 0 && (
-            <div className="empty-state">
-              {running || paused ? '正在检查，结果会实时显示在这里' : '还没有需要处理的链接'}
-            </div>
-          )}
-
-          {(normalItems.length > 0 || byStatus.skipped.length > 0) && (
-            <div id="scan-other" className="scroll-mt-4">
-              <Section title="其他结果">
-                <details open={otherOpen} onToggle={(e) => setOtherOpen(e.currentTarget.open)}>
-                  <summary className="cursor-pointer text-sm text-[var(--text-2)]">
-                    正常 {normalItems.length} 条，已跳过 {byStatus.skipped.length} 条
-                  </summary>
-                  <div className="panel mt-3 max-h-64 overflow-auto">
-                    {normalItems.slice(0, 100).map((b) => (
-                      <div key={b.id} className="row !py-1.5 text-xs">
-                        <span className="truncate">{b.title || b.url}</span>
-                        <span className="shrink-0 text-[var(--text-3)]">正常</span>
+              {(normalItems.length > 0 || byStatus.skipped.length > 0) && (
+                <div id="scan-other" className="scroll-mt-4">
+                  <Section title="其他结果">
+                    <details open={otherOpen} onToggle={(e) => setOtherOpen(e.currentTarget.open)}>
+                      <summary className="cursor-pointer text-sm text-[var(--text-2)]">
+                        正常 {normalItems.length} 条，已跳过 {byStatus.skipped.length} 条
+                      </summary>
+                      <div className="panel mt-3 max-h-64 overflow-auto">
+                        {normalItems.slice(0, 100).map((b) => (
+                          <div key={b.id} className="row !py-1.5 text-xs">
+                            <span className="truncate">{b.title || b.url}</span>
+                            <span className="shrink-0 text-[var(--text-3)]">正常</span>
+                          </div>
+                        ))}
+                        {byStatus.skipped.slice(0, 100).map((b) => (
+                          <div key={b.id} className="row !py-1.5 text-xs">
+                            <span className="truncate">{b.title || b.url}</span>
+                            <span className="shrink-0 text-[var(--text-3)]">{reasonLabel(liveMeta[b.urlKey]?.check?.reasonCode)}</span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                    {byStatus.skipped.slice(0, 100).map((b) => (
-                      <div key={b.id} className="row !py-1.5 text-xs">
-                        <span className="truncate">{b.title || b.url}</span>
-                        <span className="shrink-0 text-[var(--text-3)]">{reasonLabel(liveMeta[b.urlKey]?.check?.reasonCode)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              </Section>
+                    </details>
+                  </Section>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </>
       </ThreeState>
     </div>
