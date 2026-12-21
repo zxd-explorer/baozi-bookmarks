@@ -37,22 +37,23 @@
   .card-head { display:flex; align-items:center; gap:11px; margin-bottom:14px; }
   .num { display:inline-flex; align-items:center; justify-content:center; min-width:32px; height:32px; padding:0 8px; border-radius:10px; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; }
   h2 { margin:0; font-size:18px; letter-spacing:.01em; }
-  p { margin:0; color:var(--text2); font-size:14px; }
-  .grid { display:grid; grid-template-columns: 1fr; gap:10px; }
+  p { margin:0; color:var(--text2); font-size:14px; overflow-wrap:anywhere; }
+  .grid { display:grid; grid-template-columns: 1fr; gap:10px; min-width:0; }
+  .grid > *, .item, .card, main, nav { min-width: 0; }
   .item { display:grid; grid-template-columns: minmax(120px, 180px) minmax(0,1fr); gap:14px; padding:11px 13px; border:1px solid var(--border); border-radius:12px; background:linear-gradient(180deg, var(--card), var(--bg2)); }
   .k { font-size:13px; font-weight:600; color:var(--text); }
   .item p { font-size:13px; }
   .bullets { margin:12px 0 0; padding:0; list-style:none; display:grid; gap:7px; }
   .bullets li { position:relative; padding-left:17px; color:var(--text2); font-size:13px; }
   .bullets li:before { content:""; position:absolute; left:2px; top:.72em; width:6px; height:6px; border-radius:50%; background:var(--accent); }
-  code { padding:2px 6px; border-radius:6px; background:var(--bg2); border:1px solid var(--border); font-size:12px; color:var(--text); }
+  code { padding:2px 6px; border-radius:6px; background:var(--bg2); border:1px solid var(--border); font-size:12px; color:var(--text); overflow-wrap:anywhere; }
   footer { margin-top:26px; padding-top:18px; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; color:var(--text3); font-size:12px; }
   @media (max-width: 820px) {
     .wrap { padding: 26px 16px 54px; }
     .top { margin-bottom:18px; }
     .hero { padding:26px 20px 22px; }
     .layout { grid-template-columns: 1fr; gap:16px; }
-    nav { position:static; display:flex; flex-wrap:wrap; gap:6px; padding:8px; }
+    nav { position:static; display:flex; flex-wrap:wrap; gap:6px; padding:8px; min-width:0; }
     nav a { padding:7px 10px; background:var(--bg2); }
     nav a span { display:none; }
     .card { padding:19px 17px; }
