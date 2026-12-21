@@ -22,3 +22,6 @@
 
 ## 主题切换动效
 - 颜色过渡 `html.theme-transition` 0.35s（默认实现，不做圆形揭示）。
+
+## 页头一致性
+- `PageHeader` 固定 `min-height: 36px`（与按钮同高），`align-items: flex-start`，标题列 `min-height: 36px`，使 18 个页面无论有无操作按钮、副标题是否换行，标题顶部 y 坐标完全一致（桌面 97px、手机 167px），切换页面无跳动。窄屏下按钮换行由容器高度自适应，不写死宽度/高度。
