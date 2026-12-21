@@ -3,7 +3,8 @@ import { flattenTree, computeStats } from './tree';
 import { computeScore } from './stats';
 import { groupDuplicates, pickKeep, countDuplicateExtras } from './dedupe';
 import { collectFolderTree, findEmptyFolders, findSingleBookmarkFolders, topmostFolders } from './folder';
-import { filterBookmarks, fuzzyMatch, parseQuery } from './search';
+import { filterBookmarks, fuzzyMatch, parseQuery, pinyinMatch } from './search';
+import { pinyinInitials } from './pinyin';
 import { computeOverviewData, deriveOverview } from './overview';
 import { computeTaskCounts } from './tasks';
 import { appendAudit } from './audit';
@@ -235,6 +236,29 @@ describe('search', () => {
   it('fuzzy matches subsequences', () => {
     expect(fuzzyMatch('GitHub', 'ghb')).toBe(true);
     expect(fuzzyMatch('GitHub', 'zz')).toBe(false);
+  });
+
+  it('matches pinyin initials', () => {
+    expect(pinyinInitials('包子书签整理')).toBe('bzsqzl');
+    expect(pinyinInitials('React 官方文档')).toBe('reactgfwd');
+    expect(pinyinMatch('包子书签整理', 'bzsqzl')).toBe(true);
+    expect(pinyinMatch('包子书签整理', 'bsql')).toBe(true);
+    expect(pinyinMatch('包子书签整理', 'b')).toBe(false);
+    expect(pinyinMatch('包子书签整理', 'xyz')).toBe(false);
+    const tree: TreeNode[] = [
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: '书签栏',
+            children: [{ id: '10', title: '包子书签整理', url: 'https://example.com/bz' }],
+          },
+        ],
+      },
+    ];
+    expect(filterBookmarks(flattenTree(tree), parseQuery('bzsqzl'), {}).map((b) => b.id)).toEqual(['10']);
   });
 
   it('untagged filter', () => {

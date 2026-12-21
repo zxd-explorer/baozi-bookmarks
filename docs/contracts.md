@@ -16,17 +16,19 @@
 
 ### 搜索
 - 语法：`site:` `folder:` `tag:` `is:dead|dup|untagged`，其余为文本。
-- 文本匹配标题/URL/目录路径包含，或标题子序列模糊（`fuzzyMatch`）；`is:dup` 按 `urlKey` 计数 > 1。
-- `is:untagged` 与总览定义一致；`is:*` 跳过 `meta[urlKey].ignored`，普通文本/站点搜索不过滤。
-- 线性过滤 shortcut：>20k 再改倒排索引（`core/search.ts`）。
+- 文本匹配标题/URL/目录路径包含、标题子序列模糊（`fuzzyMatch`），或标题拼音首字母子序列（≥2 位纯字母查询，如 `bzsqzl` → 包子书签整理；`core/pinyin.ts` 用 `Intl.Collator('zh...co-pinyin')` 对 23 个声母边界字取首字母，无词库依赖，按字/标题缓存）。
+- `is:dup` 按 `urlKey` 计数 > 1；`is:untagged` 与总览定义一致；`is:*` 跳过 `meta[urlKey].ignored`，普通文本/站点搜索不过滤。
+- `>20k`（`SEARCH_INDEX_THRESHOLD`）且有文本查询时使用字符倒排索引（`core/search.ts`，含标题拼音首字母字符；按 `BookmarkIndex` 对象弱引用缓存）取候选，再由 `matchBookmark` 校验；≤20k 或纯标点查询走线性过滤。
 
 ## 链接检查
 
-- 首次扫描申请 optional `<all_urls>`；拒绝则禁用扫描，其他功能正常。
+- 首次扫描申请 optional `<all_urls>` + optional `webRequest`（`requestScanPermissions`，`webRequest` 仅观察跳转链）；`webRequest` 被拒绝或不可用时仅 host 继续扫描；都拒绝则禁用扫描、其他功能正常。
 - Worker：`src/worker/scan.worker.ts`；并发 1–16（默认 4）、超时默认 10000ms、`credentials: 'omit'`、`cache: 'no-store'`。
 - 默认跳过内网地址与含凭据 URL；设置开启 `checkIntranet` 后检查内网，含凭据始终跳过。
 - 分类：2xx → ok；404/410 → dead；其余状态与 Abort/Timeout → needs-review；网络错误 → dead。
 - 跳转：`finalUrl` 规范化后与原地址不同 → redirected；跳到首页 → needs-review(`homepage`)；https 降 http → needs-review(`insecure`)；关闭 followRedirects 且 opaqueredirect → redirected。
+- 跳转链：授予 `webRequest` 时 `lib/redirect-chain.ts` 用 `onBeforeRequest/onBeforeRedirect/onCompleted/onErrorOccurred` 按扫描 URL 旁路收集重定向链（不读 body/Cookie），`normalizeRedirectChain` 规范化去连续重复后写入 `CheckResult.redirectChain`；结果行显示「跳转链：A → B → C」；未授权、无链或刷新后没有该字段时省略。
+- 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥20k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，单事件失败/父节点未知则回落全量 `reload`；<20k 仍全量重建。导入结束/子节点重排强制全量。
 - 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空。
 - 断点：暂停/异常存 `{ pending, done, total, results }` 到 `baozi.scanState`；下次打开扫描页 `hydrate()` 恢复 paused。
 - 结果写 `meta[urlKey].check`；完成后清空 `baozi.scanState`；Worker 结果按 50ms 批量写入 store。
@@ -106,6 +108,7 @@
 - 支持导出 HTML、批量移动、打标签、删除书签（确认 + 恢复点）；删除集合本身不动书签。
 
 ### 导入导出
+- AI 上下文包 `core/ai-context.ts`：`collectAiContext` 按 `urlKey` 去重（合并标签、保留更长标题）、去跟踪参数（`stripTracking`）、跳过 ignored / 内网 / 含凭据 URL；`buildAiContextMarkdown` 输出摘要 + 按目录分组（可含别名/备注）；`buildAiContextJson` 输出 `{format:'baozi-ai-context', version:1, generatedAt, summary, bookmarks}`；导入导出页「导出前差异预览」下提供 .md / .json 导出按钮。
 - HTML Netscape 格式：`serializeBookmarksHtml/parseBookmarksHtml`（容错 `<DT>`、实体）；`serializeBookmarkListHtml` 导出集合。
 - 导入：预览总数/已存在/新增（`urlKey` 判重，含文件内重复）；导入到书签栏下「导入的书签」，按路径惰性建目录；可选「只导入没有的」；记 import op（可撤销）+ audit；进度按时间节流。
 - 来源检测：`detectImportSource` 识别 Chrome/Edge、Firefox、Safari、未知，统计书签/文件夹/重复/最早/最新时间。
@@ -121,7 +124,7 @@
 
 ### 设置
 - AI：预设、baseUrl、apiKey、model、privacy、reasoningEffort、测试连接、清除 AI 配置。
-- 扫描：并发 1–16、超时 ≥1000ms、检查内网、跟随重定向。
+- 扫描：并发 1–16、超时 ≥1000ms、检查内网、跟随重定向；高级设置说明 `webRequest` 为可选权限（不授权也能扫描，只是不显示跳转链）。
 - 外观：主题（system/light/dark）、书签显示方式（title/title_domain/title_url）、重新看引导。
 - 多设备同步：同步 settings（不含 apiKey）、meta、rules、smartFolders 到 `chrome.storage.sync`。
 - 已忽略链接：列出 `ignored` meta，可取消忽略。
@@ -140,7 +143,7 @@
 ## 外壳 / 导航 / 移动端
 
 - 单页 dashboard，hash 路由 `#/<route>`，未知路由回落 `overview`；共 18 个页面。
-- 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数。
+- 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
 - 命令面板：过滤页面与前 20 条书签；Enter 跳页/打开书签；Esc 关闭。
 - 三态组件：loading / error（可重试）/ empty / 正常。
@@ -148,6 +151,7 @@
 - 主题：`html.dark` 类；切换带 0.35s 颜色过渡（reduced-motion 关闭）。
 - 界面语言：`settings.ui.lang` 为 `auto | zh | en | es | ja`，默认 `auto` 跟随 `navigator.language`（zh*→中，es*→西，ja*→日，其余→英文；拿不到语言回退中文）；设置页「界面语言」可覆盖并持久化；切换后 `html lang` 与 `toLocale*` 同步更新；日期/数字用 `localeTag()`。
 - 响应式：<1024px 侧栏变左侧抽屉（汉堡开关、路由切换自动关闭、带遮罩）；<640px 顶栏换行、搜索框占满一行、主区左右 12px；触屏下悬停才出现的按钮常显（`.hover-reveal` 与 `.group .opacity-0`）。
+- 移动端修复（390px 无头逐页走查 18 页）：`.tab-strip` 单行横向滚动不折行（小屏按钮紧凑内边距）；<768px 隐藏顶栏 `Ctrl K`（`.kbd` 覆盖 `hidden` 的问题）；全部书签左侧文件夹列表移动端 `max-height: 38vh` 可滚动、列表更早露出。
 - 全站页面 `max-width: 1120px` 居中，`main { scrollbar-gutter: stable }`；页头固定最小高度避免切页跳动；toast 最多 5 条且同文案去重；全站禁止选中/复制（输入框与弹窗输入框除外）。
 
 ## 测试映射
@@ -158,8 +162,12 @@
 | `src/core/features.test.ts` | storage/scanner/ai providers/importexport/snapshots/rules/smart-folders/timeline/habits/report/dormant/pollute/flatten |
 | `src/core/organize.test.ts` | 智能整理提示词、两阶段、层数投影、覆盖率、本地编辑 |
 | `src/core/parity.test.ts` | 分类原因、展示模式、文件夹过滤、taxonomy、同义文件夹、标签颜色 |
-| `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网 |
+| `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |
 | `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致 |
+| `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |
+| `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落） |
+| `src/core/ai-context.test.ts` | AI 上下文包去重/隐私过滤/Markdown/JSON |
+| `src/core/core.test.ts` | 另含拼音首字母匹配 |
 | `src/dashboard/store/ui.test.ts` | 路由解析、toast 上限与去重 |
-| `src/smoke.test.ts` | 构建产物冒烟 |
+| `src/smoke.test.ts` | 构建产物冒烟、manifest 权限（history/webRequest 仅 optional） |
 | `bench/core.perf.ts` | 1k–50k 核心性能基准（`npm run bench`） |

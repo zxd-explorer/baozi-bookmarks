@@ -1,6 +1,7 @@
 import type { BookmarkIndex, FlatBookmark, MetaMap } from './types';
 import { hostOf } from './url';
 import { isUnclassified } from './tree';
+import { isPinyinQuery, pinyinInitials } from './pinyin';
 
 export interface SearchQuery {
   text: string;
@@ -40,6 +41,12 @@ export function fuzzyMatch(text: string, needle: string): boolean {
   return fuzzyMatchLower(text.toLowerCase(), needle.toLowerCase());
 }
 
+/** 纯字母查询（≥2 位）可匹配标题拼音首字母 / 英文缩写子序列，如 bzsqzl → 包子书签整理。 */
+export function pinyinMatch(title: string, needle: string): boolean {
+  if (!isPinyinQuery(needle)) return false;
+  return fuzzyMatchLower(pinyinInitials(title), needle);
+}
+
 function dupKeys(index: BookmarkIndex): Set<string> {
   const seen = new Set<string>();
   const dups = new Set<string>();
@@ -66,7 +73,7 @@ function matchWith(q: SearchQuery, b: FlatBookmark, meta: MetaMap, dups: Set<str
   if (q.text) {
     const title = b.title.toLowerCase();
     const hay = `${title} ${b.url.toLowerCase()} ${b.folderPath.toLowerCase()}`;
-    if (!hay.includes(needle) && !fuzzyMatchLower(title, needle)) return false;
+    if (!hay.includes(needle) && !fuzzyMatchLower(title, needle) && !pinyinMatch(b.title, needle)) return false;
   }
   return true;
 }
@@ -81,9 +88,83 @@ export function matchBookmark(
   return matchWith(q, b, meta, dups, needle);
 }
 
+export const SEARCH_INDEX_THRESHOLD = 20_000;
+
+/** >20k 书签时用字符倒排索引缩小文本候选；不含标点等可跳过约束，最终仍由 matchBookmark 校验。 */
+const INDEXED_CHAR = /[a-z0-9\u3400-\u9fff\uf900-\ufaff]/;
+const postingsCache = new WeakMap<BookmarkIndex, Map<string, number[]>>();
+
+function buildPostings(index: BookmarkIndex): Map<string, number[]> {
+  const map = new Map<string, number[]>();
+  for (let i = 0; i < index.bookmarks.length; i++) {
+    const b = index.bookmarks[i];
+    const title = b.title.toLowerCase();
+    const hay = `${title} ${b.url.toLowerCase()} ${b.folderPath.toLowerCase()}`;
+    const chars = new Set<string>();
+    for (const ch of hay) if (INDEXED_CHAR.test(ch)) chars.add(ch);
+    for (const ch of pinyinInitials(b.title)) chars.add(ch);
+    for (const ch of chars) {
+      const list = map.get(ch);
+      if (list) list.push(i);
+      else map.set(ch, [i]);
+    }
+  }
+  return map;
+}
+
+function getPostings(index: BookmarkIndex): Map<string, number[]> {
+  let map = postingsCache.get(index);
+  if (!map) {
+    map = buildPostings(index);
+    postingsCache.set(index, map);
+  }
+  return map;
+}
+
+function intersectSorted(a: number[], b: number[]): number[] {
+  const out: number[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      out.push(a[i]);
+      i++;
+      j++;
+    } else if (a[i] < b[j]) i++;
+    else j++;
+  }
+  return out;
+}
+
+function candidatePositions(postings: Map<string, number[]>, needle: string): number[] | null {
+  const chars = new Set<string>();
+  for (const ch of needle) if (INDEXED_CHAR.test(ch)) chars.add(ch);
+  if (chars.size === 0) return null;
+  const lists: number[][] = [];
+  for (const ch of chars) {
+    const list = postings.get(ch);
+    if (!list) return [];
+    lists.push(list);
+  }
+  lists.sort((x, y) => x.length - y.length);
+  let acc = lists[0];
+  for (let k = 1; k < lists.length && acc.length > 0; k++) acc = intersectSorted(acc, lists[k]);
+  return acc;
+}
+
 export function filterBookmarks(index: BookmarkIndex, q: SearchQuery, meta: MetaMap): FlatBookmark[] {
-  // shortcut: linear filter, upgrade to inverted index if bookmarks > 20k
   const dups = q.is === 'dup' ? dupKeys(index) : undefined;
   const needle = q.text.toLowerCase();
+  if (needle && index.bookmarks.length >= SEARCH_INDEX_THRESHOLD) {
+    const candidates = candidatePositions(getPostings(index), needle);
+    if (candidates) {
+      const out: FlatBookmark[] = [];
+      for (const i of candidates) {
+        const b = index.bookmarks[i];
+        if (matchBookmark(q, b, meta, dups, needle)) out.push(b);
+      }
+      return out;
+    }
+  }
   return index.bookmarks.filter((b) => matchBookmark(q, b, meta, dups, needle));
 }

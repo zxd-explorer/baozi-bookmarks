@@ -5,7 +5,7 @@ import { useAppStore } from './store/app';
 import { useScanStore } from './store/scan';
 import { useUiStore, parseRoute } from './store/ui';
 import { computeOverviewData } from '../core/overview';
-import { requestHostPermission } from './lib/permissions';
+import { requestScanPermissions } from './lib/permissions';
 import { Sidebar } from './components/Sidebar';
 import { Toasts } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -30,28 +30,73 @@ import { AiPage } from './pages/AiPage';
 import { UrlCleanPage } from './pages/UrlCleanPage';
 import { SafetyPage } from './pages/SafetyPage';
 import { THEMES } from './lib/theme';
+import type { BookmarkChangeEvent } from '../core/incremental';
 
 function useBookmarkWatcher() {
+  const applyBookmarkEvents = useAppStore((s) => s.applyBookmarkEvents);
   const reload = useAppStore((s) => s.reload);
   useEffect(() => {
     if (typeof chrome === 'undefined' || !chrome.bookmarks?.onCreated) return;
     let timer: number | undefined;
-    const schedule = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => void reload(), 200);
+    let queue: BookmarkChangeEvent[] = [];
+    let forceFull = false;
+    const flush = () => {
+      if (forceFull) {
+        forceFull = false;
+        queue = [];
+        void reload();
+        return;
+      }
+      const batch = queue;
+      queue = [];
+      void applyBookmarkEvents(batch);
     };
-    chrome.bookmarks.onCreated.addListener(schedule);
-    chrome.bookmarks.onRemoved.addListener(schedule);
-    chrome.bookmarks.onChanged.addListener(schedule);
-    chrome.bookmarks.onMoved.addListener(schedule);
+    const schedule = (event?: BookmarkChangeEvent) => {
+      if (event) queue.push(event);
+      else forceFull = true;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(flush, 200);
+    };
+    const onCreated = (_id: string, node: chrome.bookmarks.BookmarkTreeNode) => {
+      schedule({
+        type: 'created',
+        node: {
+          id: node.id,
+          parentId: node.parentId,
+          title: node.title,
+          ...(node.url !== undefined ? { url: node.url } : { children: [] }),
+          ...(node.dateAdded !== undefined ? { dateAdded: node.dateAdded } : {}),
+          ...(node.index !== undefined ? { index: node.index } : {}),
+        },
+      });
+    };
+    const onRemoved = (id: string) => schedule({ type: 'removed', id });
+    const onChanged = (id: string, changeInfo: { title: string; url?: string }) =>
+      schedule({
+        type: 'changed',
+        id,
+        ...(changeInfo.title !== undefined ? { title: changeInfo.title } : {}),
+        ...(changeInfo.url !== undefined ? { url: changeInfo.url } : {}),
+      });
+    const onMoved = (id: string, moveInfo: { parentId: string; index: number }) =>
+      schedule({ type: 'moved', id, parentId: moveInfo.parentId, index: moveInfo.index });
+    const onForceFull = () => schedule();
+    chrome.bookmarks.onCreated.addListener(onCreated);
+    chrome.bookmarks.onRemoved.addListener(onRemoved);
+    chrome.bookmarks.onChanged.addListener(onChanged);
+    chrome.bookmarks.onMoved.addListener(onMoved);
+    chrome.bookmarks.onImportEnded?.addListener(onForceFull);
+    chrome.bookmarks.onChildrenReordered?.addListener(onForceFull);
     return () => {
       window.clearTimeout(timer);
-      chrome.bookmarks.onCreated.removeListener(schedule);
-      chrome.bookmarks.onRemoved.removeListener(schedule);
-      chrome.bookmarks.onChanged.removeListener(schedule);
-      chrome.bookmarks.onMoved.removeListener(schedule);
+      chrome.bookmarks.onCreated.removeListener(onCreated);
+      chrome.bookmarks.onRemoved.removeListener(onRemoved);
+      chrome.bookmarks.onChanged.removeListener(onChanged);
+      chrome.bookmarks.onMoved.removeListener(onMoved);
+      chrome.bookmarks.onImportEnded?.removeListener(onForceFull);
+      chrome.bookmarks.onChildrenReordered?.removeListener(onForceFull);
     };
-  }, [reload]);
+  }, [applyBookmarkEvents, reload]);
 }
 
 function useLang(): string {
@@ -134,7 +179,8 @@ function TopbarScan() {
   const resume = useScanStore((s) => s.resume);
 
   const begin = async () => {
-    if (!(await requestHostPermission())) {
+    const perm = await requestScanPermissions();
+    if (!perm.host) {
       pushToast(t('没有拿到访问网站的权限，扫描没法开始'));
       return;
     }

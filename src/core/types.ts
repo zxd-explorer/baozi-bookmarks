@@ -4,6 +4,8 @@ export interface CheckResult {
   status: CheckStatus;
   code?: number;
   finalUrl?: string;
+  /** 由 optional webRequest 捕获的真实跳转链（含原地址与各跳）；拿不到权限时省略。 */
+  redirectChain?: string[];
   checkedAt: number;
   reason?: string;
   reasonCode?: string;

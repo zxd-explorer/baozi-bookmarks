@@ -1,9 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+### 新增
+- 侧栏徽标增加 `title` / `aria-label` 描述（失效链接、重复书签、待整理文件夹、未归类书签、可优化网址、书签总数）
+- >20k 书签变更增量索引：书签事件 200ms 防抖后增量更新索引与树（`core/incremental.ts`），单事件失败自动回落全量重建
+- 搜索增强：标题拼音首字母匹配（如 `bzsqzl` → 包子书签整理，`Intl.Collator` 无词库依赖）；>20k 书签使用字符倒排索引缩小候选后校验（`core/search.ts`）
+- 失效链接扫描支持 optional `webRequest` 捕获真实跳转链（`core/redirects.ts` + `lib/redirect-chain.ts`），结果保存 `check.redirectChain` 并在链接检查列表展示；不授权也能扫描
+- 导入导出新增「AI 上下文包」Markdown / JSON 导出（`core/ai-context.ts`）：按 `urlKey` 去重合并标签、保留更长标题、去掉跟踪参数、跳过 ignored / 内网 / 含凭据 URL，输出摘要与按目录分组
+- 移动端走查修复：390px 下 18 个页面无横向溢出；tab 条单行横向滚动不折行；<768px 隐藏顶栏 `Ctrl K`；全部书签目录区移动端限高 38vh；小屏 tab 按钮更紧凑
+- 商店文案：隐私政策 URL 写入 `docs/store/partner-center-copy.md`；多语言/版本号同步
+
+### 测试与文档
+- 新增 `incremental.test.ts`、`search-index.test.ts`、`ai-context.test.ts`，扩展 `core.test.ts` 拼音匹配、`url.test.ts` 跳转链规范化、`smoke.test.ts` manifest 可选权限检查；11 文件 115 项通过
+- 同步 `docs/contracts.md`、`docs/architecture.md`、`docs/handoff.md`、`README.md`、`AGENTS.md`
+
 ## 0.4.0
 
 ### 新增
-- 界面多语言：中文 / 英文 / 西班牙语 / 日语（`src/core/i18n.ts` + 三语词典 1021 条）；默认跟随浏览器语言，设置页「界面语言」可覆盖；日期/数字随语言本地化
+- 界面多语言：中文 / 英文 / 西班牙语 / 日语（`src/core/i18n.ts` + 三语词典 1090 条）；默认跟随浏览器语言，设置页「界面语言」可覆盖；日期/数字随语言本地化
 
 ## 0.3.0 — 已发布 RC1
 

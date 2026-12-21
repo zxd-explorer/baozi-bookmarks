@@ -1,11 +1,11 @@
 # Partner Center 填写文案（直接复制）
 
 > 上传包：`dist/ 打包 zip`
-> 隐私政策：先把 `docs/store/privacy-policy.html` 托管成公开 URL，再替换下方 `<PRIVACY_POLICY_URL>`。
+> 隐私政策：已托管为公开 URL（https://zxd-explorer.github.io/baozi-privacy/），下方 Privacy Policy URL 已填好。
 
 ## Extension overview / Packages
 - 上传文件：`dist/ 打包 zip`
-- 版本：0.4.0
+- 版本：0.5.0
 - 名称：包子书签整理
 
 ## Availability
@@ -32,10 +32,11 @@ favicon：在书签列表与书签导航中显示网站图标。
 search：书签导航没有匹配结果时，按回车使用浏览器默认搜索引擎搜索。
 history（可选）：仅当用户主动点击「读取访问记录」并授权后，读取书签对应网址的访问次数与最近访问时间，用于收藏习惯和很久没打开的书签统计；结果只保存在本机。
 <all_urls>（可选主机权限）：仅当用户开始失效链接扫描或使用 AI 功能时按需申请；扫描用于向目标网址发起不携带登录凭据的 GET 请求，AI 用于连接用户自己配置的 OpenAI 兼容服务商。
+webRequest（可选权限）：仅在用户开始失效链接扫描时申请；只旁路观察扫描目标的跳转事件以记录真实跳转链，不读取请求/响应体，拒绝也能正常扫描。
 ```
 - Are you using remote code?：`No, I am not using remote code`
 - Data usage：本扩展没有开发者服务器，不向开发者上传数据；书签/设置/历史记录结果仅存本机。如后台要求勾选访问的数据类型，按实际勾选 Bookmarks 与 Web history（可选权限，仅本机读取），并说明 AI 仅在用户主动配置并触发时把所选书签标题和脱敏网址发送到用户自己的服务商。不勾选出售、共享或用于广告。
-- Privacy Policy URL：`<PRIVACY_POLICY_URL>`
+- Privacy Policy URL：https://zxd-explorer.github.io/baozi-privacy/
 
 ## Store listings（语言：中文 zh-CN）
 - Extension name：包子书签整理（来自 manifest，只读）
@@ -52,9 +53,9 @@ history（可选）：仅当用户主动点击「读取访问记录」并授权�
 - 网址优化：去掉 utm_source、fbclid 等跟踪参数，网页内容不变
 - 规则与智能文件夹：按域名/关键词/网址规则自动整理，保存常用搜索条件
 - 分布与时间线：按网站/目录/标签查看分布，回顾收藏时间线、收藏习惯和很久没打开的书签
-- 导入导出：导入浏览器书签备份、导出整理后的备份/整理记录/报告，整理前后有差异预览
+- 导入导出：导入浏览器书签备份、导出整理后的备份/整理记录/报告，以及给 AI 用的上下文包（Markdown/JSON），整理前后有差异预览
 - 恢复与撤销：批量操作可撤销，重要操作前自动留恢复点
-- 外观：浅色 / 深色 / 跟随系统
+- 外观与语言：浅色 / 深色 / 跟随系统；界面支持中文、English、Español、日本語
 
 隐私与数据：
 - 所有书签与整理数据只存在你的浏览器本机

@@ -16,6 +16,12 @@ import type { AuditEntry } from '../../core/audit';
 import { appendAudit } from '../../core/audit';
 import { STORAGE_KEYS, getStored, getSynced, setStored, setSynced } from '../../core/storage';
 import { flattenTree } from '../../core/tree';
+import {
+  INCREMENTAL_INDEX_THRESHOLD,
+  applyIndexEvent,
+  applyTreeEvent,
+  type BookmarkChangeEvent,
+} from '../../core/incremental';
 import { loadTree } from '../lib/chrome-bookmarks';
 import { undoRecord } from '../lib/ops';
 import { addSnapshot, snapshotFromIndex } from '../../core/snapshots';
@@ -46,6 +52,7 @@ export interface AppState {
 
   load: () => Promise<void>;
   reload: () => Promise<void>;
+  applyBookmarkEvents: (events: BookmarkChangeEvent[]) => Promise<void>;
   setMeta: (meta: MetaMap) => Promise<void>;
   updateMetaEntry: (urlKey: string, patch: Partial<MetaMap[string]>) => Promise<void>;
   setSettings: (settings: Settings) => Promise<void>;
@@ -149,6 +156,28 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
     }
+  },
+
+  applyBookmarkEvents: async (events) => {
+    if (events.length === 0) return;
+    const { index, tree } = get();
+    if (index.bookmarks.length < INCREMENTAL_INDEX_THRESHOLD) {
+      await get().reload();
+      return;
+    }
+    let nextIndex = index;
+    let nextTree = tree;
+    for (const ev of events) {
+      const ni = applyIndexEvent(nextIndex, ev);
+      const nt = applyTreeEvent(nextTree, ev);
+      if (!ni || !nt) {
+        await get().reload();
+        return;
+      }
+      nextIndex = ni;
+      nextTree = nt;
+    }
+    set({ index: nextIndex, tree: nextTree, error: null });
   },
 
   setMeta: async (meta) => {

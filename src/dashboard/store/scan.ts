@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { CheckResult, MetaMap } from '../../core/types';
 import { STORAGE_KEYS, getStored, setStored } from '../../core/storage';
 import type { ScanConfig } from '../../worker/scan.worker';
+import { hasWebRequestPermission, startRedirectTracker, type RedirectTracker } from '../lib/redirect-chain';
 
 export interface ScanState {
   status: 'idle' | 'running' | 'paused' | 'done';
@@ -10,7 +11,7 @@ export interface ScanState {
   currentUrl: string;
   results: Record<string, CheckResult>;
   hydrate: () => Promise<void>;
-  start: (items: { id: string; url: string }[], config: ScanConfig) => void;
+  start: (items: { id: string; url: string }[], config: ScanConfig) => Promise<void>;
   pause: () => void;
   resume: () => void;
   cancel: () => Promise<void>;
@@ -28,10 +29,16 @@ interface PersistedScan {
 type SetFn = (partial: Partial<ScanState>) => void;
 
 let activeWorker: Worker | null = null;
+let tracker: RedirectTracker | null = null;
 let pendingItems: { id: string; url: string }[] = [];
 let scanConfig: ScanConfig = { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true };
 let pendingResults: Record<string, CheckResult> = {};
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function stopTracker(): void {
+  tracker?.stop();
+  tracker = null;
+}
 
 function clearPending(): void {
   if (flushTimer !== null) {
@@ -69,19 +76,22 @@ function spawnWorker(
 ): void {
   const worker = new Worker(new URL('../../worker/scan.worker.ts', import.meta.url), { type: 'module' });
   activeWorker = worker;
+  const urlById = new Map(items.map((it) => [it.id, it.url]));
   worker.onmessage = (event: MessageEvent) => {
     const msg = event.data as
       | { type: 'result'; id: string; result: CheckResult }
       | { type: 'progress'; done: number; total: number; url: string }
       | { type: 'done' };
     if (msg.type === 'result') {
-      pendingResults[msg.id] = msg.result;
+      const chain = tracker?.getChain(urlById.get(msg.id) ?? '');
+      pendingResults[msg.id] = chain && chain.length > 1 ? { ...msg.result, redirectChain: chain } : msg.result;
       scheduleFlush(set, get);
     } else if (msg.type === 'progress') {
       set({ done: base + msg.done, currentUrl: msg.url });
     } else if (msg.type === 'done') {
       flushResults(set, get);
       activeWorker = null;
+      stopTracker();
       pendingItems = [];
       void setStored(STORAGE_KEYS.scanState, null);
       set({ status: 'done', currentUrl: '' });
@@ -90,6 +100,7 @@ function spawnWorker(
   worker.onerror = () => {
     flushResults(set, get);
     activeWorker = null;
+    stopTracker();
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
     pendingItems = pendingItems.filter((it) => !finishedIds.has(it.id));
@@ -97,6 +108,15 @@ function spawnWorker(
     set({ status: 'paused', currentUrl: '' });
   };
   worker.postMessage({ type: 'scan', items, ...scanConfig });
+}
+
+async function prepareTracker(items: { id: string; url: string }[]): Promise<void> {
+  stopTracker();
+  try {
+    if (await hasWebRequestPermission()) tracker = startRedirectTracker(items.map((it) => it.url));
+  } catch {
+    tracker = null;
+  }
 }
 
 function persistPending(done: number, total: number, results: Record<string, CheckResult>): void {
@@ -122,12 +142,15 @@ export const useScanStore = create<ScanState>((set, get) => ({
     set({ status: 'paused', done: saved.done, total: saved.total, results: saved.results ?? {} });
   },
 
-  start: (items, config) => {
+  start: async (items, config) => {
     activeWorker?.terminate();
+    stopTracker();
     clearPending();
     scanConfig = config;
     pendingItems = [...items];
     set({ status: 'running', done: 0, total: items.length, results: {}, currentUrl: '' });
+    await prepareTracker(items);
+    if (get().status !== 'running') return;
     spawnWorker(items, set, get);
   },
 
@@ -135,6 +158,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
     if (get().status !== 'running') return;
     activeWorker?.terminate();
     activeWorker = null;
+    stopTracker();
     flushResults(set, get);
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
@@ -143,15 +167,18 @@ export const useScanStore = create<ScanState>((set, get) => ({
     set({ status: 'paused', currentUrl: '' });
   },
 
-  resume: () => {
+  resume: async () => {
     if (get().status !== 'paused' || pendingItems.length === 0) return;
     const state = get();
     set({ status: 'running' });
+    await prepareTracker(pendingItems);
+    if (get().status !== 'running' || pendingItems.length === 0) return;
     spawnWorker(pendingItems, set, get, state.done);
   },
 
   cancel: async () => {
     clearPending();
+    stopTracker();
     activeWorker?.terminate();
     activeWorker = null;
     pendingItems = [];
@@ -161,6 +188,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
 
   acknowledge: () => {
     clearPending();
+    stopTracker();
     set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '' });
   },
 

@@ -179,6 +179,9 @@ export function SettingsPage() {
                   onChange={(e) => patch({ scan: { ...settings.scan, followRedirects: e.target.checked } })}
                 />
                 {t('跟随重定向（关闭则把跳转标记为已搬家）')}</label>
+              <p className="text-xs leading-5 text-[var(--text-3)]">
+                {t('扫描时可申请 webRequest 可选权限以记录真实跳转链；不授权也能扫描，只是不显示跳转链。')}
+              </p>
             </div>
           </details>
         </Section>

@@ -6,6 +6,7 @@ import { useUiStore } from '../store/ui';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml, type ParsedNode } from '../../core/importexport';
 import { urlKey } from '../../core/url';
 import { buildMarkdownReport } from '../../core/report';
+import { buildAiContextJson, buildAiContextMarkdown } from '../../core/ai-context';
 import { newOpId } from '../../core/undo';
 import { buildChangeListMarkdown, buildExportDiff, detectImportSource, summarizeChanges, type ImportSourceInfo } from '../../core/changes';
 import { countDuplicateExtras } from '../../core/dedupe';
@@ -285,6 +286,27 @@ export function Transfer() {
             >
               <Download size={14} aria-hidden />
               {t('导出整理报告')}</button>
+            <div className="mt-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+              <p className="mb-2 text-xs leading-5 text-[var(--text-3)]">
+                {t('把去重后的书签、目录和标签导出给 AI 当作上下文；自动去掉跟踪参数，并跳过内网地址、带登录凭据与已忽略书签。')}
+              </p>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  className="btn justify-start"
+                  onClick={() => downloadText(t('包子书签AI上下文包.md'), buildAiContextMarkdown(index, meta), 'text/markdown')}
+                >
+                  <Download size={14} aria-hidden />
+                  {t('导出 AI 上下文包（.md）')}</button>
+                <button
+                  type="button"
+                  className="btn justify-start"
+                  onClick={() => downloadText(t('包子书签AI上下文包.json'), buildAiContextJson(index, meta), 'application/json')}
+                >
+                  <Download size={14} aria-hidden />
+                  {t('导出 AI 上下文包（.json）')}</button>
+              </div>
+            </div>
           </div>
         </Section>
       </div>

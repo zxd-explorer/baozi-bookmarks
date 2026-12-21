@@ -4,7 +4,7 @@ import { Check, ChevronDown, ChevronRight, Play, RefreshCw, Trash2 } from 'lucid
 import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
 import { useUiStore } from '../store/ui';
-import { hasHostPermission, requestHostPermission } from '../lib/permissions';
+import { requestScanPermissions } from '../lib/permissions';
 import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classify';
@@ -34,7 +34,6 @@ export function ScanPage() {
   const scan = useScanStore();
   const hydrate = useScanStore((s) => s.hydrate);
   const acknowledge = useScanStore((s) => s.acknowledge);
-  const [hasPerm, setHasPerm] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [markedOps, setMarkedOps] = useState<Record<string, string>>({});
@@ -58,7 +57,6 @@ export function ScanPage() {
   }, [meta, idToKey, scan.results]);
 
   useEffect(() => {
-    void hasHostPermission().then(setHasPerm);
     void hydrate();
   }, [hydrate]);
 
@@ -140,22 +138,22 @@ export function ScanPage() {
     followRedirects: settings.scan.followRedirects,
   };
 
-  const scanItems = (items: FlatBookmark[]) => {
-    scan.start(
+  const scanItems = async (items: FlatBookmark[]) => {
+    await scan.start(
       items.filter((b) => b.urlKey).map((b) => ({ id: b.id, url: b.url })),
       config,
     );
   };
 
   const beginScan = async () => {
-    const ok = hasPerm || (await requestHostPermission());
-    setHasPerm(ok);
+    const perm = await requestScanPermissions();
+    const ok = perm.host;
     if (!ok) {
       pushToast(t('没有拿到访问网站的权限，扫描没法开始'));
       return;
     }
     const items = index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored && (!meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending'));
-    scanItems(items.length > 0 ? items : index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored));
+    await scanItems(items.length > 0 ? items : index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored));
   };
 
   const toggle = (id: string) => {
@@ -281,12 +279,12 @@ export function ScanPage() {
   const recheckSelected = async (g: Group) => {
     const targets = selectedBookmarks(g);
     if (targets.length === 0) return;
-    const ok = hasPerm || (await requestHostPermission());
-    if (!ok) {
+    const perm = await requestScanPermissions();
+    if (!perm.host) {
       pushToast(t('没有获得访问网站的权限，无法重新检测'));
       return;
     }
-    scanItems(targets);
+    await scanItems(targets);
     setSelected(new Set());
   };
 
@@ -385,6 +383,11 @@ export function ScanPage() {
             </span>
             {g !== 'redirected' && reasonHint(result?.reasonCode) && (
               <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
+            )}
+            {result?.redirectChain && result.redirectChain.length > 1 && (
+              <span className="mt-0.5 block break-all text-xs text-[var(--text-3)]">
+                {t('跳转链：')}{result.redirectChain.join(' → ')}
+              </span>
             )}
           </span>
         </div>

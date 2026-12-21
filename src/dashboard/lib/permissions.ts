@@ -1,6 +1,7 @@
 import { t } from '../../core/i18n';
 import type { Settings } from '../../core/types';
 import { isAiConfigured } from '../../core/ai/providers';
+import { hasWebRequestPermission } from './redirect-chain';
 
 export function isAiReady(settings: Settings): boolean {
   return isAiConfigured(settings.ai);
@@ -22,6 +23,26 @@ export async function ensureAiReady(settings: Settings, notify?: (message: strin
 export async function hasHostPermission(): Promise<boolean> {
   if (typeof chrome === 'undefined' || !chrome.permissions) return false;
   return chrome.permissions.contains({ origins: ['<all_urls>'] });
+}
+
+/** 扫描权限：host（必须）+ optional webRequest（用于捕获真实跳转链，拒绝不影响扫描）。 */
+export async function requestScanPermissions(): Promise<{ host: boolean; redirects: boolean }> {
+  if (typeof chrome === 'undefined' || !chrome.permissions?.request) return { host: true, redirects: false };
+  const hostAlready = await hasHostPermission();
+  const redirectsAlready = await hasWebRequestPermission();
+  if (hostAlready && redirectsAlready) return { host: true, redirects: true };
+  try {
+    if (!hostAlready) {
+      const both = await chrome.permissions.request({ origins: ['<all_urls>'], permissions: ['webRequest'] });
+      if (both) return { host: true, redirects: true };
+      const host = await chrome.permissions.request({ origins: ['<all_urls>'] });
+      return { host, redirects: await hasWebRequestPermission() };
+    }
+    const redirects = await chrome.permissions.request({ permissions: ['webRequest'] });
+    return { host: true, redirects: redirects || (await hasWebRequestPermission()) };
+  } catch {
+    return { host: hostAlready || (await hasHostPermission()), redirects: redirectsAlready || (await hasWebRequestPermission()) };
+  }
 }
 
 export async function requestHostPermission(): Promise<boolean> {

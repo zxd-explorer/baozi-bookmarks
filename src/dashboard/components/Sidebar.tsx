@@ -63,7 +63,7 @@ function groupLabel(key: string): string {
   return t('工具');
 }
 
-type Badge = { count: number; tone: 'accent' | 'danger' | 'muted' } | null;
+type Badge = { count: number; tone: 'accent' | 'danger' | 'muted'; title: string } | null;
 
 function NavButton({ id, label, badge }: { id: Route; label: string; badge?: Badge }) {
   const route = useUiStore((s) => s.route);
@@ -80,7 +80,11 @@ function NavButton({ id, label, badge }: { id: Route; label: string; badge?: Bad
       <Icon size={17} strokeWidth={1.75} aria-hidden />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {badge && badge.count > 0 && (
-        <span className={`nav-badge ${badge.tone === 'danger' ? 'nav-badge-danger' : badge.tone === 'muted' ? 'nav-badge-muted' : ''}`}>
+        <span
+          className={`nav-badge ${badge.tone === 'danger' ? 'nav-badge-danger' : badge.tone === 'muted' ? 'nav-badge-muted' : ''}`}
+          title={badge.title}
+          aria-label={badge.title}
+        >
           {badge.count > 999 ? '999+' : badge.count}
         </span>
       )}
@@ -142,13 +146,15 @@ export function Sidebar() {
     }
   };
 
+  const folderPending = counts.emptyFolders + counts.singleFolders;
   const badges: Partial<Record<Route, Badge>> = {
-    scan: counts.broken > 0 ? { count: counts.broken, tone: 'danger' } : null,
-    duplicates: counts.duplicates > 0 ? { count: counts.duplicates, tone: 'muted' } : null,
-    folders: counts.emptyFolders + counts.singleFolders > 0 ? { count: counts.emptyFolders + counts.singleFolders, tone: 'muted' } : null,
-    tags: counts.unclassified > 0 ? { count: counts.unclassified, tone: 'muted' } : null,
-    'url-clean': urlCleanCount > 0 ? { count: urlCleanCount, tone: 'muted' } : null,
-    bookmarks: { count: index.bookmarks.length, tone: 'muted' },
+    scan: counts.broken > 0 ? { count: counts.broken, tone: 'danger', title: t('{v0} 条失效链接', { v0: counts.broken }) } : null,
+    duplicates:
+      counts.duplicates > 0 ? { count: counts.duplicates, tone: 'muted', title: t('{v0} 条重复书签', { v0: counts.duplicates }) } : null,
+    folders: folderPending > 0 ? { count: folderPending, tone: 'muted', title: t('{v0} 个待整理文件夹', { v0: folderPending }) } : null,
+    tags: counts.unclassified > 0 ? { count: counts.unclassified, tone: 'muted', title: t('{v0} 条未归类书签', { v0: counts.unclassified }) } : null,
+    'url-clean': urlCleanCount > 0 ? { count: urlCleanCount, tone: 'muted', title: t('{v0} 条可优化网址', { v0: urlCleanCount }) } : null,
+    bookmarks: { count: index.bookmarks.length, tone: 'muted', title: t('共 {v0} 条书签', { v0: index.bookmarks.length }) },
   };
 
   return (

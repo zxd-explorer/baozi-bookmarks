@@ -25,7 +25,7 @@
 - 文档保持精简：只维护 `handoff.md` / `architecture.md` / `contracts.md`，不新增 specs/plans/ADR/features 目录
 - 文案禁止复用旧版「体检 / 健康度 / 一键更新」等措辞
 - manifest 不得出现 `key`、`update_url`
-- 权限最小化：`history` 与 `<all_urls>` 只能 optional，用时再申请
+- 权限最小化：`history`、`webRequest` 与 `<all_urls>` 只能 optional，用时再申请
 - 不引字体文件、shiki、mermaid、动画库；包体 < 300KB gzip
 - `bookmark-checkup/` 是只读参考，不修改、不提交
 - storage 键统一 `baozi.` 前缀；meta 按规范化 URL（`urlKey`）存，不按 bookmarkId
@@ -39,5 +39,6 @@
 5. 主会话 commit；里程碑打 tag
 
 ## 已知 shortcut（代码里有注释）
-- `src/dashboard/App.tsx`：书签变更 200ms 防抖后全量重建索引，>20k 再改增量
-- `src/core/search.ts`：线性过滤，>20k 再改倒排索引
+- 书签变更监听 200ms 防抖：<20k 全量重建，≥20k 走 `core/incremental.ts` 增量（失败回落全量）
+- 搜索：≤20k 线性过滤；≥20k 用字符倒排索引候选 + `matchBookmark` 校验；拼音首字母走 `Intl.Collator`（无词库）
+- 手机端触屏不支持 HTML5 拖拽，移动端主要用按钮操作（拖拽替代列 backlog）

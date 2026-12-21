@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeRedirectChain } from './redirects';
 import { hasCredentials, hostOf, isIntranet, normalizeUrl, stripTracking, urlKey } from './url';
 
 describe('url', () => {
@@ -104,5 +105,18 @@ describe('url clean', () => {
     expect(plan.length).toBe(1);
     expect(plan[0].bookmark.id).toBe('a');
     expect(plan[0].cleaned).toBe('https://example.com/a');
+  });
+});
+
+describe('redirect chain', () => {
+  it('normalizes, strips tracking and collapses consecutive duplicates', () => {
+    expect(
+      normalizeRedirectChain([
+        'https://example.com/a?utm_source=x#top',
+        'https://example.com/b',
+        'http://www.example.com/b/?utm_medium=y',
+        'http://www.example.com/b/',
+      ]),
+    ).toEqual(['https://example.com/a', 'https://example.com/b', 'http://example.com/b']);
   });
 });

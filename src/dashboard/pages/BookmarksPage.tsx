@@ -399,7 +399,7 @@ export function BookmarksPage() {
               <span>{t('文件夹')}</span>
               <span className="tabular-nums">{t('{v0} 个', { v0: folders.length })}</span>
             </div>
-            <div className="p-2 max-h-[calc(100vh-300px)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden lg:max-h-none">
+            <div className="p-2 max-h-[38vh] min-h-0 flex-1 overflow-y-auto overflow-x-hidden lg:max-h-none">
               <button
                 type="button"
                 className="nav-item !min-h-8 !py-1.5 text-[13px]"
