@@ -9,12 +9,13 @@
 - 重复书签（URL 规范化分组、保留建议）
 - 空文件夹、单书签文件夹合并、书签栏污染提醒
 - 标签体系：AI 打标签（OpenAI 兼容接口，BYOK）、标签改名/合并/删除、备注/别名
+- 网址优化：去掉跟踪参数，保留其他参数与锚点
 - AI 重命名、自然语言整理指令
-- 分布视图（按域名/目录/标签，条形/书架）
-- 收藏时间线、习惯统计、沉睡书签（按需申请 history 权限）
+- 分布视图（按域名/目录/标签，列表/方块）
+- 收藏时间线、收藏习惯、很久没打开的书签（按需申请 history 权限）
 - 规则引擎、智能文件夹
-- 导入导出（HTML/JSON/Markdown 报告）、恢复点、操作记录撤销、审计日志
-- 命令面板（Ctrl/Cmd+K）、首次引导、暗色模式
+- 导入导出（HTML/JSON/Markdown 报告）、恢复点、操作记录撤销
+- 命令面板（Ctrl/Cmd+K）、首次引导、暗色/浅色主题
 
 ## 开发
 
@@ -34,4 +35,5 @@ npm run build     # 产物在 dist/
 ## 说明
 
 - `bookmark-checkup/` 是旧版构建产物，仅作行为参考，已 gitignore，不参与构建。
-- 图标暂未生成，manifest 暂不写 `icons` 字段。
+- 图标由 `scripts/gen-icons.mjs` 从 `scripts/icon.svg` 生成到 `public/icons/`。
+- 发布前清单见 `docs/release-checklist.md`。

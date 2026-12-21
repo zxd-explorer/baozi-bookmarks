@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>包子书签整理 · 隐私政策</title>
+<style>
+  body { margin: 0; background: #f8fafc; color: #0f172a; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; line-height: 1.75; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 72px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 17px; margin: 28px 0 6px; }
+  p, li { font-size: 14px; color: #334155; }
+  .muted { color: #64748b; font-size: 13px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .brand img { width: 44px; height: 44px; border-radius: 11px; }
+  code { background: #eef2f7; padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="../../public/icons/icon-128.png" alt=""><div><h1>包子书签整理 隐私政策</h1><div class="muted">最后更新：2026-12-18</div></div></div>
+  <p>包子书签整理（以下简称「本扩展」）是一款本地优先的浏览器书签整理工具。我们尽量少碰你的数据，本政策说明本扩展会处理哪些数据、如何保存以及你如何控制。</p>
+  <h2>1. 我们收集什么</h2>
+  <ul>
+    <li><strong>不收集</strong>：本扩展没有账号系统、没有统计埋点、没有广告，不会把书签内容、浏览行为或个人信息上传到我们的服务器。</li>
+    <li><strong>仅保存在本机浏览器</strong>：书签索引、标签、备注、别名、规则、智能文件夹、操作记录、恢复点与设置保存在浏览器的本地存储（<code>chrome.storage.local</code>）。如果开启了「多设备同步」，标签/备注/规则/智能文件夹/设置会通过浏览器同步存储在你自己的浏览器账号下（不包含 AI 密钥）。</li>
+  </ul>
+  <h2>2. 权限与用途</h2>
+  <ul>
+    <li><code>bookmarks</code>：读取与整理浏览器书签。</li>
+    <li><code>storage</code>、<code>unlimitedStorage</code>：在本机保存上述整理数据与恢复点。</li>
+    <li><code>favicon</code>：在书签导航/列表中显示网站图标。</li>
+    <li><code>search</code>：书签导航搜索无结果时，使用浏览器默认搜索引擎搜索。</li>
+    <li>可选 <code>history</code>：仅当你主动点击「读取访问记录」并授权后，读取书签对应网址的访问次数与最近访问时间，用于收藏习惯和「很久没打开的书签」统计；这些结果只保存在本机。</li>
+    <li>可选 <code>&lt;all_urls&gt;</code>：仅在你主动开始「失效链接扫描」或使用 AI 功能并授权后使用，用于向目标网址发起不携带登录凭据的检查请求，或连接你自己配置的 AI 服务商。</li>
+  </ul>
+  <h2>3. 失效链接扫描</h2>
+  <p>扫描请求不携带 Cookie/登录信息（请求凭证设为 omit），默认跳过内网地址与包含用户名密码的网址。扫描结果（状态、HTTP 状态码、跳转地址等）保存在本机。</p>
+  <h2>4. AI 功能</h2>
+  <p>AI 功能默认关闭，需要你自己填写服务商接口地址、密钥（BYOK）和模型名。只有你主动点击打标签、改标题、智能整理或一句话指令时，本扩展才会把所选书签的标题和网址发送到<strong>你配置的 AI 服务商</strong>。默认开启「发送前去掉网址里的查询参数和登录信息」；内网地址不会发送给 AI；AI 密钥只保存在本机浏览器存储（开启同步时也不会同步密钥）。AI 服务商如何处理数据取决于你选择的服务商及其隐私政策。</p>
+  <h2>5. 数据删除</h2>
+  <p>卸载本扩展或清除浏览器扩展数据即可删除本机保存的所有数据。你可以在扩展内「设置 → 帮助与数据 → 清除操作记录」清理操作记录，或删除扩展自带的恢复点。</p>
+  <h2>6. 联系方式</h2>
+  <p>如有隐私相关问题，请联系：785454339@qq.com</p>
+  <p class="muted">本政策可能随功能更新而调整，更新后会随扩展版本一起发布。</p>
+</main>
+</body>
+</html>

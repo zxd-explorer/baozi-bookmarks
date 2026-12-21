@@ -8,5 +8,7 @@
 | `features/*.md` | 各功能行为契约 |
 | `decisions/ADR-*.md` | 关键决策记录 |
 | `handoff.md` | 当前状态 / 下一步 / 坑 |
+| `handoff-next.md` | 新会话入口（最近改动、未提交状态、下一步） |
+| `release-checklist.md` | 发布前清单与商店合规材料 |
 | `handoff-user-review.md` | 用户视角审查问题清单（新 session 待办） |
 | `../CHANGELOG.md` | 版本变更 |
