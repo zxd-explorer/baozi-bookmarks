@@ -1,9 +1,12 @@
+import { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
   Bookmark,
   BookOpen,
   Bot,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Compass,
   Copy,
@@ -21,7 +24,6 @@ import {
 } from 'lucide-react';
 import { NAV, useUiStore, type Route } from '../store/ui';
 import { useAppStore } from '../store/app';
-import { evaluateSmartFolder } from '../../core/smart-folders';
 import { computeTaskCounts } from '../../core/tasks';
 import { planUrlCleanup } from '../../core/url-clean';
 import { BaoziLogo } from './BaoziLogo';
@@ -81,11 +83,32 @@ function NavButton({ id, label, badge }: { id: Route; label: string; badge?: Bad
 }
 
 export function Sidebar() {
-  const smartFolders = useAppStore((s) => s.smartFolders);
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
-  const setRoute = useUiStore((s) => s.setRoute);
-  const pinned = smartFolders.filter((f) => f.pinned);
+  const route = useUiStore((s) => s.route);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set<string>());
+  const collapsible = new Set(['分析', '工具']);
+
+  useEffect(() => {
+    const group = NAV.find((n) => n.id === route)?.group;
+    if (!group || !collapsible.has(group)) return;
+    setCollapsed((prev) => {
+      if (!prev.has(group)) return prev;
+      const next = new Set(prev);
+      next.delete(group);
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route]);
+
+  const toggleGroup = (key: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
   const bottom = NAV.filter((n) => n.group === 'bottom');
   const home = NAV.find((n) => n.id === 'overview')!;
   const counts = computeTaskCounts(index, meta);
@@ -113,31 +136,31 @@ export function Sidebar() {
       </div>
       <nav className="flex-1 overflow-auto px-2 pb-4" aria-label="主导航">
         <NavButton id={home.id} label={home.label} />
-        {GROUPS.map((g) => (
-          <div key={g.key}>
-            <div className="nav-group-label">{g.label}</div>
-            {NAV.filter((n) => n.group === g.key).map((n) => (
-              <NavButton key={n.id} id={n.id} label={n.label} badge={badges[n.id]} />
-            ))}
-            {g.key === '工具' && pinned.length > 0 && (
-              <div className="mt-1 border-l pl-3" style={{ borderColor: 'var(--border-strong)' }}>
-                {pinned.map((sf) => (
-                  <button
-                    key={sf.id}
-                    type="button"
-                    className="nav-item !min-h-8 !py-1 text-xs"
-                    onClick={() => setRoute('smartfolders')}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{sf.name}</span>
-                    <span className="shrink-0 tabular-nums text-[var(--text-3)]">
-                      {evaluateSmartFolder(sf, index, meta).length}
-                    </span>
-                  </button>
+        {GROUPS.map((g) => {
+          const foldable = collapsible.has(g.key);
+          const closed = foldable && collapsed.has(g.key);
+          return (
+            <div key={g.key}>
+              {foldable ? (
+                <button
+                  type="button"
+                  className="nav-group-toggle"
+                  aria-expanded={!closed}
+                  onClick={() => toggleGroup(g.key)}
+                >
+                  {closed ? <ChevronRight size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />}
+                  {g.label}
+                </button>
+              ) : (
+                <div className="nav-group-label">{g.label}</div>
+              )}
+              {!closed &&
+                NAV.filter((n) => n.group === g.key).map((n) => (
+                  <NavButton key={n.id} id={n.id} label={n.label} badge={badges[n.id]} />
                 ))}
-              </div>
-            )}
-          </div>
-        ))}
+            </div>
+          );
+        })}
       </nav>
       <div className="px-2 pb-2" style={{ borderTop: '1px solid var(--border)' }}>
         {bottom.map((n) => (

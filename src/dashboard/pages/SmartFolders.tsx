@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FolderSearch, Pin, PinOff, Tag, Trash2 } from 'lucide-react';
+import { Download, FolderSearch, Tag, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { createSmartFolder, evaluateSmartFolder } from '../../core/smart-folders';
@@ -55,10 +55,6 @@ export function SmartFolders() {
     setKeyword('');
     setStatus('');
     pushToast('智能文件夹已保存');
-  };
-
-  const togglePin = async (id: string) => {
-    await setSmartFolders(smartFolders.map((f) => (f.id === id ? { ...f, pinned: !f.pinned } : f)));
   };
 
   const exportSet = (folderName: string, items: { title: string; url: string }[]) => {
@@ -157,10 +153,6 @@ export function SmartFolders() {
               title={`${folder.name}（${items.length} 条）`}
               action={
                 <>
-                  <button type="button" className="btn btn-sm" onClick={() => void togglePin(folder.id)}>
-                    {folder.pinned ? <PinOff size={13} aria-hidden /> : <Pin size={13} aria-hidden />}
-                    {folder.pinned ? '取消固定' : '固定到侧栏'}
-                  </button>
                   <button type="button" className="btn btn-sm" onClick={() => exportSet(folder.name, items)} disabled={items.length === 0}>
                     <Download size={13} aria-hidden />
                     导出
@@ -175,7 +167,7 @@ export function SmartFolders() {
                     }
                   >
                     <Trash2 size={13} aria-hidden />
-                    删除
+                    删除这个集合
                   </button>
                 </>
               }
@@ -223,7 +215,7 @@ export function SmartFolders() {
                     </button>
                     <button type="button" className="btn btn-sm btn-danger" onClick={() => batchDelete(folder.name, items)}>
                       <Trash2 size={13} aria-hidden />
-                      删除全部
+                      删除这些书签
                     </button>
                   </div>
                   <div className="panel max-h-48 overflow-auto">

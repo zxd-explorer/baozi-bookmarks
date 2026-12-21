@@ -8,9 +8,7 @@ import { matchRule, planAllRules, planRule } from './rules';
 import { createSmartFolder, evaluateSmartFolder } from './smart-folders';
 import { groupTimeline } from './timeline';
 import { computeHabits } from './habits';
-import { addTrendPoint } from './trend';
 import { buildMarkdownReport } from './report';
-import { waybackUrl } from './wayback';
 import { findDormant, findStaleBookmarks } from './dormant';
 import { barTopLevelCount, isBarPolluted } from './pollute';
 import { planFlatten } from './flatten';
@@ -234,15 +232,7 @@ describe('timeline and habits', () => {
   });
 });
 
-describe('trend and report', () => {
-  it('keeps one point per day', () => {
-    const day = Date.UTC(2025, 0, 1, 10);
-    let points = addTrendPoint([], { at: day, score: 80, bookmarkCount: 3 });
-    points = addTrendPoint(points, { at: day + 3600_000, score: 85, bookmarkCount: 3 });
-    expect(points.length).toBe(1);
-    expect(points[0].score).toBe(85);
-  });
-
+describe('report', () => {
   it('builds markdown report', () => {
     const index = flattenTree(tree);
     const md = buildMarkdownReport({ index, meta: {}, broken: 1 });
@@ -251,12 +241,7 @@ describe('trend and report', () => {
   });
 });
 
-describe('wayback, dormant, pollute, flatten', () => {
-  it('builds wayback url', () => {
-    expect(waybackUrl('https://example.com/a')).toBe('https://web.archive.org/web/2024/https://example.com/a');
-    expect(waybackUrl('javascript:1')).toBeNull();
-  });
-
+describe('dormant, pollute, flatten', () => {
   it('finds dormant bookmarks', () => {
     const index = flattenTree(tree);
     const res = findDormant(index, { 100: 2 });

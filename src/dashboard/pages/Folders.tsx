@@ -39,7 +39,11 @@ export function Folders() {
 
   const deleteEmpty = (ids: string[]) => {
     if (ids.length === 0) return;
-    askConfirm(`删除 ${ids.length} 个空文件夹？删除前会自动创建恢复点，可在操作记录里撤销。`, () => {
+    const names = ids
+      .map((id) => index.foldersById.get(id)?.path ?? id)
+      .slice(0, 3)
+      .join('、') + (ids.length > 3 ? ` 等 ${ids.length} 个` : '');
+    askConfirm(`删除空文件夹：${names}？删除前会自动创建恢复点，可在「恢复与撤销」里撤销。`, () => {
       void (async () => {
         await snapshotBeforeChange();
         const result = await deleteFolderTreesWithRecord(index, ids);
@@ -167,7 +171,7 @@ export function Folders() {
 
   const applyFlatten = () => {
     if (flattenMoves.length === 0) return;
-    askConfirm(`把 ${flattenMoves.length} 条深层书签移回顶层文件夹，并用原文件夹名打标签？执行前会自动创建恢复点。`, () => {
+    askConfirm(`把 ${flattenMoves.length} 条层级太深的书签移到最外层文件夹，并把原文件夹名记成标签？执行前会自动创建恢复点，可撤销。`, () => {
       void (async () => {
         await snapshotBeforeChange();
         let nextMeta = { ...meta };
@@ -205,15 +209,15 @@ export function Folders() {
           await pushAudit({ at: Date.now(), action: 'delete', count: delRec.affected.length, summary: delRec.summary });
         }
         if (result.deleted > 0) await reload();
-        await pushAudit({ at: Date.now(), action: 'flatten', count: flattenMoves.length, summary: `拍平深层目录 ${flattenMoves.length} 条，清理 ${result.deleted} 个空文件夹` });
-        pushToast(`已拍平 ${flattenMoves.length} 条书签，清理 ${result.deleted} 个空文件夹`);
+        await pushAudit({ at: Date.now(), action: 'flatten', count: flattenMoves.length, summary: `整理层级太深的书签 ${flattenMoves.length} 条，清理 ${result.deleted} 个空文件夹` });
+        pushToast(`已把 ${flattenMoves.length} 条书签移到最外层并记成标签，清理 ${result.deleted} 个空文件夹`);
       })();
     }, true);
   };
 
   return (
     <div className="page">
-      <PageHeader title="文件夹" subtitle="清理空文件夹、合并单条文件夹与拍平深层目录" />
+      <PageHeader title="文件夹" subtitle="清理空文件夹、合并单条书签文件夹、整理过深目录" />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         {polluted && (
           <div className="card card-sub">
@@ -230,7 +234,7 @@ export function Folders() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Section
             title={`空文件夹 ${emptyFolders.length} 个`}
             action={
@@ -301,22 +305,21 @@ export function Folders() {
           </Section>
 
           <Section
-            title={`深层书签提到上一层 ${flattenMoves.length} 条`}
+            title={`层级太深的书签 ${flattenMoves.length} 条`}
             action={
               flattenMoves.length > 0 && (
                 <button type="button" className="btn btn-sm btn-danger" title="执行前会确认，可撤销" onClick={applyFlatten}>
-                  提到顶层
+                  移到最外层并记标签
                 </button>
               )
             }
           >
             {flattenMoves.length === 0 ? (
-              <EmptyState icon={Layers} title="没有嵌套太深的书签" />
+              <EmptyState icon={Layers} title="没有藏在多层文件夹里的书签" />
             ) : (
               <div className="space-y-2">
-                <div className="text-xs text-[var(--text-3)]">共 {flattenMoves.length} 条，列表内滚动查看</div>
                 <div className="notice !border-[var(--warn)] text-xs">
-                  把嵌套两层及更深的书签直接移到顶层文件夹（例如 书签栏），原来所在文件夹的名字会变成标签。执行前会创建恢复点。
+                  这些书签被放在两层以上的文件夹里（比如「书签栏 / 开发 / 前端」）。一键会把它们移到最外层文件夹，并把原文件夹名记成标签，以后还能按标签找到；执行前会自动创建恢复点，可撤销。
                 </div>
                 <div className="panel max-h-64 overflow-auto">
                   {flattenMoves.slice(0, 50).map((mv) => {
@@ -326,12 +329,15 @@ export function Folders() {
                         <span className="min-w-0">
                           <span className="block truncate text-sm">{mv.bookmark.title || mv.bookmark.url}</span>
                           <span className="block truncate text-xs text-[var(--text-3)]">
-                            {mv.bookmark.folderPath} → {target?.path ?? '顶层'}，将新增标签：{mv.tag}
+                            {mv.bookmark.folderPath} → {target?.path ?? '最外层'}，将记标签：{mv.tag}
                           </span>
                         </span>
                       </div>
                     );
                   })}
+                  {flattenMoves.length > 50 && (
+                    <div className="px-4 py-2 text-xs text-[var(--text-3)]">其余 {flattenMoves.length - 50} 条执行时一起处理</div>
+                  )}
                 </div>
               </div>
             )}
@@ -357,7 +363,7 @@ export function Folders() {
             )}
           </Section>
 
-          <div className="flex items-center justify-between gap-3 rounded-[var(--radius)] px-4 py-3 text-xs text-[var(--text-3)]" style={{ border: '1px dashed var(--border-strong)' }}>
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius)] px-4 py-3 text-xs text-[var(--text-3)] lg:col-span-2" style={{ border: '1px dashed var(--border-strong)' }}>
             <span>书签栏顶层 {barCount} 条，建议不超过 {BAR_LIMIT} 条</span>
             <span className={`badge ${polluted ? 'badge-accent' : 'badge-ok'}`}>{polluted ? '偏多' : '清爽'}</span>
           </div>

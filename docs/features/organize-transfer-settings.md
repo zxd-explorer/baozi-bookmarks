@@ -24,7 +24,7 @@
 ## 操作记录与撤销
 - `OpRecord` 存 `baozi.ops`，最多 200 条，最新在前。
 - 可撤销动作：delete（书签重建；文件夹则重建空文件夹）、move（仅当当前父目录仍等于 after 时移回）、update/rename（仅当当前标题/URL 仍等于 after 时改回）、tag（仅当当前 tags 仍等于 after 时恢复）、import（删除导入项）。
-- 撤销后标记 `undone`，按钮消失；审计日志 `baozi.audit` 最多 500 条。
+- 撤销后标记 `undone`，按钮消失；审计日志 `baozi.audit` 最多 500 条（仅内部记录，不在界面展示）。
 
 ## 设置
 - AI：预设、baseUrl、apiKey、model、privacy、测试连接。

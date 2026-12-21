@@ -55,6 +55,7 @@ export function matchBookmark(q: SearchQuery, b: FlatBookmark, meta: MetaMap, du
   }
   if (q.folder && !b.folderPath.includes(q.folder)) return false;
   if (q.tag && !(m?.tags ?? []).includes(q.tag)) return false;
+  if (q.is && m?.ignored) return false;
   if (q.is === 'dead' && m?.check?.status !== 'dead') return false;
   if (q.is === 'untagged' && !isUnclassified(b, meta)) return false;
   if (q.is === 'dup' && (!dups || !dups.has(b.urlKey))) return false;

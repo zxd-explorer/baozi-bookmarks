@@ -76,7 +76,7 @@ export function Distribution() {
           <div className="tab-strip" role="tablist" aria-label="显示方式">
             {(['bar', 'shelf'] as const).map((v) => (
               <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>
-                {v === 'bar' ? '条形' : '书架'}
+                {v === 'bar' ? '列表' : '方块'}
               </button>
             ))}
           </div>
@@ -84,21 +84,8 @@ export function Distribution() {
       </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={data.length === 0} emptyText="没有可以统计的书签" onRetry={() => void reload()}>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="stat-tile !p-4">
-            <div className="label">HTTPS 占比</div>
-            <div className="value !text-2xl">{insights.https}%</div>
-          </div>
-          <div className="stat-tile !p-4">
-            <div className="label">未贴标签</div>
-            <div className="value !text-2xl">{insights.untagged}%</div>
-          </div>
-          <div className="stat-tile !p-4">
-            <div className="label">失效比例</div>
-            <div className="value !text-2xl">{insights.dead}%</div>
-          </div>
-        </div>
-        <Section title="排行前 20">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <Section title="排行前 20">
           {view === 'bar' ? (
             <div className="space-y-2">
               {data.map(([key, count]) => {
@@ -147,14 +134,32 @@ export function Distribution() {
               ))}
             </div>
           )}
-        </Section>
-        <Section title="按年份收藏">
-          {insights.byYear.length === 0 ? (
-            <p className="text-sm text-[var(--text-3)]">没有收藏时间数据</p>
-          ) : (
-            <BarChart data={insights.byYear.map(([year, n]) => ({ label: year, value: n }))} unit="条" height={170} />
-          )}
-        </Section>
+          </Section>
+
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-3 gap-3 lg:grid-cols-1">
+              <div className="stat-tile !p-4">
+                <div className="label">HTTPS 占比</div>
+                <div className="value !text-2xl">{insights.https}%</div>
+              </div>
+              <div className="stat-tile !p-4">
+                <div className="label">未贴标签</div>
+                <div className="value !text-2xl">{insights.untagged}%</div>
+              </div>
+              <div className="stat-tile !p-4">
+                <div className="label">失效比例</div>
+                <div className="value !text-2xl">{insights.dead}%</div>
+              </div>
+            </div>
+            <Section title="按年份收藏" className="flex-1">
+              {insights.byYear.length === 0 ? (
+                <p className="text-sm text-[var(--text-3)]">没有收藏时间数据</p>
+              ) : (
+                <BarChart data={insights.byYear.map(([year, n]) => ({ label: year, value: n }))} unit="条" height={170} />
+              )}
+            </Section>
+          </div>
+        </div>
       </ThreeState>
     </div>
   );

@@ -429,60 +429,110 @@ export function TagsPage() {
           </section>
         )}
 
-        <Section title={`全部标签 ${tagCounts.length} 个`}>
+        <Section
+          title={`全部标签 ${tagCounts.length} 个`}
+          action={
+            tagCounts.length > 0 ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowMerge(!showMerge)}>
+                {showMerge ? '收起合并' : '合并标签'}
+              </button>
+            ) : undefined
+          }
+        >
           {tagCounts.length === 0 ? (
             <EmptyState icon={Tag} title="还没有标签" />
           ) : (
             <>
-              <div className="flex flex-wrap gap-1.5">
-                {tagCounts.map(([name, count]) => (
-                  <span key={name} className={`tag-chip ${tagColorClass(name)}`} style={{ borderColor: filterTag === name ? 'var(--accent)' : undefined }}>
-                    <button type="button" onClick={() => setFilterTag(filterTag === name ? null : name)}>
-                      {name} ({count})
-                    </button>
-                    <button type="button" className="icon-btn !h-5 !w-5" onClick={() => renameTag(name)} aria-label={`重命名标签 ${name}`}>
-                      <Pencil size={12} aria-hidden />
-                    </button>
-                    <button type="button" className="icon-btn !h-5 !w-5" onClick={() => deleteTag(name)} aria-label={`删除标签 ${name}`}>
-                      <X size={12} aria-hidden />
-                    </button>
-                  </span>
-                ))}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                {tagCounts.map(([name, count]) => {
+                  const active = filterTag === name;
+                  return (
+                    <div key={name} className={`tag-card group ${active ? 'tag-card-active' : ''}`}>
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                        aria-pressed={active}
+                        onClick={() => setFilterTag(active ? null : name)}
+                      >
+                        <span className={`tag-glyph ${tagColorClass(name)}`} aria-hidden>
+                          {name.slice(0, 1)}
+                        </span>
+                        <span className="truncate text-[13px] font-medium">{name}</span>
+                      </button>
+                      <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-[var(--text-3)] transition-opacity group-hover:opacity-0" style={{ background: 'var(--sub)' }}>
+                        {count}
+                      </span>
+                      <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                        <button type="button" className="icon-btn !h-6 !w-6" onClick={() => renameTag(name)} aria-label={`重命名标签 ${name}`}>
+                          <Pencil size={12} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn !h-6 !w-6 hover:!text-[var(--danger)]"
+                          onClick={() => deleteTag(name)}
+                          aria-label={`删除标签 ${name}`}
+                        >
+                          <X size={12} aria-hidden />
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="mt-3">
-                <button type="button" className="btn btn-sm" onClick={() => setShowMerge(!showMerge)}>
-                  {showMerge ? '收起合并' : '合并标签'}
-                </button>
-                {showMerge && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <input className="input max-w-40" placeholder="要合并的标签" value={mergeFrom} onChange={(e) => setMergeFrom(e.target.value)} />
-                    <input className="input max-w-40" placeholder="合并到" value={mergeTo} onChange={(e) => setMergeTo(e.target.value)} />
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => mergeTags(mergeFrom, mergeTo)} disabled={!mergeFrom || !mergeTo}>
-                      合并
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-          {settings.ai.categories.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-3)]">
-              <span>预设分类：</span>
-              {settings.ai.categories.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className="tag-chip hover:bg-[var(--sub)]"
-                  onClick={() => setFilterTag(filterTag === c ? null : c)}
+
+              {filterTag && (
+                <div className="mt-3 flex items-center gap-2 text-xs text-[var(--text-3)]">
+                  <span>正在只看「{filterTag}」</span>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilterTag(null)}>
+                    查看全部
+                  </button>
+                </div>
+              )}
+
+              {showMerge && (
+                <div
+                  className="mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius)] p-3"
+                  style={{ background: 'var(--sub)' }}
                 >
-                  {c}
-                </button>
-              ))}
-            </div>
+                  <input className="input max-w-40" placeholder="要合并的标签" value={mergeFrom} onChange={(e) => setMergeFrom(e.target.value)} />
+                  <input className="input max-w-40" placeholder="合并到" value={mergeTo} onChange={(e) => setMergeTo(e.target.value)} />
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => mergeTags(mergeFrom, mergeTo)} disabled={!mergeFrom || !mergeTo}>
+                    合并
+                  </button>
+                </div>
+              )}
+
+              {settings.ai.categories.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3 text-xs text-[var(--text-3)]" style={{ borderColor: 'var(--border)' }}>
+                  <span>预设分类</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {settings.ai.categories.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        className={`tag-preset ${filterTag === c ? 'tag-preset-active' : ''}`}
+                        onClick={() => setFilterTag(filterTag === c ? null : c)}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </Section>
 
-        <Section title={filterTag ? `标签「${filterTag}」下的书签 ${shown.length} 条` : `全部书签 (${shown.length})`}>
+        <Section
+          title={filterTag ? `标签「${filterTag}」下的书签 ${shown.length} 条` : `全部书签 (${shown.length})`}
+          action={
+            filterTag ? (
+              <button type="button" className="btn btn-sm" onClick={() => setFilterTag(null)}>
+                清除筛选
+              </button>
+            ) : undefined
+          }
+        >
           {shown.length === 0 ? (
             <EmptyState icon={Tag} title={filterTag ? '这个标签下还没有书签' : '还没有书签'} />
           ) : (
@@ -491,14 +541,18 @@ export function TagsPage() {
                 const entry = meta[b.urlKey] ?? {};
                 const editing = editingId === b.id;
                 return (
-                  <div key={b.id} className="group px-4 py-2.5">
-                    <div className="flex items-center justify-between gap-3">
+                  <div
+                    key={b.id}
+                    className="group px-4 py-3 transition-colors last:border-0 hover:bg-[var(--card)]"
+                    style={{ borderBottom: '1px solid var(--border)' }}
+                  >
+                    <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium">{entry.alias || b.title || b.url}</div>
-                        <div className="truncate text-xs text-[var(--text-3)]">{b.folderPath}</div>
-                        {entry.note && <div className="mt-0.5 truncate text-xs text-[var(--text-2)]">备注：{entry.note}</div>}
+                        <div className="mt-0.5 truncate text-xs text-[var(--text-3)]">{b.folderPath || '根目录'}</div>
+                        {entry.note && <div className="mt-1 truncate text-xs text-[var(--text-2)]">备注：{entry.note}</div>}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         {(entry.tags ?? []).map((t) => (
                           <span key={t} className={`tag-chip ${tagColorClass(t)}`}>
                             {t}
@@ -506,7 +560,7 @@ export function TagsPage() {
                         ))}
                         <button
                           type="button"
-                          className="icon-btn opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                          className="icon-btn opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                           aria-label="编辑备注"
                           onClick={() => {
                             setEditingId(editing ? null : b.id);

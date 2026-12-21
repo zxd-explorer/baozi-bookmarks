@@ -2,7 +2,7 @@
  * Dev-only mock: runs only when `npm run dev` (import.meta.env.DEV) and there is no real chrome.bookmarks.
  * Never included in the extension build.
  */
-import type { MetaMap, Rule, Settings, SmartFolder, Snapshot, TrendPoint, TreeNode } from '../core/types';
+import type { MetaMap, Rule, Settings, SmartFolder, Snapshot, TreeNode } from '../core/types';
 import type { OpRecord } from '../core/undo';
 
 import { urlKey } from '../core/url';
@@ -270,15 +270,6 @@ function installMock(): void {
     },
   ];
 
-  const trend: TrendPoint[] = [
-    { at: now - 7 * day, score: 58, bookmarkCount: 60 },
-    { at: now - 6 * day, score: 62, bookmarkCount: 60 },
-    { at: now - 4 * day, score: 68, bookmarkCount: 60 },
-    { at: now - 3 * day, score: 72, bookmarkCount: 60 },
-    { at: now - 2 * day, score: 80, bookmarkCount: 60 },
-    { at: now - 1 * day, score: 86, bookmarkCount: 60 },
-  ];
-
   const rules: Rule[] = [
     { id: 'rule-demo-1', match: { domain: 'github.com' }, action: { tag: '开发' }, enabled: true },
     { id: 'rule-demo-2', match: { keyword: '教程' }, action: { tag: '学习' }, enabled: true },
@@ -287,9 +278,9 @@ function installMock(): void {
   ];
 
   const smartFolders: SmartFolder[] = [
-    { id: 'sf-demo-1', name: 'GitHub 收藏', query: 'site:github.com', pinned: true },
+    { id: 'sf-demo-1', name: 'GitHub 收藏', query: 'site:github.com' },
     { id: 'sf-demo-2', name: '没贴标签', query: 'is:untagged' },
-    { id: 'sf-demo-3', name: '失效链接', query: 'is:dead', pinned: true },
+    { id: 'sf-demo-3', name: '失效链接', query: 'is:dead' },
   ];
 
   const snapshots: Snapshot[] = [
@@ -321,7 +312,6 @@ function installMock(): void {
     { at: now - 3 * day, action: 'move', count: 2, summary: '移动 2 个书签到待看' },
     { at: now - 1 * day, action: 'update', count: 1, summary: '修改「GitHub」' },
   ];
-  storage['baozi.trend'] = trend;
   storage['baozi.rules'] = rules;
   storage['baozi.smartFolders'] = smartFolders;
   storage['baozi.snapshots'] = snapshots;

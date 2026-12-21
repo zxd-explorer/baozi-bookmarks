@@ -6,6 +6,6 @@ export function evaluateSmartFolder(folder: SmartFolder, index: BookmarkIndex, m
   return filterBookmarks(index, parseQuery(folder.query), meta);
 }
 
-export function createSmartFolder(name: string, query: string, pinned = false): SmartFolder {
-  return { id: `sf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, query, pinned };
+export function createSmartFolder(name: string, query: string): SmartFolder {
+  return { id: `sf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, query };
 }

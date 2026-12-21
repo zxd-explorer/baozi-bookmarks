@@ -220,6 +220,14 @@ describe('search', () => {
     const index = flattenTree(sampleTree());
     expect(filterBookmarks(index, parseQuery('is:untagged'), {}).length).toBe(1);
   });
+
+  it('ignores ignored bookmarks in is: filters', () => {
+    const index = flattenTree(sampleTree());
+    const dead = { check: { status: 'dead' as const, checkedAt: 1 } };
+    expect(filterBookmarks(index, parseQuery('is:dead'), { 'github.com': dead }).length).toBe(2);
+    expect(filterBookmarks(index, parseQuery('is:dead'), { 'github.com': { ...dead, ignored: true } }).length).toBe(0);
+    expect(filterBookmarks(index, parseQuery('github.com'), { 'github.com': { ...dead, ignored: true } }).length).toBe(2);
+  });
 });
 
 describe('audit', () => {

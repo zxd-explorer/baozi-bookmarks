@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { NAV, useUiStore } from '../store/ui';
 import { useAppStore } from '../store/app';
-import { computeOverviewData } from '../../core/overview';
 import { snapshotFromIndex, addSnapshot } from '../../core/snapshots';
 import { filterBookmarks, parseQuery } from '../../core/search';
 import { Dialog } from './Dialog';
@@ -55,17 +54,7 @@ export function CommandPalette() {
   };
 
   const actions = [
-    { label: '开始扫描', hint: '体检', run: () => go('scan') },
-    {
-      label: '记录今天整理度',
-      hint: '趋势',
-      run: () => {
-        const st = useAppStore.getState();
-        const ov = computeOverviewData(st.index, st.meta);
-        void st.addTrend(ov.score, ov.bookmarkCount).then(() => pushToast('已记录今天的整理度'));
-        setOpen(false);
-      },
-    },
+    { label: '开始扫描', hint: '扫描', run: () => go('scan') },
     {
       label: '创建恢复点',
       hint: '备份',

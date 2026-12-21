@@ -25,7 +25,7 @@ function webSearch(q: string) {
   }
 }
 
-function Tile({ b, mode }: { b: FlatBookmark; mode: 'title' | 'title_domain' | 'title_url' }) {
+function Tile({ b, mode, dead }: { b: FlatBookmark; mode: 'title' | 'title_domain' | 'title_url'; dead?: boolean }) {
   return (
     <a
       href={b.url}
@@ -35,8 +35,11 @@ function Tile({ b, mode }: { b: FlatBookmark; mode: 'title' | 'title_domain' | '
       title={b.url}
     >
       <Favicon url={b.url} size={20} />
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium">{b.title || b.url}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-sm font-medium">{b.title || b.url}</span>
+          {dead && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-3)]" style={{ background: 'var(--sub)' }}>已失效</span>}
+        </span>
         {mode !== 'title' && (
           <span className="block truncate text-xs text-[var(--text-3)]">
             {mode === 'title_domain' ? b.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : b.url}
@@ -68,6 +71,8 @@ export function LauncherPage() {
     return filterBookmarks(index, parseQuery(text), meta).slice(0, 60);
   }, [text, index, meta]);
 
+  const isDead = (b: FlatBookmark) => meta[b.urlKey]?.check?.status === 'dead';
+
   const groups = useMemo(() => groupByFolder(index).sort((a, b) => a.path.localeCompare(b.path)), [index]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -84,7 +89,7 @@ export function LauncherPage() {
 
   return (
     <div className="page">
-      <PageHeader title="书签导航" subtitle="按目录浏览，点击直接打开" />
+      <PageHeader title="书签导航" subtitle="按目录浏览，点击在新标签页打开" />
       <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText="还没有书签" onRetry={() => void reload()}>
         <div className="search-field">
           <Search size={18} className="shrink-0 text-[var(--text-3)]" aria-hidden />
@@ -109,7 +114,7 @@ export function LauncherPage() {
             </div>
             <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
               {results.map((b) => (
-                <Tile key={b.id} b={b} mode={mode} />
+                <Tile key={b.id} b={b} mode={mode} dead={isDead(b)} />
               ))}
             </div>
           </section>
@@ -124,9 +129,12 @@ export function LauncherPage() {
                 <span className="shrink-0 text-xs text-[var(--text-3)]">{g.bookmarks.length} 个</span>
               </div>
               <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
-                {g.bookmarks.slice(0, 30).map((b) => (
-                  <Tile key={b.id} b={b} mode={mode} />
-                ))}
+                {[...g.bookmarks]
+                  .sort((a, b) => Number(isDead(a)) - Number(isDead(b)))
+                  .slice(0, 30)
+                  .map((b) => (
+                    <Tile key={b.id} b={b} mode={mode} dead={isDead(b)} />
+                  ))}
                 {g.bookmarks.length > 30 && (
                   <span className="px-3 py-2 text-xs text-[var(--text-3)]">还有 {g.bookmarks.length - 30} 个未显示</span>
                 )}

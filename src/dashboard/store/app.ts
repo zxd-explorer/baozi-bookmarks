@@ -6,7 +6,6 @@ import type {
   Settings,
   SmartFolder,
   Snapshot,
-  TrendPoint,
   TreeNode,
 } from '../../core/types';
 import { DEFAULT_SETTINGS } from '../../core/types';
@@ -18,7 +17,6 @@ import { STORAGE_KEYS, getStored, getSynced, setStored, setSynced } from '../../
 import { flattenTree } from '../../core/tree';
 import { loadTree } from '../lib/chrome-bookmarks';
 import { undoRecord } from '../lib/ops';
-import { addTrendPoint } from '../../core/trend';
 import { addSnapshot, snapshotFromIndex } from '../../core/snapshots';
 
 export const EMPTY_INDEX: BookmarkIndex = {
@@ -37,7 +35,6 @@ export interface AppState {
   audit: AuditEntry[];
   rules: Rule[];
   smartFolders: SmartFolder[];
-  trend: TrendPoint[];
   snapshots: Snapshot[];
   visits: Record<string, number>;
   lastVisit: Record<string, number>;
@@ -56,7 +53,6 @@ export interface AppState {
   undo: (opId: string) => Promise<void>;
   setRules: (rules: Rule[]) => Promise<void>;
   setSmartFolders: (folders: SmartFolder[]) => Promise<void>;
-  addTrend: (score: number, bookmarkCount: number) => Promise<void>;
   setSnapshots: (snapshots: Snapshot[]) => Promise<void>;
   setVisits: (visits: Record<string, number>, lastVisit: Record<string, number>) => void;
 }
@@ -80,7 +76,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   audit: [],
   rules: [],
   smartFolders: [],
-  trend: [],
   snapshots: [],
   visits: {},
   lastVisit: {},
@@ -92,14 +87,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   load: async () => {
     set({ loading: true, error: null });
     try {
-      const [settingsRaw, meta, ops, audit, rules, smartFolders, trend, snapshots] = await Promise.all([
+      const [settingsRaw, meta, ops, audit, rules, smartFolders, snapshots] = await Promise.all([
         getStored<Settings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
         getStored<MetaMap>(STORAGE_KEYS.meta, {}),
         getStored<OpRecord[]>(STORAGE_KEYS.ops, []),
         getStored<AuditEntry[]>(STORAGE_KEYS.audit, []),
         getStored<Rule[]>(STORAGE_KEYS.rules, []),
         getStored<SmartFolder[]>(STORAGE_KEYS.smartFolders, []),
-        getStored<TrendPoint[]>(STORAGE_KEYS.trend, []),
         getStored<Snapshot[]>(STORAGE_KEYS.snapshots, []),
       ]);
       const mergedSettings = mergeSettings(settingsRaw);
@@ -130,7 +124,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         audit,
         rules: mergedRules,
         smartFolders: mergedSmart,
-        trend,
         snapshots,
         loading: false,
         loaded: true,
@@ -208,12 +201,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ smartFolders });
     await setStored(STORAGE_KEYS.smartFolders, smartFolders);
     if (get().settings.sync) await setSynced(STORAGE_KEYS.smartFolders, smartFolders);
-  },
-
-  addTrend: async (score, bookmarkCount) => {
-    const trend = addTrendPoint(get().trend, { at: Date.now(), score, bookmarkCount });
-    set({ trend });
-    await setStored(STORAGE_KEYS.trend, trend);
   },
 
   setSnapshots: async (snapshots) => {

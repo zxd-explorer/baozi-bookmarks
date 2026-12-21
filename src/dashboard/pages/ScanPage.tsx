@@ -10,7 +10,6 @@ import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classif
 import { hostOf } from '../../core/url';
 import { computeTaskCounts } from '../../core/tasks';
 import { newOpId } from '../../core/undo';
-import { waybackUrl } from '../../core/wayback';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
@@ -21,11 +20,11 @@ import type { FlatBookmark } from '../../core/types';
 type Group = 'dead' | 'redirected' | 'needs-review';
 
 const SCOPE_ITEMS = [
-  { key: 'dead', label: '失效链接', field: 'unscanned' as const },
+  { key: 'dead', label: '失效链接', healthLabel: '还没扫描', field: 'unscanned' as const },
   { key: 'dup', label: '重复书签', field: 'duplicates' as const },
   { key: 'empty', label: '空文件夹', field: 'emptyFolders' as const },
   { key: 'single', label: '单条书签文件夹', field: 'singleFolders' as const },
-  { key: 'deep', label: '深层目录', field: 'deepBookmarks' as const },
+  { key: 'deep', label: '层级太深的书签', field: 'deepBookmarks' as const },
   { key: 'unclassified', label: '未归类', field: 'unclassified' as const },
 ];
 
@@ -140,7 +139,7 @@ export function ScanPage() {
 
   const beginScan = async () => {
     if (!scope.has('dead')) {
-      pushToast('请勾选「失效链接」；其他项目已在上方体检概览里');
+      pushToast('请勾选「失效链接」；其他项目已在上方检查概览里');
       return;
     }
     const ok = hasPerm || (await requestHostPermission());
@@ -176,7 +175,8 @@ export function ScanPage() {
   const removeSelected = () => {
     const targets = selectedBookmarks('dead');
     if (targets.length === 0) return;
-    askConfirm(`删除 ${targets.length} 个书签？删除前会自动创建恢复点，可在操作记录里撤销。`, () => {
+    const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? ` 等 ${targets.length} 条` : '');
+    askConfirm(`删除 ${names}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。`, () => {
       void (async () => {
         await snapshotBeforeChange('删除失效书签前');
         const rec = await deleteBookmarksWithRecord(targets);
@@ -345,11 +345,6 @@ export function ScanPage() {
                   </span>
                 </label>
                 <div className="flex shrink-0 items-center gap-2">
-                  {g === 'dead' && waybackUrl(b.url) && (
-                    <button type="button" className="btn btn-sm" onClick={() => void chrome.tabs.create({ url: waybackUrl(b.url)! })}>
-                      查看快照
-                    </button>
-                  )}
                   {g === 'redirected' && result?.finalUrl && (
                     <button
                       type="button"
@@ -385,7 +380,7 @@ export function ScanPage() {
 
   return (
     <div className="page">
-      <PageHeader title="失效链接" subtitle="统一体检：扫描、分类、批量处理">
+      <PageHeader title="失效链接" subtitle="统一检查：扫描、分类、批量处理">
         {(scan.status === 'idle' || scan.status === 'done') && (
           <>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialogOpen(true)} disabled={index.bookmarks.length === 0}>
@@ -458,25 +453,21 @@ export function ScanPage() {
           </div>
 
           {reasons.length > 1 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-[var(--text-3)]">按原因筛选</span>
-              <div className="tab-strip" role="tablist" aria-label="按原因筛选">
-                <button type="button" role="tab" aria-selected={reasonFilter === 'all'} onClick={() => setReasonFilter('all')}>
-                  全部
-                </button>
+            <label className="flex items-center gap-2 text-xs text-[var(--text-3)]">
+              只看原因
+              <select
+                className="input !w-auto text-sm text-[var(--text)]"
+                value={reasonFilter}
+                onChange={(e) => setReasonFilter(e.target.value)}
+              >
+                <option value="all">全部原因</option>
                 {reasons.map(([code, n]) => (
-                  <button
-                    key={code}
-                    type="button"
-                    role="tab"
-                    aria-selected={reasonFilter === code}
-                    onClick={() => setReasonFilter(code)}
-                  >
-                    {reasonLabel(code)} {n}
-                  </button>
+                  <option key={code} value={code}>
+                    {reasonLabel(code)}（{n}）
+                  </option>
                 ))}
-              </div>
-            </div>
+              </select>
+            </label>
           )}
 
           {siteDown.length > 0 && (
@@ -520,11 +511,11 @@ export function ScanPage() {
             </Section>
           )}
 
-          <Section title="体检概览">
+          <Section title="检查概览">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {SCOPE_ITEMS.map((it) => (
                 <div key={it.key} className="panel flex items-center justify-between px-4 py-3">
-                  <span className="text-sm">{it.label}</span>
+                  <span className="text-sm">{'healthLabel' in it ? it.healthLabel : it.label}</span>
                   <span className="text-sm font-semibold tabular-nums">{counts[it.field]}</span>
                 </div>
               ))}
@@ -537,7 +528,7 @@ export function ScanPage() {
         <div className="p-6">
           <h2 className="flex items-center gap-2 text-base font-bold">
             <ListChecks size={18} strokeWidth={1.75} aria-hidden />
-            选择体检范围
+            选择检查范围
           </h2>
           <div className="mt-4 space-y-2">
             {SCOPE_ITEMS.map((it) => (
@@ -561,7 +552,7 @@ export function ScanPage() {
             ))}
           </div>
           <p className="mt-3 text-xs text-[var(--text-3)]">
-            只有「失效链接」需要联网扫描；其余项目会直接显示在上面的体检概览里，点进去处理即可。
+            只有「失效链接」需要联网扫描；其余项目会直接显示在上面的检查概览里，点进去处理即可。
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" className="btn" onClick={() => setDialogOpen(false)}>

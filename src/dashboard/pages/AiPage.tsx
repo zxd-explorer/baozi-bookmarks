@@ -47,9 +47,12 @@ export function AiPage() {
         {savedAt && <span className="text-xs text-[var(--text-3)]">已自动保存</span>}
       </PageHeader>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,640px)_1fr]">
-        <Section title="接口配置">
-          <div className="space-y-4">
+      <Section title="接口配置">
+        <p className="mb-4 text-xs leading-5 text-[var(--text-3)]">
+          这个功能要另外购买或申请 AI 服务；不配置也能用其他所有功能。密钥在服务商官网注册后申请。
+        </p>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs text-[var(--text-3)]">服务商</span>
               <select
@@ -68,6 +71,15 @@ export function AiPage() {
               </select>
             </label>
             <label className="block">
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">模型</span>
+              <input
+                className="input"
+                value={settings.ai.model}
+                placeholder="例如 deepseek-chat"
+                onChange={(e) => patchAi({ model: e.target.value })}
+              />
+            </label>
+            <label className="block">
               <span className="mb-1.5 block text-xs text-[var(--text-3)]">接口地址</span>
               <input
                 className="input"
@@ -83,7 +95,7 @@ export function AiPage() {
                   className="input pr-11"
                   type={showKey ? 'text' : 'password'}
                   value={settings.ai.apiKey}
-                  placeholder="在服务商控制台申请"
+                  placeholder="在服务商官网申请"
                   onChange={(e) => patchAi({ apiKey: e.target.value })}
                 />
                 <button
@@ -96,16 +108,7 @@ export function AiPage() {
                 </button>
               </div>
             </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">模型</span>
-              <input
-                className="input"
-                value={settings.ai.model}
-                placeholder="例如 deepseek-chat"
-                onChange={(e) => patchAi({ model: e.target.value })}
-              />
-            </label>
-            <label className="block">
+            <label className="block md:col-span-2">
               <span className="mb-1.5 block text-xs text-[var(--text-3)]">预设分类（逗号分隔，AI 优先使用）</span>
               <input
                 className="input"
@@ -121,6 +124,11 @@ export function AiPage() {
                 }
               />
             </label>
+          </div>
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
+            style={{ borderColor: 'var(--border)' }}
+          >
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -141,27 +149,29 @@ export function AiPage() {
               )}
             </div>
           </div>
-        </Section>
+        </div>
+      </Section>
 
-        <div className="flex flex-col gap-5">
-          <Section title="发送内容样例">
-            <div className="panel p-4 text-xs text-[var(--text-2)]">
-              <div className="text-[var(--text-3)]">原始网址</div>
-              <div className="truncate">https://example.com/page?token=abc&amp;utm_source=x#top</div>
-              <div className="mt-2 text-[var(--text-3)]">发送给 AI</div>
-              <div className="truncate">{settings.ai.privacy ? 'https://example.com/page' : 'https://example.com/page?token=abc&utm_source=x#top'}</div>
-              <div className="mt-3 text-[var(--text-3)]">不上送：内网地址、登录凭据（用户名密码）</div>
-            </div>
-          </Section>
-          <Section title="隐私与数据">
-            <ul className="space-y-1.5 text-sm text-[var(--text-2)]">
-              <li>完全离线：失效扫描、重复检测、文件夹清理、规则、智能文件夹、导入导出、时间线。</li>
-              <li>密钥只存在本机浏览器存储，不导出、不写日志。</li>
-              <li>只有主动使用 AI 功能时才会联网。</li>
-            </ul>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Section title="发送内容样例">
+          <div className="panel p-4 text-xs text-[var(--text-2)]">
+            <div className="text-[var(--text-3)]">原始网址</div>
+            <div className="truncate">https://example.com/article?id=42&amp;utm_source=weixin#comments</div>
+            <div className="mt-2 text-[var(--text-3)]">发送给 AI</div>
+            <div className="truncate">{settings.ai.privacy ? 'https://example.com/article?id=42' : 'https://example.com/article?id=42&utm_source=weixin#comments'}</div>
+            <div className="mt-3 text-[var(--text-3)]">不上送：内网地址、登录凭据（用户名密码）</div>
+          </div>
+        </Section>
+        <Section title="隐私与数据">
+          <ul className="space-y-1.5 text-sm text-[var(--text-2)]">
+            <li>完全离线：失效扫描、重复检测、文件夹清理、规则、智能文件夹、导入导出、时间线。</li>
+            <li>密钥只存在本机浏览器存储，不导出、不写日志。</li>
+            <li>只有主动使用 AI 功能时才会联网。</li>
+          </ul>
+          <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
             <button
               type="button"
-              className="btn btn-danger mt-4"
+              className="btn btn-danger"
               onClick={() =>
                 askConfirm('清除 AI 配置（接口地址、密钥、模型）？', () => {
                   patchAi({ apiKey: '', model: '', baseUrl: 'https://api.deepseek.com/v1' });
@@ -170,8 +180,8 @@ export function AiPage() {
             >
               清除 AI 配置
             </button>
-          </Section>
-        </div>
+          </div>
+        </Section>
       </div>
     </div>
   );

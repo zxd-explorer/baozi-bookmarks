@@ -62,7 +62,8 @@ export function Duplicates() {
     const keepId = resolveKeepId(key, group);
     const keep = group.find((b) => b.id === keepId) ?? group[0];
     const toDelete = group.filter((b) => b.id !== keepId);
-    askConfirm(`保留 1 条，删除其余 ${toDelete.length} 条？删除前会自动创建恢复点，可在操作记录里撤销。`, () => {
+    const names = toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (toDelete.length > 3 ? ` 等 ${toDelete.length} 条` : '');
+    askConfirm(`保留「${keep.title || keep.url}」，删除 ${names}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。`, () => {
       void (async () => {
         await snapshotBeforeChange('清理重复书签前');
         const rec = await deleteBookmarksWithRecord(toDelete);
@@ -117,7 +118,7 @@ export function Duplicates() {
                   <div className="min-w-0">
                     <h2 className="truncate text-sm font-semibold">{g.bookmarks[0].title || g.key}</h2>
                     <p className="mt-0.5 truncate text-xs text-[var(--text-3)]">
-                      判重原因：{explain.join('、')} · 推荐保留：{reason}
+                      为什么说它重复：{explain.join('、')} · 推荐保留：{reason}
                     </p>
                   </div>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteOthers(g.key, g.bookmarks)}>

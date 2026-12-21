@@ -17,9 +17,8 @@
 - 一年没访问：最后访问时间早于 365 天前（`DORMANT_DAYS`）。
 - 可批量删除（记录 op，可撤销）。
 
-## 整理度趋势 / 报告
-- 趋势：`addTrendPoint` 每天一条，最多 90 条，存 `baozi.trend`。
+## 报告
 - 报告：`buildMarkdownReport` 生成 Markdown（统计 + 重复分组），导入导出页下载。
 
 ## 测试
-- `src/core/features.test.ts`（timeline / habits / trend / report / dormant）
+- `src/core/features.test.ts`（timeline / habits / report / dormant）

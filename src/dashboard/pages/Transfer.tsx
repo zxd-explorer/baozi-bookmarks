@@ -13,7 +13,7 @@ import { downloadText } from '../lib/download';
 import { createBookmark, createFolder, findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { PageHeader } from '../components/PageHeader';
-import { Section } from '../components/Guide';
+import { Section, Steps } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
 
 export function Transfer() {
@@ -149,7 +149,7 @@ export function Transfer() {
       </PageHeader>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <Section title="导入书签">
+        <Section title="从备份文件导入书签">
           <div className="flex flex-col gap-4">
             <input
               ref={fileRef}
@@ -180,7 +180,7 @@ export function Transfer() {
               style={{ borderColor: dragging ? 'var(--accent)' : 'var(--border-strong)', background: dragging ? 'var(--accent-soft)' : 'transparent' }}
             >
               <Upload size={20} strokeWidth={1.5} aria-hidden />
-              点击选择或拖入书签 HTML 文件
+              点击选择或拖入书签备份文件（.html）
             </button>
             {source && (
               <div className="panel grid grid-cols-2 gap-2 p-3 text-xs text-[var(--text-2)]">
@@ -223,7 +223,7 @@ export function Transfer() {
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn btn-sm" onClick={() => jsonRef.current?.click()}>
                 <FileUp size={13} aria-hidden />
-                合并 JSON 标签
+                合并另一份带标签的备份（.json）
               </button>
               <input
                 ref={jsonRef}
@@ -237,10 +237,16 @@ export function Transfer() {
                 }}
               />
             </div>
+            <div className="panel space-y-1 p-3 text-xs text-[var(--text-3)]">
+              <p>支持 Chrome / Edge / Firefox / Safari 导出的 HTML 书签文件。</p>
+              <p>新书签会放到书签栏下的「导入的书签」，已存在的网址会自动跳过。</p>
+              <p>导入后可到右侧差异预览检查，再导出整理后的 HTML。</p>
+            </div>
           </div>
         </Section>
 
         <Section title="导出前差异预览">
+          <p className="mb-3 text-xs text-[var(--text-3)]">下面是你整理前后的变化统计，确认无误再导出。</p>
           <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             <span className="panel px-3 py-2">当前书签 <b className="tabular-nums">{diff.currentBookmarks}</b> 条</span>
             <span className="panel px-3 py-2">已删 <b className="tabular-nums">{diff.deleted}</b> 条</span>
@@ -259,7 +265,7 @@ export function Transfer() {
               onClick={() => downloadText('包子书签.html', serializeBookmarksHtml(index), 'text/html')}
             >
               <Download size={14} aria-hidden />
-              导出整理后 HTML
+              导出书签备份（可导入浏览器）
             </button>
             <button
               type="button"
@@ -267,7 +273,7 @@ export function Transfer() {
               onClick={() => downloadText('包子书签变更清单.md', buildChangeListMarkdown(changes, index, meta), 'text/markdown')}
             >
               <Download size={14} aria-hidden />
-              仅导出变更清单
+              导出整理记录
             </button>
             <button
               type="button"
@@ -275,7 +281,7 @@ export function Transfer() {
               onClick={() => downloadText('包子书签.json', exportJson(index, meta), 'application/json')}
             >
               <Download size={14} aria-hidden />
-              导出 JSON（含标签与备注）
+              导出带标签的备份（.json）
             </button>
             <button
               type="button"
@@ -292,11 +298,15 @@ export function Transfer() {
       <Section title="回写到浏览器">
         <details>
           <summary className="cursor-pointer text-sm text-[var(--text-2)]">导出后怎么放回浏览器（展开步骤）</summary>
-          <div className="mt-3 space-y-2 text-sm text-[var(--text-2)]">
-            <p>1. 先在浏览器里导出当前书签留一份备份。</p>
-            <p>2. 导出「整理后 HTML」，打开浏览器书签管理页（Chrome / Edge：Ctrl+Shift+O）。</p>
-            <p>3. 书签管理页右上角「更多」→「导入书签」→ 选择导出的 HTML。浏览器会合并到「已导入」文件夹，不会自动删除旧书签，确认无误后再手动删除旧文件夹。</p>
-            <p>4. Firefox：书签管理器 → 导入和备份 → 从 HTML 导入。</p>
+          <div className="mt-3">
+            <Steps
+              steps={[
+                { title: '先备份当前书签', body: '在浏览器里导出当前书签留一份备份。' },
+                { title: '导出书签备份', body: '点上面的「导出书签备份（可导入浏览器）」下载文件。' },
+                { title: '导入浏览器', body: '打开书签管理页（Chrome / Edge：Ctrl+Shift+O），右上角「更多」→「导入书签」选文件。浏览器会放到「已导入」文件夹，不会自动删旧书签。' },
+                { title: '确认后手动清理', body: '检查「已导入」无误后再手动删旧文件夹。Firefox：书签管理器 → 导入和备份 → 从 HTML 导入。' },
+              ]}
+            />
           </div>
         </details>
       </Section>

@@ -23,9 +23,19 @@ export function Steps({ steps }: { steps: Step[] }) {
   );
 }
 
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Section({
+  title,
+  action,
+  className,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="card">
+    <section className={`card ${className ?? ''}`}>
       <div className="card-head">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}

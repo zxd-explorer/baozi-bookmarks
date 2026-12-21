@@ -82,13 +82,6 @@ export interface SmartFolder {
   id: string;
   name: string;
   query: string;
-  pinned?: boolean;
-}
-
-export interface TrendPoint {
-  at: number;
-  score: number;
-  bookmarkCount: number;
 }
 
 export interface Snapshot {

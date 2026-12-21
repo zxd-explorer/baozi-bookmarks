@@ -307,35 +307,56 @@ export function BookmarksPage() {
 
   return (
     <div className="page">
-      <PageHeader title="全部书签" subtitle="浏览、筛选、批量编辑" />
+      <PageHeader title="全部书签" subtitle="浏览、筛选、批量编辑">
+        <div className="tab-strip" role="tablist" aria-label="显示方式">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.id}
+              onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, displayMode: m.id } })}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[220px_1fr]">
-          <aside className="card h-fit p-2">
-            <button
-              type="button"
-              className="nav-item"
-              aria-current={folderId === null ? 'page' : undefined}
-              onClick={() => setFolderId(null)}
-            >
-              全部书签 ({index.bookmarks.length})
-            </button>
-            <div className="max-h-[520px] overflow-auto">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
+          <aside className="card overflow-hidden">
+            <div className="flex items-center justify-between border-b px-3 py-2.5 text-xs text-[var(--text-3)]" style={{ borderColor: 'var(--border)' }}>
+              <span>文件夹</span>
+              <span className="tabular-nums">{folders.length} 个</span>
+            </div>
+            <div className="max-h-[calc(100vh-325px)] overflow-y-auto overflow-x-hidden p-2">
+              <button
+                type="button"
+                className="nav-item !min-h-8 !py-1.5 text-[13px]"
+                aria-current={folderId === null ? 'page' : undefined}
+                onClick={() => setFolderId(null)}
+              >
+                <Folder size={14} strokeWidth={1.75} className="shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">全部书签</span>
+                <span className="shrink-0 text-xs tabular-nums text-[var(--text-3)]">{index.bookmarks.length}</span>
+              </button>
               {folders.map((f) => (
                 <button
                   key={f.id}
                   type="button"
-                  className="nav-item"
-                  style={{ paddingLeft: 12 + Math.min(f.depth, 4) * 12, borderLeft: f.depth > 0 ? '1px solid var(--border)' : undefined, marginLeft: f.depth > 0 ? 10 : 0 }}
+                  className="nav-item !min-h-8 !py-1.5 text-[13px]"
+                  style={{ paddingLeft: 12 + Math.min(f.depth, 3) * 12 }}
                   draggable={f.depth > 0}
                   onDragStart={(e) => e.dataTransfer.setData('application/x-baozi', JSON.stringify({ type: 'folder', id: f.id }))}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={handleDrop(f.id)}
                   aria-current={folderId === f.id ? 'page' : undefined}
+                  title={f.path}
                   onClick={() => setFolderId(f.id)}
                 >
                   <Folder size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
-                  <span className="truncate">{f.title || '未命名'}</span>
+                  <span className="min-w-0 flex-1 truncate">{f.title || '未命名'}</span>
                 </button>
               ))}
             </div>
@@ -343,14 +364,14 @@ export function BookmarksPage() {
 
           <div className="flex min-w-0 flex-col gap-4">
             <div className="card">
-              <div className="card-body flex flex-wrap items-center gap-2">
+              <div className="card-body flex flex-wrap items-center gap-2 !py-3">
                 <input
-                  className="input max-w-56"
+                  className="input !w-44 shrink-0 text-sm"
                   placeholder="搜索标题、网址、目录…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                <select className="input max-w-36" value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} aria-label="按域名筛选">
+                <select className="input !w-32 shrink-0 text-sm" value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} aria-label="按域名筛选">
                   <option value="">全部域名</option>
                   {domains.map((d) => (
                     <option key={d} value={d}>
@@ -358,7 +379,7 @@ export function BookmarksPage() {
                     </option>
                   ))}
                 </select>
-                <select className="input max-w-32" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="按标签筛选">
+                <select className="input !w-28 shrink-0 text-sm" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="按标签筛选">
                   <option value="">全部标签</option>
                   <option value="__none__">无标签</option>
                   {allTags.map((t) => (
@@ -367,10 +388,10 @@ export function BookmarksPage() {
                     </option>
                   ))}
                 </select>
-                <select className="input max-w-32" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="按状态筛选">
+                <select className="input !w-28 shrink-0 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="按状态筛选">
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s} value={s}>
-                      {s}
+                      {s === '全部' ? '全部状态' : s}
                     </option>
                   ))}
                 </select>
@@ -386,32 +407,19 @@ export function BookmarksPage() {
                       setBookmarkFilter(null);
                     }}
                   >
-                    清除跳转筛选
+                    清除筛选
                   </button>
                 )}
-                <div className="tab-strip ml-auto" role="tablist" aria-label="显示方式">
-                  {MODES.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={mode === m.id}
-                      onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, displayMode: m.id } })}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-xs text-[var(--text-3)]">{list.length} 条</span>
+                <span className="ml-auto shrink-0 text-xs tabular-nums text-[var(--text-3)]">{list.length} 条</span>
               </div>
             </div>
 
             {selected.size > 0 && (
               <div className="card card-sub sticky bottom-4 z-20">
-                <div className="card-body flex flex-wrap items-center gap-2">
+                <div className="card-body flex flex-wrap items-center gap-2 !py-3">
                   <span className="text-sm font-medium">已选 {selected.size} 条</span>
                   <select
-                    className="input max-w-44"
+                    className="input !w-40 shrink-0 text-sm"
                     value={moving?.to ?? ''}
                     onChange={(e) => setMoving({ id: '', to: e.target.value })}
                     aria-label="批量移动到"
@@ -427,7 +435,7 @@ export function BookmarksPage() {
                     移动
                   </button>
                   <input
-                    className="input max-w-32"
+                    className="input !w-28 shrink-0 text-sm"
                     placeholder="标签名"
                     value={batchTag}
                     onChange={(e) => setBatchTag(e.target.value)}
@@ -442,7 +450,7 @@ export function BookmarksPage() {
                     <Trash2 size={13} aria-hidden />
                     删除
                   </button>
-                  <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>
+                  <button type="button" className="btn btn-sm btn-ghost ml-auto" onClick={() => setSelected(new Set())}>
                     取消选择
                   </button>
                 </div>
@@ -455,8 +463,11 @@ export function BookmarksPage() {
                   <EmptyState icon={Pencil} title="没有符合条件的书签" />
                 </div>
               ) : (
-                <div className="panel">
-                  <div className="row !py-2 text-xs text-[var(--text-3)]">
+                <>
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b bg-[var(--sub)] px-4 py-2 text-xs text-[var(--text-3)] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_108px]"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
                     <label className="flex items-center gap-2">
                       <input
                         type="checkbox"
@@ -467,43 +478,43 @@ export function BookmarksPage() {
                       />
                       标题
                     </label>
-                    <span className="hidden shrink-0 gap-4 md:flex">
-                      <span className="w-28">文件夹</span>
-                      <span className="w-24">标签</span>
-                      <span className="w-16">状态</span>
-                      <span className="w-24 text-right">操作</span>
-                    </span>
+                    <span className="hidden md:block">文件夹</span>
+                    <span className="hidden md:block">标签</span>
+                    <span className="hidden md:block">状态</span>
+                    <span className="hidden text-right md:block">操作</span>
                   </div>
-                  <div ref={parentRef} className="max-h-[calc(100vh-320px)] overflow-auto">
+                  <div ref={parentRef} className="max-h-[calc(100vh-325px)] overflow-auto">
                     <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
                       {virtualizer.getVirtualItems().map((vi) => {
                         const b = list[vi.index];
-                    const entry = meta[b.urlKey] ?? {};
-                    const isEditing = editing?.id === b.id;
-                    const st = statusLabelOf(b);
-                    return (
-                      <div
-                        key={b.id}
-                        data-index={vi.index}
-                        ref={virtualizer.measureElement}
-                        draggable={!isEditing}
-                        onDragStart={(e) => e.dataTransfer.setData('application/x-baozi', JSON.stringify({ type: 'bookmark', id: b.id }))}
-                        className="px-4 py-2.5"
-                        style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vi.start}px)` }}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                            <input
-                              type="checkbox"
-                              className="mt-1 accent-[var(--accent)]"
-                              checked={selected.has(b.id)}
-                              onChange={() => toggle(b.id)}
-                            />
-                            <span className="min-w-0 flex-1">
+                        const entry = meta[b.urlKey] ?? {};
+                        const isEditing = editing?.id === b.id;
+                        const st = statusLabelOf(b);
+                        return (
+                          <div
+                            key={b.id}
+                            data-index={vi.index}
+                            ref={virtualizer.measureElement}
+                            draggable={!isEditing}
+                            onDragStart={(e) => e.dataTransfer.setData('application/x-baozi', JSON.stringify({ type: 'bookmark', id: b.id }))}
+                            className={`bookmark-row grid items-start gap-3 px-4 py-2.5 ${
+                              isEditing
+                                ? 'grid-cols-1'
+                                : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_108px]'
+                            }`}
+                            style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vi.start}px)` }}
+                          >
+                            <div className="flex min-w-0 items-start gap-3">
+                              <input
+                                type="checkbox"
+                                className="mt-1 accent-[var(--accent)]"
+                                checked={selected.has(b.id)}
+                                onChange={() => toggle(b.id)}
+                              />
                               {isEditing ? (
-                                <span className="flex flex-wrap gap-2">
+                                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                                   <input
-                                    className="input max-w-56"
+                                    className="input max-w-52"
                                     value={editing.title}
                                     onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                                     placeholder="标题"
@@ -515,7 +526,7 @@ export function BookmarksPage() {
                                     placeholder="网址"
                                   />
                                   <input
-                                    className="input max-w-48"
+                                    className="input max-w-40"
                                     value={editing.tags}
                                     onChange={(e) => setEditing({ ...editing, tags: e.target.value })}
                                     placeholder="标签，用逗号分隔"
@@ -526,22 +537,22 @@ export function BookmarksPage() {
                                   <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
                                     取消
                                   </button>
-                                </span>
+                                </div>
                               ) : (
-                                <>
+                                <div className="min-w-0 flex-1">
                                   <a
                                     href={b.url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="block max-w-full truncate text-left text-sm font-medium hover:underline"
+                                    className="block truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
                                   >
                                     {displayTitle(b, mode)}
                                   </a>
-                                  <span className="meta-sep block truncate text-xs text-[var(--text-3)]">
+                                  <div className="meta-sep mt-0.5 truncate text-xs text-[var(--text-3)]">
                                     <span>{b.url}</span>
                                     {b.dateAdded && <span>{new Date(b.dateAdded).toLocaleDateString('zh-CN')}</span>}
-                                  </span>
-                                  <span className="mt-1 flex flex-wrap items-center gap-1 md:hidden">
+                                  </div>
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-1 md:hidden">
                                     <span className="tag-chip">{b.folderPath || '根目录'}</span>
                                     {(entry.tags ?? []).map((t) => (
                                       <span key={t} className={`tag-chip ${tagColorClass(t)}`}>
@@ -551,85 +562,97 @@ export function BookmarksPage() {
                                     <span className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'purple' ? 'badge-purple' : ''}`}>
                                       {st.text}
                                     </span>
-                                  </span>
-                                </>
+                                  </div>
+                                </div>
                               )}
-                            </span>
+                            </div>
+
                             {!isEditing && (
-                              <span className="hidden shrink-0 items-start gap-4 text-xs text-[var(--text-3)] md:flex">
-                                <span className="w-28 truncate">{b.folderPath || '根目录'}</span>
-                                <span className="flex w-24 flex-wrap gap-1">
+                              <>
+                                <div className="hidden min-w-0 md:block">
+                                  <span className="block truncate text-xs leading-5 text-[var(--text-2)]" title={b.folderPath || '根目录'}>
+                                    {b.folderPath || '根目录'}
+                                  </span>
+                                </div>
+                                <div className="hidden min-w-0 flex-wrap content-start gap-1 md:flex">
                                   {(entry.tags ?? []).map((t) => (
                                     <span key={t} className={`tag-chip ${tagColorClass(t)}`}>
                                       {t}
                                     </span>
                                   ))}
-                                </span>
-                                <span className="w-16">
+                                </div>
+                                <div className="hidden md:block">
                                   <span className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'danger' ? 'badge-danger' : st.tone === 'purple' ? 'badge-purple' : ''}`}>
                                     {st.text}
                                   </span>
-                                </span>
-                                <span className="w-24" />
-                              </span>
+                                </div>
+                                <div className="flex items-center justify-end gap-0.5">
+                                  <button type="button" className="icon-btn !h-8 !w-8" aria-label="打开" title="打开" onClick={() => open(b.url)}>
+                                    <ExternalLink size={15} strokeWidth={1.75} aria-hidden />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn !h-8 !w-8"
+                                    aria-label="编辑"
+                                    title="编辑"
+                                    onClick={() =>
+                                      setEditing({ id: b.id, title: b.title, url: b.url, tags: (entry.tags ?? []).join('，') })
+                                    }
+                                  >
+                                    <Pencil size={15} strokeWidth={1.75} aria-hidden />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn !h-8 !w-8"
+                                    aria-label="移动"
+                                    title="移动"
+                                    onClick={() => setMoving({ id: b.id, to: b.parentId })}
+                                  >
+                                    <span className="text-xs">移</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn !h-8 !w-8 hover:!text-[var(--danger)]"
+                                    aria-label="删除"
+                                    title="删除"
+                                    onClick={() => doDelete(b)}
+                                  >
+                                    <Trash2 size={15} strokeWidth={1.75} aria-hidden />
+                                  </button>
+                                </div>
+                              </>
                             )}
-                          </label>
-                          {!isEditing && (
-                            <div className="flex shrink-0 items-center gap-2">
-                              <button type="button" className="icon-btn" aria-label="打开" onClick={() => open(b.url)}>
-                                <ExternalLink size={15} strokeWidth={1.75} aria-hidden />
-                              </button>
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                aria-label="编辑"
-                                onClick={() =>
-                                  setEditing({ id: b.id, title: b.title, url: b.url, tags: (entry.tags ?? []).join('，') })
-                                }
+
+                            {moving?.id === b.id && !isEditing && selected.size === 0 && (
+                              <div
+                                className="col-span-2 flex flex-wrap items-center gap-2 rounded-[var(--radius-sm)] p-2 md:col-span-5"
+                                style={{ background: 'var(--sub)' }}
                               >
-                                <Pencil size={15} strokeWidth={1.75} aria-hidden />
-                              </button>
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                aria-label="移动"
-                                onClick={() => setMoving({ id: b.id, to: b.parentId })}
-                              >
-                                <span className="text-xs">移</span>
-                              </button>
-                              <button type="button" className="icon-btn hover:!text-[var(--danger)]" aria-label="删除" onClick={() => doDelete(b)}>
-                                <Trash2 size={15} strokeWidth={1.75} aria-hidden />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        {moving?.id === b.id && !editing && selected.size === 0 && (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <select
-                              className="input max-w-64"
-                              value={moving.to}
-                              onChange={(e) => setMoving({ ...moving, to: e.target.value })}
-                            >
-                              {folders.map((f) => (
-                                <option key={f.id} value={f.id}>
-                                  {f.path}
-                                </option>
-                              ))}
-                            </select>
-                            <button type="button" className="btn btn-sm btn-primary" onClick={() => doMove(b)}>
-                              移动
-                            </button>
-                            <button type="button" className="btn btn-sm" onClick={() => setMoving(null)}>
-                              取消
-                            </button>
+                                <select
+                                  className="input !w-64 text-sm"
+                                  value={moving.to}
+                                  onChange={(e) => setMoving({ ...moving, to: e.target.value })}
+                                >
+                                  {folders.map((f) => (
+                                    <option key={f.id} value={f.id}>
+                                      {f.path}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button type="button" className="btn btn-sm btn-primary" onClick={() => doMove(b)}>
+                                  移动
+                                </button>
+                                <button type="button" className="btn btn-sm" onClick={() => setMoving(null)}>
+                                  取消
+                                </button>
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    );
+                        );
                       })}
                     </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
           </div>

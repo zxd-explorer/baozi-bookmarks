@@ -11,10 +11,9 @@ import { deleteFolderTreesWithRecord, moveBookmarksWithRecord } from '../lib/ops
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { findEmptyFolders } from '../../core/folder';
 import { PageHeader } from '../components/PageHeader';
-import { Section } from '../components/Guide';
+import { Section, Steps } from '../components/Guide';
 import { ThreeState } from '../components/ThreeState';
 import { AiNotice } from '../components/AiNotice';
-import { Steps } from '../components/Guide';
 
 export function OrganizePage() {
   const index = useAppStore((s) => s.index);
@@ -179,58 +178,69 @@ export function OrganizePage() {
     }, true);
   };
 
+  const scopeCard = (
+    <Section title="整理范围">
+      <div className="flex flex-wrap items-center gap-3">
+        <select className="input max-w-64" value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
+          <option value="all">全部书签（{index.bookmarks.length} 条）</option>
+          {folders.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.path}（{bookmarksInFolder(index, f.id).length} 条）
+            </option>
+          ))}
+        </select>
+        {aiReady ? (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void propose()}>
+            <Sparkles size={14} strokeWidth={1.75} aria-hidden />
+            {busy ? 'AI 思考中…' : '让 AI 提出分类方案'}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={() => setRoute('ai')}>
+            去设置 AI 助手
+          </button>
+        )}
+        {busy && (
+          <button type="button" className="btn" onClick={() => abortRef.current?.abort()}>
+            取消
+          </button>
+        )}
+        <span className="text-xs text-[var(--text-3)]">将处理 {scopeBookmarks.length} 条（内网地址不会上传）</span>
+      </div>
+    </Section>
+  );
+
   return (
     <div className="page">
       <PageHeader title="智能整理" subtitle="让 AI 按主题提出分类体系，确认后才会移动书签" />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <AiNotice />
-        {!aiReady && (
-          <Section title="怎么用">
-            <Steps
-              steps={[
-                { title: '配置 AI 助手', body: '在「AI 助手」页填好接口地址、密钥和模型，点测试连接。' },
-                { title: '选择整理范围', body: '选全部书签，或只整理某个文件夹。' },
-                { title: '确认方案再执行', body: 'AI 会给出分类方案，可以输入要求让它反复调整，确认后才会移动书签。' },
-              ]}
-            />
-            <div className="mt-4 flex flex-wrap gap-2 text-xs text-[var(--text-3)]">
-              <span>示例方案：</span>
-              {['开发/前端', '开发/后端', '设计', '阅读', '工具', '待看'].map((c) => (
-                <span key={c} className="tag-chip">
-                  {c}
-                </span>
-              ))}
+        {!aiReady ? (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <Section title="怎么用">
+              <Steps
+                steps={[
+                  { title: '配置 AI 助手', body: '在「AI 助手」页填好接口地址、密钥和模型，点测试连接。' },
+                  { title: '选择整理范围', body: '选全部书签，或只整理某个文件夹。' },
+                  { title: '确认方案再执行', body: 'AI 会给出分类方案，可以输入要求让它反复调整，确认后才会移动书签。' },
+                ]}
+              />
+            </Section>
+            <div className="flex flex-col gap-5">
+              {scopeCard}
+              <Section title="示例方案" className="flex-1">
+                <div className="flex flex-wrap gap-2 text-xs text-[var(--text-3)]">
+                  {['开发/前端', '开发/后端', '设计', '阅读', '工具', '待看'].map((c) => (
+                    <span key={c} className="tag-chip">
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              </Section>
             </div>
-          </Section>
-        )}
-        <Section title="整理范围">
-          <div className="flex flex-wrap items-center gap-3">
-            <select className="input max-w-64" value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
-              <option value="all">全部书签（{index.bookmarks.length} 条）</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.path}（{bookmarksInFolder(index, f.id).length} 条）
-                </option>
-              ))}
-            </select>
-            {aiReady ? (
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void propose()}>
-                <Sparkles size={14} strokeWidth={1.75} aria-hidden />
-                {busy ? 'AI 思考中…' : '让 AI 提出分类方案'}
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary" onClick={() => setRoute('ai')}>
-                去设置 AI 助手
-              </button>
-            )}
-            {busy && (
-              <button type="button" className="btn" onClick={() => abortRef.current?.abort()}>
-                取消
-              </button>
-            )}
-            <span className="text-xs text-[var(--text-3)]">将处理 {scopeBookmarks.length} 条（内网地址不会上传）</span>
           </div>
-        </Section>
+        ) : (
+          scopeCard
+        )}
 
         {taxonomy && (
           <Section

@@ -7,7 +7,6 @@ export const STORAGE_KEYS = {
   audit: 'baozi.audit',
   rules: 'baozi.rules',
   smartFolders: 'baozi.smartFolders',
-  trend: 'baozi.trend',
 } as const;
 
 const memory = new Map<string, unknown>();

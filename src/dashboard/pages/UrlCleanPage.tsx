@@ -37,7 +37,7 @@ export function UrlCleanPage() {
   };
 
   const applyOne = (item: (typeof plan)[number]) => {
-    askConfirm(`把网址里的 ${item.removed.join('、')} 去掉？可在操作记录里撤销。`, () => {
+    askConfirm(`把网址里的 ${item.removed.join('、')} 去掉？可在「恢复与撤销」里撤销。`, () => {
       void (async () => {
         const rec = await updateBookmarkWithRecord(item.bookmark, { url: item.cleaned });
         await pushOp(rec);
@@ -50,7 +50,8 @@ export function UrlCleanPage() {
 
   const applySelected = () => {
     if (selected.length === 0) return;
-    askConfirm(`优化 ${selected.length} 条网址（去掉跟踪参数）？执行前会自动创建恢复点。`, () => {
+    const names = selected.slice(0, 3).map((item) => `「${item.bookmark.title || item.bookmark.url}」`).join('、') + (selected.length > 3 ? ` 等 ${selected.length} 条` : '');
+    askConfirm(`优化 ${names}（去掉跟踪参数）？执行前会自动创建恢复点，可在「恢复与撤销」里撤销。`, () => {
       void (async () => {
         await snapshotBeforeChange('优化网址前');
         const opIds: string[] = [];
@@ -75,7 +76,7 @@ export function UrlCleanPage() {
 
   return (
     <div className="page">
-      <PageHeader title="网址优化" subtitle="去掉网址里没用的跟踪参数（utm_source、fbclid 等）">
+      <PageHeader title="网址优化" subtitle="去掉网址里多余的跟踪参数，网页内容不变">
         {plan.length > 0 && (
           <>
             <button type="button" className="btn" onClick={toggleAll}>
@@ -91,7 +92,7 @@ export function UrlCleanPage() {
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         {plan.length === 0 ? (
-          <EmptyState icon={Scissors} title="没有需要优化的网址" desc="带 utm_source、fbclid 等跟踪参数的网址会出现在这里" />
+          <EmptyState icon={Scissors} title="没有需要优化的网址" desc="带多余跟踪参数的网址会出现在这里" />
         ) : (
           <div className="card">
             <div className="card-head">

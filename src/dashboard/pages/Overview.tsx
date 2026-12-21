@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Activity, ArrowRight, BarChart3, Bookmark, Check, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, Plus, ShieldCheck, ShieldQuestion } from 'lucide-react';
-import { BarChart } from '../components/BarChart';
+import { Activity, ArrowRight, Bookmark, Check, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { computeOverviewData } from '../../core/overview';
@@ -19,9 +18,6 @@ export function Overview() {
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
-  const trend = useAppStore((s) => s.trend);
-  const addTrend = useAppStore((s) => s.addTrend);
-  const loaded = useAppStore((s) => s.loaded);
   const setRoute = useUiStore((s) => s.setRoute);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
@@ -51,7 +47,7 @@ export function Overview() {
     { key: 'dup', label: '重复书签', hint: '同一个网址存了多次', count: data.dup, icon: Copy, route: 'duplicates' as const },
     { key: 'empty', label: '空文件夹', hint: '里面没有书签', count: data.empty, icon: FolderMinus, route: 'folders' as const },
     { key: 'unclassified', label: '未归类', hint: '没进子文件夹也没标签', count: data.ov.unclassified, icon: Inbox, route: 'tags' as const },
-    { key: 'redirected', label: '网址已搬家', hint: '可一键更新为新地址', count: data.redirected, icon: Link2, route: 'scan' as const },
+    { key: 'redirected', label: '网址已搬家', hint: '可换成新地址', count: data.redirected, icon: Link2, route: 'scan' as const },
     { key: 'needsReview', label: '待确认', hint: '可能需要登录或 VPN', count: data.needsReview, icon: ShieldQuestion, route: 'scan' as const },
   ];
 
@@ -115,46 +111,56 @@ export function Overview() {
         title="书签总览"
         subtitle={
           data.ov.bookmarkCount === 0
-            ? '待导入书签。'
+            ? '还没有读取到书签，先导入书签备份吧。'
             : totalPending === 0
               ? '本地整理，状态良好。'
               : `本地整理，还有 ${totalPending} 项待处理。`
         }
       >
         {data.ov.bookmarkCount === 0 && (
-          <button
-            type="button"
-            className="btn"
-            disabled={demoBusy}
-            onClick={() => {
-              askConfirm('在书签栏下新建「包子示例」文件夹并放入 8 条示例书签？可随时删除。', () => {
-                void (async () => {
-                  setDemoBusy(true);
-                  try {
-                    const barId = await firstRootFolderId();
-                    const folderId = await createFolder(barId, '包子示例');
-                    const samples: [string, string][] = [
-                      ['GitHub', 'https://github.com/'],
-                      ['GitHub 重复', 'https://www.github.com/'],
-                      ['MDN Web Docs', 'https://developer.mozilla.org/zh-CN/'],
-                      ['React 文档', 'https://react.dev/'],
-                      ['Vite 文档', 'https://vite.dev/'],
-                      ['Rust 官网', 'https://www.rust-lang.org/'],
-                      ['示例失效页', 'https://example.com/not-found'],
-                      ['旧博客', 'https://example.org/blog/?utm_source=test'],
-                    ];
-                    for (const [title, url] of samples) await createBookmark(folderId, title, url);
-                    await reload();
-                    pushToast('已加载示例数据，可以开始体验扫描与整理');
-                  } finally {
-                    setDemoBusy(false);
-                  }
-                })();
-              });
-            }}
-          >
-            加载示例数据
-          </button>
+          <>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                className="btn"
+                disabled={demoBusy}
+                onClick={() => {
+                  askConfirm('在书签栏下新建「包子示例」文件夹并放入 8 条示例书签？可随时删除。', () => {
+                    void (async () => {
+                      setDemoBusy(true);
+                      try {
+                        const barId = await firstRootFolderId();
+                        const folderId = await createFolder(barId, '包子示例');
+                        const samples: [string, string][] = [
+                          ['GitHub', 'https://github.com/'],
+                          ['GitHub 重复', 'https://www.github.com/'],
+                          ['MDN Web Docs', 'https://developer.mozilla.org/zh-CN/'],
+                          ['React 文档', 'https://react.dev/'],
+                          ['Vite 文档', 'https://vite.dev/'],
+                          ['Rust 官网', 'https://www.rust-lang.org/'],
+                          ['示例失效页', 'https://example.com/not-found'],
+                          ['旧博客', 'https://example.org/blog/?utm_source=test'],
+                        ];
+                        for (const [title, url] of samples) await createBookmark(folderId, title, url);
+                        await reload();
+                        pushToast('已加载示例数据，可以开始体验扫描与整理');
+                      } finally {
+                        setDemoBusy(false);
+                      }
+                    })();
+                  });
+                }}
+              >
+                加载示例数据
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => setRoute('transfer')}>
+              导入书签备份
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setRoute('guide')}>
+              先看看使用指南
+            </button>
+          </>
         )}
         {data.ov.bookmarkCount > 0 && data.dup + data.empty + data.redirected > 0 && (
           <button type="button" className="btn" onClick={safeClean}>
@@ -331,39 +337,6 @@ export function Overview() {
           </button>
         )}
 
-        {loaded && (
-          <section className="card">
-            <div className="card-head">
-              <h2 className="text-[15px] font-semibold">整理度趋势</h2>
-              <button
-                type="button"
-                className="btn btn-soft btn-sm"
-                onClick={() => void addTrend(data.ov.score, data.ov.bookmarkCount).then(() => pushToast('已记录今天的整理度'))}
-              >
-                <Plus size={13} strokeWidth={1.75} aria-hidden />
-                记录今天
-              </button>
-            </div>
-            <div className="card-body">
-              {trend.length === 0 ? (
-                <div className="empty-box">
-                  <BarChart3 size={22} strokeWidth={1.5} aria-hidden />
-                  <span className="text-sm text-[var(--text-2)]">还没有记录</span>
-                  <span className="text-xs">点击右上角「记录今天」，追踪整理度变化</span>
-                </div>
-              ) : (
-                <BarChart
-                  data={trend.map((p) => ({
-                    label: new Date(p.at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }),
-                    value: p.score,
-                  }))}
-                  unit="分"
-                  height={160}
-                />
-              )}
-            </div>
-          </section>
-        )}
       </ThreeState>
     </div>
   );

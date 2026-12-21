@@ -15,7 +15,6 @@ export function SafetyPage() {
   const meta = useAppStore((s) => s.meta);
   const snapshots = useAppStore((s) => s.snapshots);
   const ops = useAppStore((s) => s.ops);
-  const audit = useAppStore((s) => s.audit);
   const setSnapshots = useAppStore((s) => s.setSnapshots);
   const setMeta = useAppStore((s) => s.setMeta);
   const pushAudit = useAppStore((s) => s.pushAudit);
@@ -64,13 +63,18 @@ export function SafetyPage() {
 
   return (
     <div className="page">
-      <PageHeader title="恢复与撤销" subtitle="操作记录、恢复点与系统日志">
+      <PageHeader title="恢复与撤销" subtitle="可撤销的操作记录与恢复点">
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void takeSnapshot()}>
           <Save size={14} strokeWidth={1.75} aria-hidden />
           创建恢复点
         </button>
       </PageHeader>
 
+      <div className="notice text-xs">
+        <span>撤销 = 撤回某一次操作；恢复点 = 整份书签备份，可以回到当时。下面只是历史记录，不代表书签现在有问题。</span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Section title={`可撤销操作记录 ${ops.length} 条`}>
         {ops.length === 0 ? (
           <EmptyState icon={History} title="还没有操作记录" />
@@ -139,20 +143,7 @@ export function SafetyPage() {
           </div>
         )}
       </Section>
-
-      <Section title="系统日志（高级）">
-        <details>
-          <summary className="cursor-pointer text-sm text-[var(--text-2)]">展开查看 {audit.length} 条</summary>
-          <div className="panel mt-3 max-h-48 overflow-auto">
-            {audit.length === 0 && <p className="p-3 text-xs text-[var(--text-3)]">暂无日志</p>}
-            {audit.slice(0, 50).map((a, i) => (
-              <div key={i} className="row !py-1.5 text-xs text-[var(--text-3)]">
-                {new Date(a.at).toLocaleString('zh-CN')}，{a.action}，{a.summary}
-              </div>
-            ))}
-          </div>
-        </details>
-      </Section>
+      </div>
     </div>
   );
 }
