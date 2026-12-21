@@ -4,6 +4,7 @@ import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { groupByFolder } from '../../core/bookmarks-view';
 import { filterBookmarks, parseQuery } from '../../core/search';
+import { moveBookmarksWithRecord } from '../lib/ops';
 import { PageHeader } from '../components/PageHeader';
 import { ThreeState } from '../components/ThreeState';
 import { Favicon } from '../components/Favicon';
@@ -25,13 +26,31 @@ function webSearch(q: string) {
   }
 }
 
-function Tile({ b, dead }: { b: FlatBookmark; dead?: boolean }) {
+function Tile({
+  b,
+  dead,
+  onDragStart,
+  onDragEnd,
+}: {
+  b: FlatBookmark;
+  dead?: boolean;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
+}) {
   return (
     <a
       href={b.url}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex items-center gap-3 rounded-[var(--radius)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--sub)]"
+      draggable={Boolean(onDragStart)}
+      onDragStart={(e) => {
+        if (!onDragStart) return;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('application/x-baozi-bookmark', b.id);
+        onDragStart();
+      }}
+      onDragEnd={() => onDragEnd?.()}
+      className="group flex cursor-grab items-center gap-3 rounded-[var(--radius)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--sub)]"
       title={b.url}
     >
       <Favicon url={b.url} size={20} />
@@ -52,8 +71,13 @@ export function LauncherPage() {
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
+  const pushOp = useAppStore((s) => s.pushOp);
+  const pushAudit = useAppStore((s) => s.pushAudit);
+  const undo = useAppStore((s) => s.undo);
   const pushToast = useUiStore((s) => s.pushToast);
   const [text, setText] = useState('');
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -79,6 +103,17 @@ export function LauncherPage() {
     }
     webSearch(q);
     pushToast(`在网上搜索「${q}」`);
+  };
+
+  const moveToFolder = async (bookmarkId: string, folderId: string) => {
+    const b = index.bookmarksById.get(bookmarkId);
+    const target = index.foldersById.get(folderId);
+    if (!b || !target || b.parentId === folderId) return;
+    const rec = await moveBookmarksWithRecord([b], folderId);
+    await pushOp(rec);
+    await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: rec.summary });
+    await reload();
+    pushToast(`已移到「${target.title}」`, { label: '撤销', run: () => void undo(rec.id) });
   };
 
   return (
@@ -113,28 +148,66 @@ export function LauncherPage() {
             </div>
           </section>
         ) : (
-          groups.map((g) => (
-            <section key={g.folderId} className="card">
-              <div className="card-head">
-                <h2 className="min-w-0">
-                  <span className="block truncate text-[15px] font-semibold">{g.path.split('/').pop()}</span>
-                  {g.path.includes('/') && <span className="block truncate text-xs font-normal text-[var(--text-3)]">{g.path}</span>}
-                </h2>
-                <span className="shrink-0 text-xs text-[var(--text-3)]">{g.bookmarks.length} 个</span>
-              </div>
-              <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
-                {[...g.bookmarks]
-                  .sort((a, b) => Number(isDead(a)) - Number(isDead(b)))
-                  .slice(0, 30)
-                  .map((b) => (
-                    <Tile key={b.id} b={b} dead={isDead(b)} />
-                  ))}
-                {g.bookmarks.length > 30 && (
-                  <span className="px-3 py-2 text-xs text-[var(--text-3)]">还有 {g.bookmarks.length - 30} 个未显示</span>
-                )}
-              </div>
-            </section>
-          ))
+          groups.map((g) => {
+            const isDropTarget = dropFolderId === g.folderId;
+            return (
+              <section
+                key={g.folderId}
+                className="card transition-colors"
+                style={
+                  isDropTarget
+                    ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px var(--accent-soft)', background: 'var(--accent-soft)' }
+                    : undefined
+                }
+                onDragOver={(e) => {
+                  if (!draggingId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropFolderId !== g.folderId) setDropFolderId(g.folderId);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDropFolderId((prev) => (prev === g.folderId ? null : prev));
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData('application/x-baozi-bookmark') || draggingId;
+                  if (id) void moveToFolder(id, g.folderId);
+                  setDraggingId(null);
+                  setDropFolderId(null);
+                }}
+              >
+                <div className="card-head">
+                  <h2 className="min-w-0">
+                    <span className="block truncate text-[15px] font-semibold">{g.path.split('/').pop()}</span>
+                    {g.path.includes('/') && <span className="block truncate text-xs font-normal text-[var(--text-3)]">{g.path}</span>}
+                  </h2>
+                  <span className="shrink-0 text-xs text-[var(--text-3)]">{g.bookmarks.length} 个</span>
+                </div>
+                <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {[...g.bookmarks]
+                    .sort((a, b) => Number(isDead(a)) - Number(isDead(b)))
+                    .slice(0, 30)
+                    .map((b) => (
+                      <Tile
+                        key={b.id}
+                        b={b}
+                        dead={isDead(b)}
+                        onDragStart={() => setDraggingId(b.id)}
+                        onDragEnd={() => {
+                          setDraggingId(null);
+                          setDropFolderId(null);
+                        }}
+                      />
+                    ))}
+                  {g.bookmarks.length > 30 && (
+                    <span className="px-3 py-2 text-xs text-[var(--text-3)]">还有 {g.bookmarks.length - 30} 个未显示</span>
+                  )}
+                </div>
+              </section>
+            );
+          })
         )}
       </ThreeState>
     </div>

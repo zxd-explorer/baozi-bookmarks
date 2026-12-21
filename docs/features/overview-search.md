@@ -6,6 +6,7 @@
 - 未归类 = 无标签且位于根级目录（depth 0）直属的书签（`core/tree.ts` `isUnclassified`）；标记 `ignored` 的书签不计入失效/待确认/未归类等统计。
 - 统一统计口径由 `computeOverviewData` 提供，总览、命令面板与报告共用。
 - 书签栏顶层计数 = 书签栏直属书签 + 直属子文件夹；> 50 标红提示（`core/pollute.ts`）。
+- 整理度 100 分成就：首次达到 100 分时写入 `settings.ui.perfect100=true` 并弹一次性 toasted 提示，整理度卡持续显示「完美出笼」徽章。
 - 空索引：显示 0 / 100，不出现 NaN。
 
 ## 搜索

@@ -236,7 +236,7 @@ function installMock(): void {
   const settings: Settings = {
     ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true },
     scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true },
-    ui: { onboarded: true, theme: 'system', displayMode: 'title_domain' },
+    ui: { onboarded: true, theme: 'system', displayMode: 'title_domain', perfect100: false },
     sync: false,
     customTags: [],
   };

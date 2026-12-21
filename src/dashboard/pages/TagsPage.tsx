@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, MessageSquare, Pencil, Sparkles, Tag, Wand2, X } from 'lucide-react';
+import { Lock, MessageSquare, Pencil, Plus, Sparkles, Tag, Wand2, X } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { tagColorClass } from '../../core/tags';
@@ -13,6 +13,7 @@ import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { AiNotice } from '../components/AiNotice';
 import { EmptyState } from '../components/EmptyState';
+import { Dialog } from '../components/Dialog';
 import { ProgressBar } from '../components/Progress';
 import type { FlatBookmark, MetaMap } from '../../core/types';
 
@@ -51,16 +52,15 @@ export function TagsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [aliasDraft, setAliasDraft] = useState('');
-  const [mergeFrom, setMergeFrom] = useState('');
-  const [mergeTo, setMergeTo] = useState('');
-  const [showMerge, setShowMerge] = useState(false);
-  const [showNewTag, setShowNewTag] = useState(false);
+  const [mergeDialog, setMergeDialog] = useState<{ from: string; to: string; name: string } | null>(null);
+  const [newTagOpen, setNewTagOpen] = useState(false);
   const [newTag, setNewTag] = useState('');
   const [preview, setPreview] = useState<TagPreviewRow[] | null>(null);
   const [renamePreview, setRenamePreview] = useState<RenameRow[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [dragTag, setDragTag] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [dropTagName, setDropTagName] = useState<string | null>(null);
   const [mainScrolled, setMainScrolled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -263,7 +263,7 @@ export function TagsPage() {
     }
     await setSettings({ ...settings, customTags: [...(settings.customTags ?? []), name] });
     setNewTag('');
-    setShowNewTag(false);
+    setNewTagOpen(false);
     pushToast(`已新建标签「${name}」`);
   };
 
@@ -319,33 +319,31 @@ export function TagsPage() {
     }, true);
   };
 
-  const mergeTags = (from: string, to: string) => {
-    if (!from || !to || from === to) return;
-    askConfirm(`把标签「${from}」合并到「${to}」？`, () => {
-      void (async () => {
-        const nextMeta: MetaMap = { ...meta };
-        const affected = [];
-        for (const [key, entry] of Object.entries(nextMeta)) {
-          if (!entry.tags?.includes(from)) continue;
-          const beforeTags = entry.tags;
-          const nextTags = [...new Set(entry.tags.map((t) => (t === from ? to : t)))];
-          nextMeta[key] = { ...entry, tags: nextTags };
-          affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
-        }
-        await setMeta(nextMeta);
-        const custom = settings.customTags ?? [];
-        if (custom.includes(from)) {
-          await setSettings({ ...settings, customTags: [...new Set([...custom.filter((t) => t !== from), to])] });
-        }
-        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `合并标签：${from} 到 ${to}`, affected };
-        await pushOp(rec);
-        if (filterTag === from) setFilterTag(to);
-        setMergeFrom('');
-        setMergeTo('');
-        await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
-        pushToast(`已把「${from}」合并到「${to}」`, { label: '撤销', run: () => void undo(rec.id) });
-      })();
-    });
+  const executeMerge = (from: string, to: string) => {
+    const target = to.trim();
+    if (!from || !target || from === target) return;
+    void (async () => {
+      const nextMeta: MetaMap = { ...meta };
+      const affected = [];
+      for (const [key, entry] of Object.entries(nextMeta)) {
+        if (!entry.tags?.includes(from)) continue;
+        const beforeTags = entry.tags;
+        const nextTags = [...new Set(entry.tags.map((t) => (t === from ? target : t)))];
+        nextMeta[key] = { ...entry, tags: nextTags };
+        affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
+      }
+      await setMeta(nextMeta);
+      const custom = settings.customTags ?? [];
+      if (custom.includes(from) || custom.includes(target)) {
+        await setSettings({ ...settings, customTags: [...new Set([...custom.filter((t) => t !== from), target])] });
+      }
+      const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `合并标签：${from} 到 ${target}`, affected };
+      await pushOp(rec);
+      if (filterTag === from) setFilterTag(target);
+      setMergeDialog(null);
+      await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
+      pushToast(`已把「${from}」合并到「${target}」`, { label: '撤销', run: () => void undo(rec.id) });
+    })();
   };
 
   const saveNote = async (b: FlatBookmark) => {
@@ -509,124 +507,131 @@ export function TagsPage() {
 
         <Section
           title={`全部标签 ${tagCounts.length} 个`}
-          className={`origin-top transition-[transform,box-shadow] duration-300 ease-out ${
-            dragTag ? 'sticky top-0 z-30' : ''
-          } ${dragTag && mainScrolled ? 'shadow-xl' : ''}`}
-          style={{ transform: dragTag && mainScrolled ? 'scale(1.02)' : 'scale(1)' }}
-          action={
-            <>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowNewTag(!showNewTag)}>
-                {showNewTag ? '收起' : '新建标签'}
-              </button>
-              {tagCounts.length > 0 && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowMerge(!showMerge)}>
-                  {showMerge ? '收起合并' : '合并标签'}
-                </button>
-              )}
-            </>
+          className={`origin-top transition-[transform,box-shadow,border-color] duration-[400ms] ease-out ${
+            dragTag || dropTagName ? 'sticky top-2 z-40' : ''
+          }`}
+          style={
+            (dragTag || dropTagName) && mainScrolled
+              ? { transform: 'scale(1.04)', boxShadow: '0 18px 44px rgba(0, 0, 0, 0.28)', borderColor: 'var(--accent)' }
+              : { transform: 'scale(1)' }
           }
         >
-          {showNewTag && (
-            <div
-              className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--radius)] p-3"
-              style={{ background: 'var(--sub)' }}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            {tagCounts.map(([name, count]) => {
+              const active = filterTag === name;
+              const isDropTarget = dropTagName === name;
+              return (
+                <div
+                  key={name}
+                  className={`tag-card group ${active ? 'tag-card-active' : ''}`}
+                  style={isDropTarget ? { borderColor: 'var(--accent)', boxShadow: 'inset 0 0 0 2px var(--accent)', background: 'var(--accent-soft)' } : undefined}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragTag(name);
+                    e.dataTransfer.effectAllowed = 'copy';
+                    e.dataTransfer.setData('application/x-baozi-tag', name);
+                    e.dataTransfer.setData('text/plain', name);
+                  }}
+                  onDragEnd={() => {
+                    setDragTag(null);
+                    setDragOverId(null);
+                    setDropTagName(null);
+                  }}
+                  onDragOver={(e) => {
+                    const types = e.dataTransfer.types;
+                    if (!types.includes('application/x-baozi-tag') && !types.includes('application/x-baozi-bookmark')) return;
+                    if (types.includes('application/x-baozi-tag') && dragTag === name) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'copy';
+                    if (dropTagName !== name) setDropTagName(name);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setDropTagName((prev) => (prev === name ? null : prev));
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const tag = e.dataTransfer.getData('application/x-baozi-tag');
+                    const bmId = e.dataTransfer.getData('application/x-baozi-bookmark');
+                    setDropTagName(null);
+                    setDragTag(null);
+                    if (tag && tag !== name) {
+                      setMergeDialog({ from: tag, to: name, name });
+                    } else if (bmId) {
+                      const bm = index.bookmarksById.get(bmId);
+                      if (bm) void applyTagToBookmark(bm, name);
+                    }
+                  }}
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className="flex min-w-0 flex-1 cursor-grab items-center gap-2.5 text-left"
+                    aria-pressed={active}
+                    onClick={() => setFilterTag(active ? null : name)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setFilterTag(active ? null : name);
+                      }
+                    }}
+                  >
+                    <span className={`tag-glyph ${tagColorClass(name)}`} aria-hidden>
+                      {name.slice(0, 1)}
+                    </span>
+                    <span className="truncate text-[13px] font-medium">{name}</span>
+                  </div>
+                  <span
+                    className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-[var(--text-3)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
+                    style={{ background: 'var(--sub)' }}
+                  >
+                    {count}
+                  </span>
+                  <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                    <button
+                      type="button"
+                      draggable={false}
+                      className="icon-btn !h-6 !w-6"
+                      onClick={() => renameTag(name)}
+                      aria-label={`重命名标签 ${name}`}
+                    >
+                      <Pencil size={12} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      draggable={false}
+                      className="icon-btn !h-6 !w-6 hover:!text-[var(--danger)]"
+                      onClick={() => deleteTag(name)}
+                      aria-label={`删除标签 ${name}`}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              className="tag-add-card"
+              onClick={() => {
+                setNewTag('');
+                setNewTagOpen(true);
+              }}
+              aria-label="新建标签"
             >
-              <input
-                className="input max-w-48"
-                placeholder="新标签名"
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void createTag();
-                }}
-              />
-              <button type="button" className="btn btn-sm btn-primary" disabled={!newTag.trim()} onClick={() => void createTag()}>
-                新建
+              <Plus size={16} strokeWidth={1.75} aria-hidden />
+              <span className="text-[13px]">新建标签</span>
+            </button>
+          </div>
+
+          {filterTag && (
+            <div className="mt-3 flex items-center gap-2 text-xs text-[var(--text-3)]">
+              <span>正在只看「{filterTag}」</span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilterTag(null)}>
+                查看全部
               </button>
             </div>
-          )}
-          {tagCounts.length === 0 ? (
-            <EmptyState icon={Tag} title="还没有标签" />
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                {tagCounts.map(([name, count]) => {
-                  const active = filterTag === name;
-                  return (
-                    <div
-                      key={name}
-                      className={`tag-card group ${active ? 'tag-card-active' : ''}`}
-                      draggable
-                      onDragStart={(e) => {
-                        setDragTag(name);
-                        e.dataTransfer.effectAllowed = 'copy';
-                        e.dataTransfer.setData('application/x-baozi-tag', name);
-                        e.dataTransfer.setData('text/plain', name);
-                      }}
-                      onDragEnd={() => {
-                        setDragTag(null);
-                        setDragOverId(null);
-                      }}
-                    >
-                      <button
-                        type="button"
-                        draggable
-                        className="flex min-w-0 flex-1 cursor-grab items-center gap-2.5 text-left"
-                        aria-pressed={active}
-                        onClick={() => setFilterTag(active ? null : name)}
-                      >
-                        <span className={`tag-glyph ${tagColorClass(name)}`} aria-hidden>
-                          {name.slice(0, 1)}
-                        </span>
-                        <span className="truncate text-[13px] font-medium">{name}</span>
-                      </button>
-                      <span
-                        className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-[var(--text-3)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
-                        style={{ background: 'var(--sub)' }}
-                      >
-                        {count}
-                      </span>
-                      <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                        <button type="button" className="icon-btn !h-6 !w-6" onClick={() => renameTag(name)} aria-label={`重命名标签 ${name}`}>
-                          <Pencil size={12} aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn !h-6 !w-6 hover:!text-[var(--danger)]"
-                          onClick={() => deleteTag(name)}
-                          aria-label={`删除标签 ${name}`}
-                        >
-                          <X size={12} aria-hidden />
-                        </button>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {filterTag && (
-                <div className="mt-3 flex items-center gap-2 text-xs text-[var(--text-3)]">
-                  <span>正在只看「{filterTag}」</span>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilterTag(null)}>
-                    查看全部
-                  </button>
-                </div>
-              )}
-
-              {showMerge && (
-                <div
-                  className="mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius)] p-3"
-                  style={{ background: 'var(--sub)' }}
-                >
-                  <input className="input max-w-40" placeholder="要合并的标签" value={mergeFrom} onChange={(e) => setMergeFrom(e.target.value)} />
-                  <input className="input max-w-40" placeholder="合并到" value={mergeTo} onChange={(e) => setMergeTo(e.target.value)} />
-                  <button type="button" className="btn btn-sm btn-primary" onClick={() => mergeTags(mergeFrom, mergeTo)} disabled={!mergeFrom || !mergeTo}>
-                    合并
-                  </button>
-                </div>
-              )}
-
-            </>
           )}
         </Section>
 
@@ -650,7 +655,12 @@ export function TagsPage() {
                 return (
                   <div
                     key={b.id}
-                    className={`group px-4 py-3 transition-colors last:border-0 hover:bg-[var(--card)] ${dragTag ? 'cursor-copy' : ''}`}
+                    draggable={!editing}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'copy';
+                      e.dataTransfer.setData('application/x-baozi-bookmark', b.id);
+                    }}
+                    className={`group px-4 py-3 transition-colors last:border-0 hover:bg-[var(--card)] ${dragTag ? 'cursor-copy' : ''} ${!editing ? 'cursor-grab' : ''}`}
                     style={{
                       borderBottom: '1px solid var(--border)',
                       boxShadow: dragOverId === b.id ? 'inset 0 0 0 2px var(--accent)' : undefined,
@@ -729,6 +739,65 @@ export function TagsPage() {
         </Section>
       </ThreeState>
 
+      <Dialog open={newTagOpen} onClose={() => setNewTagOpen(false)} label="新建标签">
+        <div className="space-y-4 p-6">
+          <h2 className="text-base font-bold">新建标签</h2>
+          <input
+            className="input"
+            placeholder="标签名称"
+            value={newTag}
+            autoFocus
+            onChange={(e) => setNewTag(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void createTag();
+            }}
+          />
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" className="btn" onClick={() => setNewTagOpen(false)}>
+              取消
+            </button>
+            <button type="button" className="btn btn-primary" disabled={!newTag.trim()} onClick={() => void createTag()}>
+              创建
+            </button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={mergeDialog !== null} onClose={() => setMergeDialog(null)} label="合并标签">
+        {mergeDialog && (
+          <div className="space-y-4 p-6">
+            <h2 className="text-base font-bold">合并标签</h2>
+            <p className="text-sm text-[var(--text-2)]">
+              把「{mergeDialog.from}」合并到「{mergeDialog.to}」
+            </p>
+            <label className="block">
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">合并后的标签名称</span>
+              <input
+                className="input"
+                value={mergeDialog.name}
+                autoFocus
+                onChange={(e) => setMergeDialog({ ...mergeDialog, name: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && mergeDialog.name.trim()) executeMerge(mergeDialog.from, mergeDialog.name);
+                }}
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" className="btn" onClick={() => setMergeDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!mergeDialog.name.trim()}
+                onClick={() => executeMerge(mergeDialog.from, mergeDialog.name)}
+              >
+                合并
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

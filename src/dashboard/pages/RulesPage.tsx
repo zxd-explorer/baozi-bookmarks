@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, Download, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Download, GripVertical, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { planAllRules, planRule } from '../../core/rules';
@@ -60,6 +60,8 @@ export function RulesPage() {
   const [busy, setBusy] = useState(false);
   const [nlPreview, setNlPreview] = useState<{ cmd: NlCommand; targets: FlatBookmark[] } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [dragRuleId, setDragRuleId] = useState<string | null>(null);
+  const [dropRuleIndex, setDropRuleIndex] = useState<number | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const aiReady = isAiReady(settings);
 
@@ -119,6 +121,17 @@ export function RulesPage() {
     }
     setTag(r.action.tag ?? '');
     setFolder(r.action.folder ?? '');
+  };
+
+  const reorderRule = async (fromId: string, toIndex: number) => {
+    const from = rules.findIndex((r) => r.id === fromId);
+    if (from < 0) return;
+    const adjusted = from < toIndex ? toIndex - 1 : toIndex;
+    if (adjusted === from) return;
+    const next = [...rules];
+    const [item] = next.splice(from, 1);
+    next.splice(adjusted, 0, item);
+    await setRules(next);
   };
 
   const moveRule = async (i: number, dir: -1 | 1) => {
@@ -449,8 +462,45 @@ export function RulesPage() {
           ) : (
             <div className="panel">
               {rules.map((r, i) => (
-                <div key={r.id} className="row">
+                <div
+                  key={r.id}
+                  className="row cursor-grab"
+                  draggable
+                  style={
+                    dropRuleIndex === i && dragRuleId && dragRuleId !== r.id
+                      ? { boxShadow: 'inset 0 2px 0 var(--accent)' }
+                      : undefined
+                  }
+                  onDragStart={(e) => {
+                    setDragRuleId(r.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('application/x-baozi-rule', r.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragRuleId(null);
+                    setDropRuleIndex(null);
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragRuleId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dropRuleIndex !== i) setDropRuleIndex(i);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setDropRuleIndex((prev) => (prev === i ? null : prev));
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const id = e.dataTransfer.getData('application/x-baozi-rule') || dragRuleId;
+                    if (id) void reorderRule(id, i);
+                    setDragRuleId(null);
+                    setDropRuleIndex(null);
+                  }}
+                >
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                    <GripVertical size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
                     <input
                       type="checkbox"
                       className="accent-[var(--accent)]"

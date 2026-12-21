@@ -15,9 +15,10 @@
 - 提示词 `buildRenamePrompt`，解析 `parseRenameResponse`；确认后逐条 `chrome.bookmarks.update`，记录 op（action=rename）+ audit。
 
 ## 标签管理
-- 标签列表按数量排序（合并 `settings.customTags` 中 0 条的新建标签）；点击筛选书签。
-- 可新建标签（存 `settings.customTags`）；改名 / 删除 / 合并：先确认，批量改 `meta[].tags`，写 op（可撤销）+ audit，同步更新 `customTags`。
-- 拖动标签卡片到书签行上可直接给该书签打标签（写 op + audit，toast 可撤销）；拖拽中页面滚动时「全部标签」卡片吸顶并放大悬浮，回到顶部后恢复。
+- 标签列表按数量排序（合并 `settings.customTags` 中 0 条的新建标签）；点击筛选书签；最后一个加号卡片可新建标签。
+- 标签改名 / 删除：先确认，批量改 `meta[].tags`，写 op（可撤销）+ audit，同步更新 `customTags`。
+- 标签卡片互相拖动合并：把 A 拖到 B 上弹出确认框，可修改合并后的标签名称；确认后合并并记录 op + audit。
+- 拖动标签卡片到书签行上可直接给该书签打标签；拖书签到标签卡片上也可打标签；拖拽且页面滚动时「全部标签」卡片吸顶并放大悬浮（scale 1.04），回到顶部或松手恢复。
 - 备注/别名：写 `meta[urlKey].note / alias`，列表显示别名优先。
 
 ## 自然语言指令

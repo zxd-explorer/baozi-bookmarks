@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Activity, ArrowRight, Bookmark, Check, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, ArrowRight, Award, Bookmark, Check, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { computeOverviewData } from '../../core/overview';
@@ -18,6 +18,9 @@ export function Overview() {
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
+  const loaded = useAppStore((s) => s.loaded);
+  const settings = useAppStore((s) => s.settings);
+  const setSettings = useAppStore((s) => s.setSettings);
   const setRoute = useUiStore((s) => s.setRoute);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
@@ -25,6 +28,7 @@ export function Overview() {
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const [demoBusy, setDemoBusy] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
 
   const data = useMemo(() => {
     const ov = computeOverviewData(index, meta);
@@ -105,6 +109,16 @@ export function Overview() {
     );
   };
   const noBookmarks = data.ov.bookmarkCount === 0;
+
+  useEffect(() => {
+    if (!loaded || noBookmarks || data.ov.score !== 100 || settings.ui.perfect100) return;
+    void setSettings({ ...settings, ui: { ...settings.ui, perfect100: true } });
+    setCelebrate(true);
+    pushToast('整理度 100 分，解锁「完美出笼」成就');
+    const timer = window.setTimeout(() => setCelebrate(false), 1800);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, noBookmarks, data.ov.score, settings.ui.perfect100]);
 
   return (
     <div className="page">
@@ -205,8 +219,23 @@ export function Overview() {
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           <div className="stat-tile">
             <Activity size={46} strokeWidth={1.25} className="watermark" aria-hidden />
-            <div className="label">整理度</div>
-            <div className="value">
+            <div className="label flex flex-wrap items-center gap-2">
+              <span>整理度</span>
+              {settings.ui.perfect100 && (
+                <span className="badge badge-ok" title="整理度达到 100 分解锁">
+                  <Award size={12} aria-hidden />
+                  完美出笼
+                </span>
+              )}
+            </div>
+            <div
+              className="value"
+              style={{
+                color: !noBookmarks && data.ov.score === 100 ? 'var(--ok)' : undefined,
+                transform: celebrate ? 'scale(1.06)' : undefined,
+                transition: 'transform 0.4s ease',
+              }}
+            >
               {noBookmarks ? '--' : data.ov.score}
               {!noBookmarks && <span className="ml-1.5 text-sm font-normal text-[var(--text-3)]">/ 100 · {scoreLabel}</span>}
             </div>

@@ -24,7 +24,7 @@ export type MetaMap = Record<string, MetaEntry>;
 export interface Settings {
   ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean };
   scan: { concurrency: number; timeout: number; checkIntranet: boolean; followRedirects: boolean };
-  ui: { onboarded: boolean; theme: 'system' | 'light' | 'dark'; displayMode: 'title' | 'title_domain' | 'title_url' };
+  ui: { onboarded: boolean; theme: 'system' | 'light' | 'dark'; displayMode: 'title' | 'title_domain' | 'title_url'; perfect100?: boolean };
   sync: boolean;
   customTags: string[];
 }
@@ -32,7 +32,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true },
   scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true },
-  ui: { onboarded: false, theme: 'system', displayMode: 'title_domain' },
+  ui: { onboarded: false, theme: 'system', displayMode: 'title_domain', perfect100: false },
   sync: false,
   customTags: [],
 };
