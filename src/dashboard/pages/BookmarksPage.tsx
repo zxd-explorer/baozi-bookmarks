@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Folder, Pencil, Trash2 } from 'lucide-react';
+import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { bookmarksInFolder, displayTitle } from '../../core/bookmarks-view';
 import { deleteBookmarksWithRecord, moveBookmarksWithRecord, tagBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
-import { moveBookmark } from '../lib/chrome-bookmarks';
+import { createBookmark, firstRootFolderId, moveBookmark } from '../lib/chrome-bookmarks';
 import { hostOf, urlKey } from '../../core/url';
 import { tagColorClass } from '../../core/tags';
 import { groupDuplicates } from '../../core/dedupe';
@@ -15,6 +15,7 @@ import { newOpId } from '../../core/undo';
 import { PageHeader } from '../components/PageHeader';
 import { ThreeState } from '../components/ThreeState';
 import { EmptyState } from '../components/EmptyState';
+import { Dialog } from '../components/Dialog';
 import type { FlatBookmark } from '../../core/types';
 
 const MODES: { id: 'title' | 'title_domain' | 'title_url'; label: string }[] = [
@@ -35,6 +36,7 @@ export function BookmarksPage() {
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
+  const undo = useAppStore((s) => s.undo);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const pushToast = useUiStore((s) => s.pushToast);
@@ -51,6 +53,7 @@ export function BookmarksPage() {
   const [editing, setEditing] = useState<{ id: string; title: string; url: string; tags: string } | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null);
   const [batchTag, setBatchTag] = useState('');
+  const [creating, setCreating] = useState<{ title: string; url: string; folderId: string } | null>(null);
   const parentRef = useRef<HTMLDivElement>(null);
   const mode = settings.ui.displayMode;
 
@@ -300,6 +303,32 @@ export function BookmarksPage() {
     return { text: '已跳过', tone: 'muted' };
   };
 
+  const saveNewBookmark = () => {
+    if (!creating) return;
+    const title = creating.title.trim();
+    const url = creating.url.trim();
+    if (!urlKey(url)) {
+      pushToast('请输入以 http 或 https 开头的网址');
+      return;
+    }
+    void (async () => {
+      const parentId = creating.folderId || folderId || (await firstRootFolderId());
+      const id = await createBookmark(parentId, title || url, url);
+      const rec = {
+        id: newOpId(),
+        at: Date.now(),
+        action: 'create' as const,
+        summary: `新建书签「${title || url}」`,
+        affected: [{ bookmarkId: id, before: null, after: { parentId, title: title || url, url } }],
+      };
+      await pushOp(rec);
+      await pushAudit({ at: Date.now(), action: 'create', count: 1, summary: rec.summary });
+      await reload();
+      setCreating(null);
+      pushToast('已新建书签', { label: '撤销', run: () => void undo(rec.id) });
+    })().catch((err) => pushToast(`新建失败：${err instanceof Error ? err.message : String(err)}`));
+  };
+
   return (
     <div className="page">
       <PageHeader title="全部书签" subtitle="浏览、筛选、批量编辑">
@@ -316,6 +345,20 @@ export function BookmarksPage() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() =>
+            setCreating({
+              title: '',
+              url: '',
+              folderId: folderId ?? folders.find((f) => f.depth === 0)?.id ?? folders[0]?.id ?? '',
+            })
+          }
+        >
+          <Plus size={14} strokeWidth={1.75} aria-hidden />
+          新建书签
+        </button>
       </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
@@ -653,6 +696,55 @@ export function BookmarksPage() {
           </div>
         </div>
       </ThreeState>
+
+      <Dialog open={creating !== null} onClose={() => setCreating(null)} label="新建书签">
+        {creating && (
+          <div className="space-y-4 p-6">
+            <h2 className="text-base font-bold">新建书签</h2>
+            <label className="block">
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">标题</span>
+              <input
+                className="input"
+                value={creating.title}
+                placeholder="例如 React 官方文档"
+                onChange={(e) => setCreating({ ...creating, title: e.target.value })}
+                autoFocus
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">网址</span>
+              <input
+                className="input"
+                value={creating.url}
+                placeholder="https://..."
+                onChange={(e) => setCreating({ ...creating, url: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs text-[var(--text-3)]">文件夹</span>
+              <select
+                className="input"
+                value={creating.folderId}
+                onChange={(e) => setCreating({ ...creating, folderId: e.target.value })}
+              >
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.path}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="btn" onClick={() => setCreating(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" disabled={!creating.url.trim()} onClick={saveNewBookmark}>
+                创建
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

@@ -206,6 +206,10 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResu
         await removeBookmark(item.bookmarkId).catch(() => {});
       }
     }
+  } else if (rec.action === 'create') {
+    for (const item of rec.affected) {
+      if (item.bookmarkId) await removeBookmark(item.bookmarkId).catch(() => {});
+    }
   } else if (rec.action === 'restore') {
     // restore creates its own safety snapshot before running; nothing to reverse here
   }

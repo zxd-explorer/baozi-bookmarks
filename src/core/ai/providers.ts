@@ -72,13 +72,11 @@ export function extractJson(text: string, open: string, close: string): string |
   return raw.slice(start, end + 1);
 }
 
-export function buildTagPrompt(items: { url: string; title: string }[], privacy = true, categories: string[] = []): string {
+export function buildTagPrompt(items: { url: string; title: string }[], privacy = true): string {
   const lines = formatItems(items, privacy);
-  const catLine = categories.length > 0 ? `优先使用这些已有分类：${categories.join('、')}；确实不合适时可以建议 1 个新分类。` : '';
   return [
     '你是一个书签整理助手。为下面每个书签生成 1～5 个简短标签，写主题、技术或用途（如：性能优化、教程、设计、工具）。',
     '标签用中文或通用英文术语，不要写整句话。',
-    catLine,
     '只输出 JSON 数组，格式：[{"index":1,"tags":["标签1","标签2"]}]，不要输出任何其他内容。',
     '',
     lines,

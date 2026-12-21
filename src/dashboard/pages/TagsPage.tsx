@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, MessageSquare, Pencil, Sparkles, Tag, Wand2, X } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
@@ -37,6 +37,7 @@ export function TagsPage() {
   const rules = useAppStore((s) => s.rules);
   const settings = useAppStore((s) => s.settings);
   const setMeta = useAppStore((s) => s.setMeta);
+  const setSettings = useAppStore((s) => s.setSettings);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
@@ -53,18 +54,33 @@ export function TagsPage() {
   const [mergeFrom, setMergeFrom] = useState('');
   const [mergeTo, setMergeTo] = useState('');
   const [showMerge, setShowMerge] = useState(false);
+  const [showNewTag, setShowNewTag] = useState(false);
+  const [newTag, setNewTag] = useState('');
   const [preview, setPreview] = useState<TagPreviewRow[] | null>(null);
   const [renamePreview, setRenamePreview] = useState<RenameRow[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [dragTag, setDragTag] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [mainScrolled, setMainScrolled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const scroller = document.querySelector('main');
+    if (!scroller) return;
+    const onScroll = () => setMainScrolled(scroller.scrollTop > 40);
+    onScroll();
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, []);
 
   const tagCounts = useMemo(() => {
     const map = new Map<string, number>();
+    for (const t of settings.customTags ?? []) map.set(t, 0);
     for (const entry of Object.values(meta)) {
       for (const t of entry.tags ?? []) map.set(t, (map.get(t) ?? 0) + 1);
     }
-    return [...map.entries()].sort((a, b) => b[1] - a[1]);
-  }, [meta]);
+    return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [meta, settings.customTags]);
 
   const untagged = useMemo(
     () => index.bookmarks.filter((b) => b.urlKey && (meta[b.urlKey]?.tags?.length ?? 0) === 0),
@@ -102,7 +118,6 @@ export function TagsPage() {
           buildTagPrompt(
             batch.map((b) => ({ url: b.url, title: b.title })),
             settings.ai.privacy,
-            settings.ai.categories,
           ),
           controller.signal,
         );
@@ -239,8 +254,21 @@ export function TagsPage() {
     pushToast(`已按规则打标签 ${tagged} 条`);
   };
 
+  const createTag = async () => {
+    const name = newTag.trim();
+    if (!name) return;
+    if (tagCounts.some(([t]) => t === name)) {
+      pushToast(`标签「${name}」已经存在`);
+      return;
+    }
+    await setSettings({ ...settings, customTags: [...(settings.customTags ?? []), name] });
+    setNewTag('');
+    setShowNewTag(false);
+    pushToast(`已新建标签「${name}」`);
+  };
+
   const renameTag = (oldName: string) => {
-    const next = window.prompt('新的标签名', oldName);
+    const next = window.prompt('新的标签名', oldName)?.trim();
     if (!next || next === oldName) return;
     askConfirm(`把标签「${oldName}」改名为「${next}」？`, () => {
       void (async () => {
@@ -254,6 +282,10 @@ export function TagsPage() {
           affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
         }
         await setMeta(nextMeta);
+        const custom = settings.customTags ?? [];
+        if (custom.includes(oldName)) {
+          await setSettings({ ...settings, customTags: [...new Set(custom.map((t) => (t === oldName ? next : t)))] });
+        }
         const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `标签改名：${oldName} 改为 ${next}`, affected };
         await pushOp(rec);
         if (filterTag === oldName) setFilterTag(next);
@@ -276,6 +308,8 @@ export function TagsPage() {
           affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
         }
         await setMeta(nextMeta);
+        const custom = settings.customTags ?? [];
+        if (custom.includes(name)) await setSettings({ ...settings, customTags: custom.filter((t) => t !== name) });
         const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `删除标签「${name}」`, affected };
         await pushOp(rec);
         if (filterTag === name) setFilterTag(null);
@@ -299,6 +333,10 @@ export function TagsPage() {
           affected.push({ before: { urlKey: key, tags: beforeTags }, after: { urlKey: key, tags: nextTags } });
         }
         await setMeta(nextMeta);
+        const custom = settings.customTags ?? [];
+        if (custom.includes(from)) {
+          await setSettings({ ...settings, customTags: [...new Set([...custom.filter((t) => t !== from), to])] });
+        }
         const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: `合并标签：${from} 到 ${to}`, affected };
         await pushOp(rec);
         if (filterTag === from) setFilterTag(to);
@@ -315,6 +353,18 @@ export function TagsPage() {
     await setMeta({ ...meta, [b.urlKey]: { ...entry, note: noteDraft || undefined, alias: aliasDraft || undefined } });
     setEditingId(null);
     pushToast('已保存备注');
+  };
+
+  const applyTagToBookmark = async (b: FlatBookmark, tag: string) => {
+    const res = await tagBookmarksWithRecord([b], meta, tag);
+    if (res.record.affected.length === 0) {
+      pushToast(`已经有「${tag}」标签了`);
+      return;
+    }
+    await setMeta(res.meta);
+    await pushOp(res.record);
+    await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: res.record.summary });
+    pushToast(`已给「${b.title || b.url}」打标签「${tag}」`, { label: '撤销', run: () => void undo(res.record.id) });
   };
 
   return (
@@ -459,14 +509,42 @@ export function TagsPage() {
 
         <Section
           title={`全部标签 ${tagCounts.length} 个`}
+          className={`origin-top transition-[transform,box-shadow] duration-300 ease-out ${
+            dragTag ? 'sticky top-0 z-30' : ''
+          } ${dragTag && mainScrolled ? 'shadow-xl' : ''}`}
+          style={{ transform: dragTag && mainScrolled ? 'scale(1.02)' : 'scale(1)' }}
           action={
-            tagCounts.length > 0 ? (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowMerge(!showMerge)}>
-                {showMerge ? '收起合并' : '合并标签'}
+            <>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowNewTag(!showNewTag)}>
+                {showNewTag ? '收起' : '新建标签'}
               </button>
-            ) : undefined
+              {tagCounts.length > 0 && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowMerge(!showMerge)}>
+                  {showMerge ? '收起合并' : '合并标签'}
+                </button>
+              )}
+            </>
           }
         >
+          {showNewTag && (
+            <div
+              className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--radius)] p-3"
+              style={{ background: 'var(--sub)' }}
+            >
+              <input
+                className="input max-w-48"
+                placeholder="新标签名"
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void createTag();
+                }}
+              />
+              <button type="button" className="btn btn-sm btn-primary" disabled={!newTag.trim()} onClick={() => void createTag()}>
+                新建
+              </button>
+            </div>
+          )}
           {tagCounts.length === 0 ? (
             <EmptyState icon={Tag} title="还没有标签" />
           ) : (
@@ -475,10 +553,25 @@ export function TagsPage() {
                 {tagCounts.map(([name, count]) => {
                   const active = filterTag === name;
                   return (
-                    <div key={name} className={`tag-card group ${active ? 'tag-card-active' : ''}`}>
+                    <div
+                      key={name}
+                      className={`tag-card group ${active ? 'tag-card-active' : ''}`}
+                      draggable
+                      onDragStart={(e) => {
+                        setDragTag(name);
+                        e.dataTransfer.effectAllowed = 'copy';
+                        e.dataTransfer.setData('application/x-baozi-tag', name);
+                        e.dataTransfer.setData('text/plain', name);
+                      }}
+                      onDragEnd={() => {
+                        setDragTag(null);
+                        setDragOverId(null);
+                      }}
+                    >
                       <button
                         type="button"
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                        draggable
+                        className="flex min-w-0 flex-1 cursor-grab items-center gap-2.5 text-left"
                         aria-pressed={active}
                         onClick={() => setFilterTag(active ? null : name)}
                       >
@@ -487,7 +580,10 @@ export function TagsPage() {
                         </span>
                         <span className="truncate text-[13px] font-medium">{name}</span>
                       </button>
-                      <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-[var(--text-3)] transition-opacity group-hover:opacity-0" style={{ background: 'var(--sub)' }}>
+                      <span
+                        className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-[var(--text-3)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
+                        style={{ background: 'var(--sub)' }}
+                      >
                         {count}
                       </span>
                       <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
@@ -530,23 +626,6 @@ export function TagsPage() {
                 </div>
               )}
 
-              {settings.ai.categories.length > 0 && (
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3 text-xs text-[var(--text-3)]" style={{ borderColor: 'var(--border)' }}>
-                  <span>预设分类</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {settings.ai.categories.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        className={`tag-preset ${filterTag === c ? 'tag-preset-active' : ''}`}
-                        onClick={() => setFilterTag(filterTag === c ? null : c)}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </>
           )}
         </Section>
@@ -571,8 +650,30 @@ export function TagsPage() {
                 return (
                   <div
                     key={b.id}
-                    className="group px-4 py-3 transition-colors last:border-0 hover:bg-[var(--card)]"
-                    style={{ borderBottom: '1px solid var(--border)' }}
+                    className={`group px-4 py-3 transition-colors last:border-0 hover:bg-[var(--card)] ${dragTag ? 'cursor-copy' : ''}`}
+                    style={{
+                      borderBottom: '1px solid var(--border)',
+                      boxShadow: dragOverId === b.id ? 'inset 0 0 0 2px var(--accent)' : undefined,
+                      background: dragOverId === b.id ? 'var(--accent-soft)' : undefined,
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragTag && !e.dataTransfer.types.includes('application/x-baozi-tag')) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'copy';
+                      if (dragOverId !== b.id) setDragOverId(b.id);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        setDragOverId((prev) => (prev === b.id ? null : prev));
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const tag = e.dataTransfer.getData('application/x-baozi-tag') || e.dataTransfer.getData('text/plain');
+                      setDragOverId(null);
+                      setDragTag(null);
+                      if (tag) void applyTagToBookmark(b, tag);
+                    }}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">

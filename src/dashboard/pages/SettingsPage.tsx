@@ -28,6 +28,7 @@ export function SettingsPage() {
       scan: { ...settings.scan, ...(next.scan ?? {}) },
       ui: { ...settings.ui, ...(next.ui ?? {}) },
       sync: next.sync ?? settings.sync,
+      customTags: next.customTags ?? settings.customTags,
     }).then(() => setSavedAt(Date.now()));
   };
 

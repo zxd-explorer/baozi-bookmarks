@@ -108,22 +108,6 @@ export function AiPage() {
                 </button>
               </div>
             </label>
-            <label className="block md:col-span-2">
-              <span className="mb-1.5 block text-xs text-[var(--text-3)]">常用分类（用逗号分隔，AI 打标签时会优先参考）</span>
-              <input
-                className="input"
-                value={settings.ai.categories.join('，')}
-                placeholder="开发，设计，阅读，工具"
-                onChange={(e) =>
-                  patchAi({
-                    categories: e.target.value
-                      .split(/[，,]/)
-                      .map((x) => x.trim())
-                      .filter(Boolean),
-                  })
-                }
-              />
-            </label>
           </div>
           <div
             className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"

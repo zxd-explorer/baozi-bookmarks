@@ -1,4 +1,4 @@
-export type OpAction = 'delete' | 'move' | 'update' | 'import' | 'restore' | 'flatten' | 'tag' | 'rename' | 'meta';
+export type OpAction = 'delete' | 'move' | 'update' | 'create' | 'import' | 'restore' | 'flatten' | 'tag' | 'rename' | 'meta';
 
 export interface AffectedItem {
   bookmarkId?: string;

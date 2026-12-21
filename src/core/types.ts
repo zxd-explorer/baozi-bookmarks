@@ -22,17 +22,19 @@ export interface MetaEntry {
 export type MetaMap = Record<string, MetaEntry>;
 
 export interface Settings {
-  ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean; categories: string[] };
+  ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean };
   scan: { concurrency: number; timeout: number; checkIntranet: boolean; followRedirects: boolean };
   ui: { onboarded: boolean; theme: 'system' | 'light' | 'dark'; displayMode: 'title' | 'title_domain' | 'title_url' };
   sync: boolean;
+  customTags: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true, categories: ['开发', '设计', '阅读', '工具', '学习', '待看'] },
+  ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true },
   scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true },
   ui: { onboarded: false, theme: 'system', displayMode: 'title_domain' },
   sync: false,
+  customTags: [],
 };
 
 export interface TreeNode {

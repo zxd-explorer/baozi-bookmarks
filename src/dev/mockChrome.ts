@@ -234,10 +234,11 @@ function installMock(): void {
   } as MetaMap;
 
   const settings: Settings = {
-    ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true, categories: ['开发', '设计', '阅读', '工具', '学习', '待看'] },
+    ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true },
     scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true },
     ui: { onboarded: true, theme: 'system', displayMode: 'title_domain' },
     sync: false,
+    customTags: [],
   };
 
   const ops: OpRecord[] = [

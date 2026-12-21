@@ -807,26 +807,6 @@ html.dark .tag-c7 { background: rgba(236, 72, 153, 0.18); color: #f9a8d4; }
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-.tag-preset {
-  padding: 3px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--card);
-  font-size: 12px;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
-}
-.tag-preset:hover {
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-.tag-preset-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
 .bookmark-row {
   border-bottom: 1px solid var(--border);
   transition: background-color 0.15s;

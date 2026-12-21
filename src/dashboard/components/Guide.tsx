@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 export interface Step {
   title: string;
@@ -27,15 +27,17 @@ export function Section({
   title,
   action,
   className,
+  style,
   children,
 }: {
   title: string;
   action?: ReactNode;
   className?: string;
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   return (
-    <section className={`card ${className ?? ''}`}>
+    <section className={`card ${className ?? ''}`} style={style}>
       <div className="card-head">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}

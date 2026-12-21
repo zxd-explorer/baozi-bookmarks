@@ -64,6 +64,7 @@ function mergeSettings(raw: Partial<Settings> | undefined): Settings {
     scan: { ...DEFAULT_SETTINGS.scan, ...raw.scan },
     ui: { ...DEFAULT_SETTINGS.ui, ...raw.ui },
     sync: raw.sync ?? false,
+    customTags: raw.customTags ?? [],
   };
 }
 
