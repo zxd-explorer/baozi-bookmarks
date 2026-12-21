@@ -29,7 +29,7 @@
 - `npm run bench` 跑核心性能基准；`npm run icons` 重新生成橙底框「包子」PNG 图标
 
 ## 最近 10 条记录
-1. **AI 入口修复**：OpenCode Go 请求已带 `x-opencode-session`（curl 验证无头报 `400 MissingSessionID`、带头过网关进鉴权；真机若仍报错需在扩展页重新加载 `dist` 并确认服务商预设/密钥有效）；`callChat` 加 120s 超时与中文 HTTP 错误映射；AI 配置判空统一 `isAiConfigured`；智能整理接入 `ensureAiReady` 并遵守 `ai.privacy`；AI 页测试连接前先校验必填项并修正隐私示例；预设默认模型按各家官方文档更新（DeepSeek `deepseek-flash`、Kimi `kimi-k3.1-pro`、智谱 `glm-4.7-flash`、MiniMax `MiniMax-M3`、阶跃 `step-5`）
+1. **AI 入口修复**：OpenCode Go 请求已带 `x-opencode-session`（curl 验证无头报 `400 MissingSessionID`、带头过网关进鉴权；真机若仍报错需在扩展页重新加载 `dist` 并确认服务商预设/密钥有效）；`callChat` 加 120s 超时与中文 HTTP 错误映射；AI 配置判空统一 `isAiConfigured`；智能整理接入 `ensureAiReady` 并遵守 `ai.privacy`；AI 页测试连接前先校验必填项并修正隐私示例；预设默认模型按各家官方文档更新（DeepSeek `deepseek-flash`、Kimi `kimi-k3.1-pro`、智谱 `glm-4.7-flash`、MiniMax `MiniMax-M3`、阶跃 `step-5`）；智能整理页新增「AI 对话过程」展示每轮提示词与返回
 2. **顶部栏与全局交互**：顶栏加整理度徽标 + 开始/暂停/继续扫描按钮；时间线/标签/文件夹/智能文件夹/规则预览/重复/网址优化标题可直接点击打开；toast 最多 5 条且同文案去重；AI 预设新增 OpenCode Go（补齐 `x-opencode-session` 请求头）；handoff 收敛为唯一文件并只留 10 条记录；新手引导重做为宽弹窗双栏（左插画/右要点与步骤点，移动端堆叠）
    - 后续：删除预设分类与 AI 分类字段；标签卡片悬停/聚焦不再重叠计数；标签加号卡片新建标签、互拖合并（弹框可改合并名）并支持拖动时滚动态吸顶放大到 1.04；标签↔书签互拖打标签；全部书签支持新建书签并可撤销；规则拖动排序；书签导航支持书签拖到文件夹；100 分解锁「完美出笼」徽章；版本号连点 3 次弹出「你最早留下的书签」考古卡片
 3. **真机反馈第二/三/四批**：链接检查页左侧竖向跳转导航、按网站折叠+全选、每条显示网址、已标记能用可取消；时间线单方块多阈值与单条删除；重复书签优化建议胶囊；全部书签双框等高、移除打开按钮；全站名称+网址；去掉页面多余说明（仅保留智能文件夹简介）

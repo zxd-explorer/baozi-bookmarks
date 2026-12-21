@@ -8,6 +8,13 @@
 - 脱敏：设置项 `ai.privacy`（默认开）控制发送前是否 `redactUrl`（去用户名密码、query、hash）；内网地址永不上送（`aiEligible` / `aiSafeUrl`）；打标签、改标题、智能整理三处提示词都遵守该开关。
 - API Key 只存 `baozi.settings.ai.apiKey`，不进导出、不进日志。
 
+## 智能整理
+- 输入：所选范围内书签（去内网地址），最多 300 条；提示词见 `buildOrganizePrompt`，遵守 `ai.privacy` 脱敏。
+- 输出：`parseTaxonomy` 解析 `{folders:[...]}`，只保留已知 bookmarkId、去重、一级最多 6 个、最多 3 层。
+- **AI 对话过程**：页面展示每次调用的对话轮次（发给 AI 的提示词、AI 原始返回、解析结果或错误），默认折叠可展开；生成方案与「让 AI 调整方案」各记一轮；放弃/确认整理后清空。
+- **先预览**：分类方案预览后才可确认，确认后自动建恢复点、在书签栏下建「AI 整理」目录并按路径建子目录移动书签，写 op（可撤销）+ audit；清理范围内空目录。
+- 拒绝/无法解析：toast 提示，不写任何数据。
+
 ## AI 打标签
 - 输入：未打标签的书签，过滤掉内网地址后每批 10 条；提示词见 `buildTagPrompt`。
 - 响应解析 `parseTagResponse`：容错 ```json 代码块，取 index+tags，去重，每条最多 5 个标签。

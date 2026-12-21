@@ -3,7 +3,13 @@ import { Sparkles } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { callChat } from '../../core/ai/providers';
-import { buildOrganizePrompt, countTaxonomy, flattenTaxonomyPaths, parseTaxonomy, type TaxonomyNode } from '../../core/organize';
+import {
+  buildOrganizePrompt,
+  countTaxonomy,
+  flattenTaxonomyPaths,
+  parseTaxonomy,
+  type TaxonomyNode,
+} from '../../core/organize';
 import { bookmarksInFolder } from '../../core/bookmarks-view';
 import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
@@ -14,6 +20,13 @@ import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { ThreeState } from '../components/ThreeState';
 import { AiNotice } from '../components/AiNotice';
+
+interface ChatTurn {
+  prompt: string;
+  reply?: string;
+  error?: string;
+  summary?: string;
+}
 
 export function OrganizePage() {
   const index = useAppStore((s) => s.index);
@@ -30,6 +43,7 @@ export function OrganizePage() {
   const [busy, setBusy] = useState(false);
   const [taxonomy, setTaxonomy] = useState<TaxonomyNode[] | null>(null);
   const [refineText, setRefineText] = useState('');
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
   const aiReady = isAiReady(settings);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -48,19 +62,33 @@ export function OrganizePage() {
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
+    const prompt = buildOrganizePrompt(scopeBookmarks, settings.ai.privacy);
+    const turnIndex = turns.length;
+    setTurns([...turns, { prompt }]);
+    const note = (patch: Partial<ChatTurn>) =>
+      setTurns((prev) => prev.map((t, i) => (i === turnIndex ? { ...t, ...patch } : t)));
     try {
-      const content = await callChat(settings.ai, buildOrganizePrompt(scopeBookmarks, settings.ai.privacy), controller.signal);
+      const content = await callChat(settings.ai, prompt, controller.signal);
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
       const nodes = parseTaxonomy(content, allowed);
       if (nodes.length === 0) {
+        note({ reply: content, summary: '没有解析出可用分类' });
         pushToast('AI 没有返回可用的分类方案');
         return;
       }
+      const counts = countTaxonomy(nodes);
+      note({ reply: content, summary: `解析出 ${counts.folders} 个分类，覆盖 ${counts.bookmarks} 条书签` });
       setTaxonomy(nodes);
     } catch (err) {
       const e = err as { name?: string; message?: string };
-      if (e.name === 'AbortError') pushToast('已取消');
-      else pushToast(`生成分类失败：${e.message ?? String(err)}`);
+      if (e.name === 'AbortError') {
+        note({ error: '已取消' });
+        pushToast('已取消');
+      } else {
+        const message = e.message ?? String(err);
+        note({ error: message });
+        pushToast(`生成分类失败：${message}`);
+      }
     } finally {
       abortRef.current = null;
       setBusy(false);
@@ -73,27 +101,40 @@ export function OrganizePage() {
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
+    const prompt = [
+      '这是当前的分类方案 JSON：',
+      JSON.stringify(taxonomy),
+      `请按用户要求调整：${refineText}`,
+      '只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。',
+    ].join('\n');
+    const turnIndex = turns.length;
+    setTurns([...turns, { prompt }]);
+    const note = (patch: Partial<ChatTurn>) =>
+      setTurns((prev) => prev.map((t, i) => (i === turnIndex ? { ...t, ...patch } : t)));
     try {
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
-      const prompt = [
-        '这是当前的分类方案 JSON：',
-        JSON.stringify(taxonomy),
-        `请按用户要求调整：${refineText}`,
-        '只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。',
-      ].join('\n');
       const content = await callChat(settings.ai, prompt, controller.signal);
       const nodes = parseTaxonomy(content, allowed);
       if (nodes.length === 0) {
+        note({ reply: content, summary: '没有解析出可用分类' });
         pushToast('AI 没有返回可用方案，换个说法试试');
         return;
       }
+      const counts = countTaxonomy(nodes);
+      note({ reply: content, summary: `调整后 ${counts.folders} 个分类，覆盖 ${counts.bookmarks} 条书签` });
       setTaxonomy(nodes);
       setRefineText('');
       pushToast('方案已更新');
     } catch (err) {
       const e = err as { name?: string; message?: string };
-      if (e.name === 'AbortError') pushToast('已取消');
-      else pushToast(`调整失败：${e.message ?? String(err)}`);
+      if (e.name === 'AbortError') {
+        note({ error: '已取消' });
+        pushToast('已取消');
+      } else {
+        const message = e.message ?? String(err);
+        note({ error: message });
+        pushToast(`调整失败：${message}`);
+      }
     } finally {
       abortRef.current = null;
       setBusy(false);
@@ -162,6 +203,7 @@ export function OrganizePage() {
         if (result.deleted > 0) await reload();
         await pushAudit({ at: Date.now(), action: 'organize', count: moved, summary: `AI 整理：移动 ${moved} 条书签，删除 ${result.deleted} 个空目录` });
         setTaxonomy(null);
+        setTurns([]);
         pushToast(`已分配 ${moved} 条书签，删除 ${result.deleted} 个空目录`);
       })();
     }, true);
@@ -210,7 +252,7 @@ export function OrganizePage() {
             title="分类方案预览"
             action={
               <>
-                <button type="button" className="btn btn-sm" onClick={() => setTaxonomy(null)}>
+                <button type="button" className="btn btn-sm" onClick={() => { setTaxonomy(null); setTurns([]); }}>
                   放弃
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={apply}>
@@ -241,6 +283,42 @@ export function OrganizePage() {
                 共 {countTaxonomy(taxonomy).folders} 个分类，{countTaxonomy(taxonomy).bookmarks} 条书签
               </p>
             </div>
+          </Section>
+        )}
+
+        {turns.length > 0 && (
+          <Section title="AI 对话过程">
+            <details className="panel" open>
+              <summary className="cursor-pointer select-none px-4 py-2.5 text-xs text-[var(--text-3)]">
+                共 {turns.length} 轮，点开查看发给 AI 的提示词和 AI 返回的内容
+              </summary>
+              <div className="space-y-3 p-4 pt-0">
+                {turns.map((turn, i) => (
+                  <div key={i} className="space-y-2 border-t pt-3 text-xs" style={{ borderColor: 'var(--border)' }}>
+                    <div className="font-medium text-[var(--text-2)]">第 {i + 1} 轮</div>
+                    <div>
+                      <div className="text-[var(--text-3)]">发给 AI（提示词）</div>
+                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md p-2 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
+                        {turn.prompt}
+                      </pre>
+                    </div>
+                    {turn.reply !== undefined && (
+                      <div>
+                        <div className="text-[var(--text-3)]">AI 返回</div>
+                        <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md p-2 text-[var(--text-2)]" style={{ background: 'var(--sub)' }}>
+                          {turn.reply || '（空）'}
+                        </pre>
+                      </div>
+                    )}
+                    {turn.reply === undefined && !turn.error && (
+                      <div className="text-[var(--text-3)]">{busy ? '等待 AI 返回…' : '未收到返回'}</div>
+                    )}
+                    {turn.error && <div style={{ color: 'var(--danger)' }}>失败：{turn.error}</div>}
+                    {turn.summary && <div className="text-[var(--text-3)]">{turn.summary}</div>}
+                  </div>
+                ))}
+              </div>
+            </details>
           </Section>
         )}
       </ThreeState>
