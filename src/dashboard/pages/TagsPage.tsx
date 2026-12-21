@@ -67,7 +67,7 @@ export function TagsPage() {
   useEffect(() => {
     const scroller = document.querySelector('main');
     if (!scroller) return;
-    const onScroll = () => setMainScrolled(scroller.scrollTop > 40);
+    const onScroll = () => setMainScrolled(scroller.scrollTop > 30);
     onScroll();
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
@@ -508,11 +508,11 @@ export function TagsPage() {
         <Section
           title={`全部标签 ${tagCounts.length} 个`}
           className={`origin-top transition-[transform,box-shadow,border-color] duration-[400ms] ease-out ${
-            dragTag || dropTagName ? 'sticky top-2 z-40' : ''
+            mainScrolled ? 'sticky top-2 z-30 shadow-xl' : ''
           }`}
           style={
-            (dragTag || dropTagName) && mainScrolled
-              ? { transform: 'scale(1.04)', boxShadow: '0 18px 44px rgba(0, 0, 0, 0.28)', borderColor: 'var(--accent)' }
+            mainScrolled
+              ? { transform: 'scale(1.02)', boxShadow: '0 18px 44px rgba(0, 0, 0, 0.24)', borderColor: 'var(--accent)' }
               : { transform: 'scale(1)' }
           }
         >
