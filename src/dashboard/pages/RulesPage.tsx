@@ -368,7 +368,6 @@ export function RulesPage() {
                     <Sparkles size={14} strokeWidth={1.75} aria-hidden />
                     {busy ? '解析中…' : '解析指令'}
                   </button>
-                  <span className="text-xs leading-5 text-[var(--text-3)]">AI 会先给出解析结果和匹配书签，确认后才会执行。</span>
                 </div>
               </div>
               {nlPreview && (

@@ -134,9 +134,8 @@ export function Timeline() {
 
         {tab === 'habits' && (
           <>
-            <div>
-              读取访问记录需要额外授权，只用来统计哪些书签打开过，不会上传。
-              <button type="button" className="btn btn-sm ml-2" onClick={() => void loadHistory()}>
+            <div className="flex justify-end">
+              <button type="button" className="btn btn-sm" onClick={() => void loadHistory()}>
                 {hasHistory ? '重新读取' : '读取访问记录'}
               </button>
             </div>
@@ -182,16 +181,13 @@ export function Timeline() {
 
         {tab === 'dormant' && (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-sm text-[var(--text-2)]">
-                按上次打开时间统计，需要先读取访问记录；从没打开过的会单独列出。
-              </span>
+            <div className="flex justify-end">
               <button type="button" className="btn btn-sm" onClick={() => void loadHistory()}>
                 {hasHistory || historyLoaded ? '重新读取访问记录' : '读取访问记录'}
               </button>
             </div>
             {!historyLoaded ? (
-              <div className="empty-state">点上面的「读取访问记录」，再按时间范围查看很久没打开的书签</div>
+              <div className="empty-state">还没有读取访问记录</div>
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

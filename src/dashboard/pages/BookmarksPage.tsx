@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ExternalLink, Folder, Pencil, Trash2 } from 'lucide-react';
+import { Folder, Pencil, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { bookmarksInFolder, displayTitle } from '../../core/bookmarks-view';
@@ -137,11 +137,6 @@ export function BookmarksPage() {
     } catch {
       // ignore malformed drag data
     }
-  };
-
-  const open = (url: string) => {
-    if (typeof chrome !== 'undefined' && chrome.tabs?.create) void chrome.tabs.create({ url });
-    else window.open(url, '_blank');
   };
 
   const toggle = (id: string) => {
@@ -324,13 +319,13 @@ export function BookmarksPage() {
       </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
-          <aside className="card overflow-hidden">
-            <div className="flex items-center justify-between border-b px-3 py-2.5 text-xs text-[var(--text-3)]" style={{ borderColor: 'var(--border)' }}>
+        <div className="grid grid-cols-1 gap-5 lg:h-[calc(100vh-202px)] lg:grid-cols-[232px_minmax(0,1fr)]">
+          <aside className="card flex min-h-0 flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between border-b px-3 py-2.5 text-xs text-[var(--text-3)]" style={{ borderColor: 'var(--border)' }}>
               <span>文件夹</span>
               <span className="tabular-nums">{folders.length} 个</span>
             </div>
-            <div className="max-h-[calc(100vh-325px)] overflow-y-auto overflow-x-hidden p-2">
+            <div className="p-2 max-h-[calc(100vh-300px)] min-h-0 flex-1 overflow-y-auto overflow-x-hidden lg:max-h-none">
               <button
                 type="button"
                 className="nav-item !min-h-8 !py-1.5 text-[13px]"
@@ -362,8 +357,8 @@ export function BookmarksPage() {
             </div>
           </aside>
 
-          <div className="flex min-w-0 flex-col gap-4">
-            <div className="card">
+          <div className="flex min-h-0 min-w-0 flex-col gap-4">
+            <div className="card shrink-0">
               <div className="card-body flex flex-wrap items-center gap-2 !py-3">
                 <input
                   className="input !w-44 shrink-0 text-sm"
@@ -457,7 +452,7 @@ export function BookmarksPage() {
               </div>
             )}
 
-            <div className="card overflow-hidden">
+            <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
               {list.length === 0 ? (
                 <div className="p-4">
                   <EmptyState icon={Pencil} title="没有符合条件的书签" />
@@ -465,7 +460,7 @@ export function BookmarksPage() {
               ) : (
                 <>
                   <div
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b bg-[var(--sub)] px-4 py-2 text-xs text-[var(--text-3)] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_108px]"
+                    className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b bg-[var(--sub)] px-4 py-2 text-xs text-[var(--text-3)] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_100px]"
                     style={{ borderColor: 'var(--border)' }}
                   >
                     <label className="flex items-center gap-2">
@@ -483,7 +478,7 @@ export function BookmarksPage() {
                     <span className="hidden md:block">状态</span>
                     <span className="hidden text-right md:block">操作</span>
                   </div>
-                  <div ref={parentRef} className="max-h-[calc(100vh-325px)] overflow-auto">
+                  <div ref={parentRef} className="min-h-0 flex-1 overflow-auto max-h-[calc(100vh-325px)] lg:max-h-none">
                     <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
                       {virtualizer.getVirtualItems().map((vi) => {
                         const b = list[vi.index];
@@ -500,7 +495,7 @@ export function BookmarksPage() {
                             className={`bookmark-row grid items-start gap-3 px-4 py-2.5 ${
                               isEditing
                                 ? 'grid-cols-1'
-                                : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_108px]'
+                                : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_100px]'
                             }`}
                             style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vi.start}px)` }}
                           >
@@ -590,9 +585,6 @@ export function BookmarksPage() {
                                   </span>
                                 </div>
                                 <div className="flex items-center justify-end gap-0.5">
-                                  <button type="button" className="icon-btn !h-8 !w-8" aria-label="打开" title="打开" onClick={() => open(b.url)}>
-                                    <ExternalLink size={15} strokeWidth={1.75} aria-hidden />
-                                  </button>
                                   <button
                                     type="button"
                                     className="icon-btn !h-8 !w-8"

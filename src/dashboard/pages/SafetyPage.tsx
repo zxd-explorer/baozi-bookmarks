@@ -70,10 +70,6 @@ export function SafetyPage() {
         </button>
       </PageHeader>
 
-      <div className="notice text-xs">
-        <span>撤销 = 撤回某一次操作；恢复点 = 整份书签备份，可以回到当时。下面只是历史记录，不代表书签现在有问题。</span>
-      </div>
-
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Section title={`可撤销操作记录 ${ops.length} 条`}>
         {ops.length === 0 ? (

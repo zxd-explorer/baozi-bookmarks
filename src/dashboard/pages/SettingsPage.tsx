@@ -149,9 +149,6 @@ export function SettingsPage() {
               />
               <span>通过浏览器账号同步标签、规则与智能文件夹</span>
             </label>
-            <p className="text-xs leading-6 text-[var(--text-3)]">
-              只同步标签/备注/规则/设置（不含 AI 密钥），书签本身由浏览器同步。开启后重新打开页面生效。
-            </p>
           </div>
         </Section>
 
@@ -182,27 +179,24 @@ export function SettingsPage() {
         </Section>
 
         <Section title="帮助与数据">
-          <div className="space-y-4">
-            <p className="text-xs leading-6 text-[var(--text-3)]">只清操作记录，不会删书签。</p>
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className="btn" onClick={() => patch({ ui: { ...settings.ui, onboarded: false } })}>
-                重新看一遍新手引导
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() =>
-                  askConfirm('清除所有操作记录？清除后之前的操作不能再撤销。', () => {
-                    void Promise.all([setStored(STORAGE_KEYS.ops, []), setStored(STORAGE_KEYS.audit, [])]).then(() => {
-                      useAppStore.setState({ ops: [], audit: [] });
-                      pushToast('已清除操作记录');
-                    });
-                  }, true)
-                }
-              >
-                清除操作记录
-              </button>
-            </div>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="btn" onClick={() => patch({ ui: { ...settings.ui, onboarded: false } })}>
+              重新看一遍新手引导
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() =>
+                askConfirm('清除所有操作记录？清除后之前的操作不能再撤销。', () => {
+                  void Promise.all([setStored(STORAGE_KEYS.ops, []), setStored(STORAGE_KEYS.audit, [])]).then(() => {
+                    useAppStore.setState({ ops: [], audit: [] });
+                    pushToast('已清除操作记录');
+                  });
+                }, true)
+              }
+            >
+              清除操作记录
+            </button>
           </div>
         </Section>
       </div>

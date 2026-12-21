@@ -575,7 +575,6 @@ export function ScanPage() {
           <div className={jumps.length > 0 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[132px_minmax(0,1fr)]' : undefined}>
             {jumps.length > 0 && (
               <nav className="card flex flex-wrap gap-1 p-2 lg:sticky lg:top-0 lg:flex-col" aria-label="跳到分组">
-                <span className="hidden px-2 pb-1 pt-1 text-xs text-[var(--text-3)] lg:block">跳到</span>
                 {jumps.map((j) => (
                   <button
                     key={j.key}

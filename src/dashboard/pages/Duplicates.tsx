@@ -3,7 +3,7 @@ import { Copy, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { groupDuplicates, pickKeep } from '../../core/dedupe';
-import { duplicateExplain, keepReason } from '../../core/changes';
+import { keepReason } from '../../core/changes';
 import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { ThreeState } from '../components/ThreeState';
@@ -131,16 +131,12 @@ export function Duplicates() {
           </button>
         )}
       </PageHeader>
-      <p className="text-xs text-[var(--text-3)]">
-        这几条其实是同一个网页，推荐留下带「推荐保留」的那条；删错了可在左侧「恢复与撤销」里点撤销。
-      </p>
       <ThreeState loading={loading} error={error} empty={groups.length === 0} emptyText="没有重复书签，很干净" onRetry={() => void reload()}>
         {groups.length === 0 ? (
           <EmptyState icon={Copy} title="没有重复书签" />
         ) : (
           groups.map((g) => {
             const keepId = resolveKeepId(g.key, g.bookmarks);
-            const explain = duplicateExplain(g.bookmarks.map((b) => b.url));
             const reason = keepReason(
               g.bookmarks.map((b) => b.url),
               g.bookmarks.map((b) => b.dateAdded),
@@ -149,13 +145,13 @@ export function Duplicates() {
             return (
               <section key={g.key} className="card">
                 <div className="card-head">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-sm font-semibold">{g.bookmarks[0].title || g.key}</h2>
-                    <p className="truncate text-xs text-[var(--text-3)]" title={g.bookmarks[0].url}>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-sm font-semibold">{g.bookmarks[0].title || g.key}</h2>
+                      <span className="badge badge-accent shrink-0 !px-2.5 !py-1 text-xs font-semibold">优化建议：{reason}</span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-[var(--text-3)]" title={g.bookmarks[0].url}>
                       {g.bookmarks[0].url}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-[var(--text-3)]">
-                      为什么说它重复：{explain.join('、')} · 推荐保留：{reason}
                     </p>
                   </div>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteOthers(g.key, g.bookmarks)}>

@@ -237,16 +237,10 @@ export function Transfer() {
                 }}
               />
             </div>
-            <div className="panel space-y-1 p-3 text-xs text-[var(--text-3)]">
-              <p>支持 Chrome / Edge / Firefox / Safari 导出的 HTML 书签文件。</p>
-              <p>新书签会放到书签栏下的「导入的书签」，已存在的网址会自动跳过。</p>
-              <p>导入后可到右侧差异预览检查，再导出整理后的 HTML。</p>
-            </div>
           </div>
         </Section>
 
         <Section title="导出前差异预览">
-          <p className="mb-3 text-xs text-[var(--text-3)]">下面是你整理前后的变化统计，确认无误再导出。</p>
           <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             <span className="panel px-3 py-2">当前书签 <b className="tabular-nums">{diff.currentBookmarks}</b> 条</span>
             <span className="panel px-3 py-2">已删 <b className="tabular-nums">{diff.deleted}</b> 条</span>

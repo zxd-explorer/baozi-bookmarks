@@ -11,7 +11,7 @@ import { deleteFolderTreesWithRecord, moveBookmarksWithRecord } from '../lib/ops
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { findEmptyFolders } from '../../core/folder';
 import { PageHeader } from '../components/PageHeader';
-import { Section, Steps } from '../components/Guide';
+import { Section } from '../components/Guide';
 import { ThreeState } from '../components/ThreeState';
 import { AiNotice } from '../components/AiNotice';
 
@@ -214,33 +214,7 @@ export function OrganizePage() {
       <PageHeader title="智能整理" subtitle="让 AI 按主题给出分类方案，确认后才移动书签" />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <AiNotice />
-        {!aiReady ? (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <Section title="怎么用">
-              <Steps
-                steps={[
-                  { title: '配置 AI 助手', body: '在「AI 助手」页填好接口地址、密钥和模型，点测试连接。' },
-                  { title: '选择整理范围', body: '选全部书签，或只整理某个文件夹。' },
-                  { title: '确认方案再执行', body: 'AI 会给出分类方案，可以输入要求让它反复调整，确认后才会移动书签。' },
-                ]}
-              />
-            </Section>
-            <div className="flex flex-col gap-5">
-              {scopeCard}
-              <Section title="示例方案" className="flex-1">
-                <div className="flex flex-wrap gap-2 text-xs text-[var(--text-3)]">
-                  {['开发/前端', '开发/后端', '设计', '阅读', '工具', '待看'].map((c) => (
-                    <span key={c} className="tag-chip">
-                      {c}
-                    </span>
-                  ))}
-                </div>
-              </Section>
-            </div>
-          </div>
-        ) : (
-          scopeCard
-        )}
+        {scopeCard}
 
         {taxonomy && (
           <Section
