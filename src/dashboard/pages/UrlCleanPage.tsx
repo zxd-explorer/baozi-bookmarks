@@ -111,7 +111,15 @@ export function UrlCleanPage() {
                         onChange={() => toggle(item.bookmark.id)}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{item.bookmark.title || item.bookmark.url}</span>
+                        <a
+                          href={item.bookmark.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {item.bookmark.title || item.bookmark.url}
+                        </a>
                         <span className="block truncate text-xs text-[var(--text-3)] line-through">{item.bookmark.url}</span>
                         <span className="block truncate text-xs" style={{ color: 'var(--ok)' }}>
                           → {item.cleaned}

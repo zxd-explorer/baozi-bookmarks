@@ -115,7 +115,14 @@ export function Timeline() {
                     <div key={b.id} className="flex items-start gap-3 text-sm">
                       <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--accent)' }} aria-hidden />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium">{b.title || b.url}</div>
+                        <a
+                          href={b.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block truncate font-medium hover:text-[var(--accent-ink)] hover:underline"
+                        >
+                          {b.title || b.url}
+                        </a>
                         <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
                           {b.url}
                         </div>
@@ -230,7 +237,14 @@ export function Timeline() {
                         {currentBucket.items.slice(0, 100).map((b) => (
                           <div key={b.id} className="row !py-2">
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-sm">{b.title || b.url}</div>
+                              <a
+                                href={b.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
+                              >
+                                {b.title || b.url}
+                              </a>
                               <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
                                 {b.url}
                               </div>

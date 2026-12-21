@@ -327,7 +327,14 @@ export function Folders() {
                     return (
                       <div key={mv.bookmark.id} className="row">
                         <span className="min-w-0">
-                          <span className="block truncate text-sm">{mv.bookmark.title || mv.bookmark.url}</span>
+                          <a
+                            href={mv.bookmark.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
+                          >
+                            {mv.bookmark.title || mv.bookmark.url}
+                          </a>
                           <span className="block truncate text-xs text-[var(--text-3)]" title={mv.bookmark.url}>
                             {mv.bookmark.url}
                           </span>

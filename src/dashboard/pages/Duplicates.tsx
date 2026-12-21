@@ -175,7 +175,15 @@ export function Duplicates() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="truncate text-sm">{b.title || b.url}</span>
+                          <a
+                            href={b.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {b.title || b.url}
+                          </a>
                           {b.id === keepId && <span className="badge badge-ok">推荐保留</span>}
                         </span>
                         <span className="meta-sep block truncate text-xs text-[var(--text-3)]">

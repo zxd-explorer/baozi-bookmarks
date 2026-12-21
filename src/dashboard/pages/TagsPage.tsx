@@ -687,7 +687,15 @@ export function TagsPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-medium">{entry.alias || b.title || b.url}</div>
+                        <a
+                          href={b.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
+                          draggable={false}
+                        >
+                          {entry.alias || b.title || b.url}
+                        </a>
                         <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
                           {b.url}
                         </div>

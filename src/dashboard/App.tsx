@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Monitor, Moon, Search, Sun } from 'lucide-react';
+import { Activity, Monitor, Moon, Pause, Play, Search, Sun } from 'lucide-react';
 import { useAppStore } from './store/app';
+import { useScanStore } from './store/scan';
 import { useUiStore, parseRoute } from './store/ui';
+import { computeOverviewData } from '../core/overview';
+import { requestHostPermission } from './lib/permissions';
 import { Sidebar } from './components/Sidebar';
 import { Toasts } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -111,9 +114,104 @@ function ThemeSwitch() {
   );
 }
 
+function TopbarScan() {
+  const index = useAppStore((s) => s.index);
+  const meta = useAppStore((s) => s.meta);
+  const settings = useAppStore((s) => s.settings);
+  const setRoute = useUiStore((s) => s.setRoute);
+  const pushToast = useUiStore((s) => s.pushToast);
+  const status = useScanStore((s) => s.status);
+  const done = useScanStore((s) => s.done);
+  const total = useScanStore((s) => s.total);
+  const start = useScanStore((s) => s.start);
+  const pause = useScanStore((s) => s.pause);
+  const resume = useScanStore((s) => s.resume);
+
+  const begin = async () => {
+    if (!(await requestHostPermission())) {
+      pushToast('没有拿到访问网站的权限，扫描没法开始');
+      return;
+    }
+    const eligible = index.bookmarks.filter((b) => b.urlKey && !meta[b.urlKey]?.ignored);
+    const pending = eligible.filter((b) => !meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending');
+    const items = pending.length > 0 ? pending : eligible;
+    if (items.length === 0) {
+      pushToast('没有可以扫描的书签');
+      return;
+    }
+    setRoute('scan');
+    start(
+      items.map((b) => ({ id: b.id, url: b.url })),
+      {
+        concurrency: settings.scan.concurrency,
+        timeout: settings.scan.timeout,
+        checkIntranet: settings.scan.checkIntranet,
+        followRedirects: settings.scan.followRedirects,
+      },
+    );
+  };
+
+  if (status === 'running') {
+    return (
+      <button type="button" className="btn btn-sm" onClick={pause}>
+        <Pause size={13} strokeWidth={1.75} aria-hidden />
+        暂停扫描 {done}/{total}
+      </button>
+    );
+  }
+  if (status === 'paused') {
+    return (
+      <button type="button" className="btn btn-sm btn-primary" onClick={resume}>
+        <Play size={13} strokeWidth={1.75} aria-hidden />
+        继续扫描 {done}/{total}
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="btn btn-sm btn-primary" disabled={index.bookmarks.length === 0} onClick={() => void begin()}>
+      <Play size={13} strokeWidth={1.75} aria-hidden />
+      开始扫描
+    </button>
+  );
+}
+
+function TopbarStatus() {
+  const index = useAppStore((s) => s.index);
+  const meta = useAppStore((s) => s.meta);
+  const setRoute = useUiStore((s) => s.setRoute);
+  const lastScan = useMemo(() => {
+    let max = 0;
+    for (const e of Object.values(meta)) {
+      const t = e.check?.checkedAt ?? 0;
+      if (t > max) max = t;
+    }
+    return max;
+  }, [meta]);
+  const score = useMemo(() => computeOverviewData(index, meta).score, [index, meta]);
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs text-[var(--text-3)]">
+      <span>
+        {lastScan > 0
+          ? `上次扫描 ${new Date(lastScan).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+          : '还没扫描过'}
+      </span>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-colors hover:bg-[var(--sub)]"
+        style={{ borderColor: 'var(--border)', color: 'var(--text-2)' }}
+        title="查看总览"
+        onClick={() => setRoute('overview')}
+      >
+        <Activity size={13} strokeWidth={1.75} aria-hidden />
+        整理度 <b className="tabular-nums text-[var(--text)]">{score}</b>
+      </button>
+      <TopbarScan />
+    </div>
+  );
+}
+
 export function App() {
   const load = useAppStore((s) => s.load);
-  const meta = useAppStore((s) => s.meta);
   const route = useUiStore((s) => s.route);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
   useBookmarkWatcher();
@@ -132,15 +230,6 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const lastScan = useMemo(() => {
-    let max = 0;
-    for (const e of Object.values(meta)) {
-      const t = e.check?.checkedAt ?? 0;
-      if (t > max) max = t;
-    }
-    return max;
-  }, [meta]);
-
   return (
     <div className="flex h-full">
       <Sidebar />
@@ -149,9 +238,7 @@ export function App() {
           className="flex items-center justify-between gap-4 border-b px-8 py-3"
           style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
         >
-          <div className="text-xs text-[var(--text-3)]">
-            {lastScan > 0 ? `上次扫描 ${new Date(lastScan).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '还没扫描过'}
-          </div>
+          <TopbarStatus />
           <div className="flex items-center gap-2">
             <button
               type="button"

@@ -230,7 +230,14 @@ export function SmartFolders() {
                     {items.slice(0, 50).map((b) => (
                       <div key={b.id} className="row !py-2">
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm">{b.title || b.url}</div>
+                          <a
+                            href={b.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
+                          >
+                            {b.title || b.url}
+                          </a>
                           <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
                             {b.url}
                           </div>

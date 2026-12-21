@@ -392,7 +392,14 @@ export function RulesPage() {
                     {nlPreview.targets.slice(0, 20).map((b) => (
                       <div key={b.id} className="row !py-1.5 text-xs">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate">{b.title || b.url}</span>
+                          <a
+                            href={b.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block truncate hover:text-[var(--accent-ink)] hover:underline"
+                          >
+                            {b.title || b.url}
+                          </a>
                           <span className="block truncate text-[var(--text-3)]" title={b.url}>
                             {b.url}
                           </span>
@@ -550,7 +557,14 @@ export function RulesPage() {
               {plans.slice(0, 20).map((p) => (
                 <div key={`${p.bookmark.id}-${p.tag ?? ''}-${p.folder ?? ''}`} className="row !py-2 text-sm">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate">{p.bookmark.title || p.bookmark.url}</span>
+                    <a
+                      href={p.bookmark.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block truncate hover:text-[var(--accent-ink)] hover:underline"
+                    >
+                      {p.bookmark.title || p.bookmark.url}
+                    </a>
                     <span className="block truncate text-xs text-[var(--text-3)]" title={p.bookmark.url}>
                       {p.bookmark.url}
                     </span>
