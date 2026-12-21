@@ -275,3 +275,10 @@ M1 + M2 + M3 + v2 + v3 功能已全部实现，`npm test`（57 项）、`npm run
 - 总览/侧栏「未扫描」口径统一跳过非法 URL（补单测，测试 76 项）
 - 总览安全清理跳过 ignored 的搬家网址；侧栏网址优化计数只算一次；AI 提示文案改为「AI 助手」页
 - 核对：`npm test` 76 项、typecheck、build 通过
+
+## 2026-12-18 第三十轮：全量性能基准 + 优化
+- 新增 `npm run bench`（`bench/core.perf.ts` + `vitest.bench.config.ts`）：1k/5k/10k/20k/50k 核心基准，10k 搜索 4.9ms/任务计数 3.6ms/优化扫描 15.7ms；50k flatten 134ms/优化扫描 86ms
+- Edge 真实扩展 UI 基准（10k 书签）：冷启动到总览 451ms，各页面切换 66–173ms，搜索输入 26ms，JS 堆 6.3–7MB
+- 修复标签页筛选无上限渲染（10k 下会插数千 DOM）：改为最多 100 条 + 「仅显示前 100 条」提示，并显示匹配总数
+- 侧栏 `computeTaskCounts` / `planUrlCleanup` 加 useMemo，避免每次路由切换重算
+- 报告见 `docs/perf-baseline.md`

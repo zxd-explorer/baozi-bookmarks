@@ -7,6 +7,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "bench": "vitest run --config vitest.bench.config.ts --reporter=verbose --disable-console-intercept",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/gen-icons.mjs",
     "build:firefox": "node scripts/build-firefox.mjs"

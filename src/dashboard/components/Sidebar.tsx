@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -111,8 +111,8 @@ export function Sidebar() {
   };
   const bottom = NAV.filter((n) => n.group === 'bottom');
   const home = NAV.find((n) => n.id === 'overview')!;
-  const counts = computeTaskCounts(index, meta);
-  const urlCleanCount = planUrlCleanup(index).length;
+  const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta]);
+  const urlCleanCount = useMemo(() => planUrlCleanup(index).length, [index]);
 
   const badges: Partial<Record<Route, Badge>> = {
     scan: counts.broken > 0 ? { count: counts.broken, tone: 'danger' } : null,

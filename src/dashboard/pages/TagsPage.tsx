@@ -70,10 +70,11 @@ export function TagsPage() {
     [index, meta],
   );
 
-  const shown = useMemo(() => {
-    if (!filterTag) return index.bookmarks.slice(0, 100);
+  const matching = useMemo(() => {
+    if (!filterTag) return index.bookmarks;
     return index.bookmarks.filter((b) => (meta[b.urlKey]?.tags ?? []).includes(filterTag));
   }, [index, meta, filterTag]);
+  const shown = matching.slice(0, 100);
 
   const aiReady = isAiReady(settings);
   const eligible = useMemo(() => aiEligible(untagged.filter((b) => b.urlKey)), [untagged]);
@@ -547,7 +548,7 @@ export function TagsPage() {
         </Section>
 
         <Section
-          title={filterTag ? `标签「${filterTag}」下的书签 ${shown.length} 条` : `全部书签 (${shown.length})`}
+          title={filterTag ? `标签「${filterTag}」下的书签 ${matching.length} 条` : `全部书签（${matching.length} 条）`}
           action={
             filterTag ? (
               <button type="button" className="btn btn-sm" onClick={() => setFilterTag(null)}>
@@ -556,7 +557,7 @@ export function TagsPage() {
             ) : undefined
           }
         >
-          {shown.length === 0 ? (
+          {matching.length === 0 ? (
             <EmptyState icon={Tag} title={filterTag ? '这个标签下还没有书签' : '还没有书签'} />
           ) : (
             <div className="panel">
@@ -607,6 +608,14 @@ export function TagsPage() {
                   </div>
                 );
               })}
+              {matching.length > shown.length && (
+                <div
+                  className="px-4 py-3 text-xs text-[var(--text-3)]"
+                  style={{ borderTop: '1px solid var(--border)' }}
+                >
+                  仅显示前 {shown.length} 条，共 {matching.length} 条；到「全部书签」页可按标签筛选查看更多。
+                </div>
+              )}
             </div>
           )}
         </Section>
