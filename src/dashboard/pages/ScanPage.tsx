@@ -548,7 +548,7 @@ export function ScanPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="scan-stats grid grid-cols-2 gap-3 sm:grid-cols-5">
             {statCards.map((c) => (
               <button
                 key={c.st}

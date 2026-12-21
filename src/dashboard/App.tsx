@@ -240,7 +240,8 @@ function TopbarScore() {
       onClick={() => setRoute('overview')}
     >
       <Activity size={13} strokeWidth={1.75} aria-hidden />
-      {t('整理度')} <b className="tabular-nums text-[var(--text)]">{score}</b>
+      <span className="topbar-score-label">{t('整理度')}</span>{' '}
+      <b className="tabular-nums text-[var(--text)]">{score}</b>
     </button>
   );
 }
@@ -256,7 +257,7 @@ function TopbarLastScan() {
     return max;
   }, [meta]);
   return (
-    <div className="min-w-0 truncate text-xs text-[var(--text-3)]">
+    <div className="topbar-lastscan min-w-0 truncate text-xs text-[var(--text-3)]">
       {lastScan > 0
         ? t('上次扫描 {v0}', { v0: new Date(lastScan).toLocaleString(localeTag(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })
         : t('还没扫描过')}
@@ -304,7 +305,7 @@ export function App() {
           className="app-topbar flex items-center justify-between gap-3 border-b px-4 py-3 lg:px-8"
           style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="topbar-left flex min-w-0 items-center gap-2">
             <button
               type="button"
               className="icon-btn app-menu-btn shrink-0"
@@ -316,9 +317,11 @@ export function App() {
             </button>
             <TopbarLastScan />
           </div>
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <TopbarScore />
-            <TopbarScan />
+          <div className="topbar-right flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <div className="topbar-tools flex min-w-0 items-center gap-2">
+              <TopbarScore />
+              <TopbarScan />
+            </div>
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}

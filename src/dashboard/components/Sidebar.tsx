@@ -203,12 +203,12 @@ export function Sidebar() {
         ))}
       </div>
       <div className="flex items-center justify-between px-4 pb-3 text-xs text-[var(--text-3)]">
-        <button type="button" className="text-left" onClick={onVersionClick}>
+        <button type="button" className="sidebar-footer-btn text-left" onClick={onVersionClick}>
           {t('版本 {v0}', { v0: APP_VERSION })}
         </button>
         <button
           type="button"
-          className="inline-flex items-center gap-1 hover:text-[var(--text)]"
+          className="sidebar-footer-btn inline-flex items-center gap-1 hover:text-[var(--text)]"
           onClick={() => {
             setFeedbackText(t('版本 {v0} 浏览器 {v1} 问题描述：', { v0: APP_VERSION, v1: navigator.userAgent }));
             setFeedbackOpen(true);

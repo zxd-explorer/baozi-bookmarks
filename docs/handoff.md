@@ -3,12 +3,13 @@
 > 唯一 handoff：当前状态、未完成、发布清单、坑、最近 10 条记录。已完成版本变更归档在 `../CHANGELOG.md`；功能契约见 `contracts.md`；模块与决策见 `architecture.md`。
 
 ## 当前状态（2026-12-22）
-- 版本 `0.5.0`；`dist/` 可加载到 Edge 开发者模式测试。
+- 版本 `0.5.1`；`dist/` 可加载到 Edge 开发者模式测试。
 - 版本号规则（`AGENTS.md`）：`0.0.0`，加功能第二个数字 +1，修 bug 第三个数字 +1。
 - 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1116 条词典）。
-- `npm test` 11 文件 / 115 项通过，`npm run typecheck`、`npm run build` 通过；构建产物 JS 约 179.86KB gzip + CSS 约 10.14KB gzip（预算 < 300KB）。
+- `npm test` 11 文件 / 115 项通过，`npm run typecheck`、`npm run build` 通过；构建产物 JS 约 179.97KB gzip + CSS 约 10.46KB gzip（预算 < 300KB）。
 - `0.5.0` 新增：侧栏徽标 `title`/`aria-label`；>20k 书签增量索引（`core/incremental.ts`）；拼音首字母搜索（`core/pinyin.ts`）与 >20k 字符倒排候选（`core/search.ts`）；optional `webRequest` 捕获真实跳转链（`lib/redirect-chain.ts` + `core/redirects.ts`，ScanPage 展示）；AI 上下文包 Markdown/JSON 导出（`core/ai-context.ts` + 导入导出页）；移动端 390px 18 页走查修复（`.tab-strip` 不折行滚动、`Ctrl K` 移动端隐藏、全部书签文件夹区限高 38vh）。
-- 隐私政策 URL 已填进 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），隐私页同步为 2026-12-22 / 版本 0.5.0。
+- 隐私政策 URL 已填进 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），隐私页同步为 2026-12-22 / 版本 0.5.1。
+- `0.5.1` 移动端/样式优化：顶栏移动端改两行 grid（143→101px，桌面保持 65px）；`page-actions` 移动端整行均分；`Section` 标题/操作区可折行；修复重复书签卡片头 badge 与删除按钮重叠、条目元信息折行、恢复与撤销快照书签数截断；移动端卡片内边距/间距收紧；扫描统计末项跨列；侧栏底部按钮加大触控高度；390px 18 页走查无溢出（320/360/768/1280 同步通过）。
 - 核心基准 0.5.0 重跑 10k：`flattenTree` 103ms、`computeTaskCounts` 7.5ms、`computeOverviewData` 3.2ms、`searchText` 8.1ms（20k 走倒排 6.3ms / 50k 13.2ms）、`planUrlCleanup` 49.1ms、`groupTimeline` 4.8ms、`computeHabits` 15.6ms、`buildReport` 7.0ms；20k flatten 188ms；UI 10k 历史基准切页 66–173ms、堆 6–7MB（最近未重跑）。
 - 文档收敛为 `handoff.md`（本文件）、`architecture.md`、`contracts.md` + `store/` 上架素材；不再保留 specs/plans/ADR/features 零散文档。
 - 真实扩展无头冒烟已通过；商店素材已按最终 UI 重拍：6 张 1280×800 截图 + 440×280 / 1400×560 宣传图。
@@ -40,7 +41,7 @@
 - 两条路：
   - A. 仅做 dashboard 响应式适配（已做侧栏抽屉、顶栏换行、触屏常显按钮），手机浏览器打开开发版/托管版做只读查看；成本低，但不触达真实书签数据。
   - B. 做只读「查看端」（导出备份上传或分享码打开），见第 4 节；成本中，需后端或本地文件。
-- 已做（0.5.0）：390px 无头浏览器 18 个页面走查，无横向溢出/控制台错误；修复 tab 条折行、移动端 `Ctrl K` 残留、全部书签目录区过高；触屏拖拽仍需事件替代（未做）。
+- 已做（0.5.0/0.5.1）：无头浏览器 320/360/390/768/1280 宽遍历 18 页，无横向溢出/控制台错误；修复 tab 条折行、移动端 `Ctrl K` 残留、全部书签目录区过高、顶栏过高、重复书签头部重叠、恢复点信息截断、扫描分组标题被挤压；触屏拖拽仍需事件替代（未做）。
 - 建议：分享码落地后自然带出 B。
 
 ### 4. 书签分享（独有码）
@@ -95,7 +96,7 @@
 
 ## 未完成（集中）
 - **真机手工验收**（用户进行）：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML、拖拽移动、撤销/恢复。
-- **正式发版**：验收后打 `v0.5.0` tag 并提交商店审核；隐私政策 URL 已写入 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），商店后台填写同一 URL。
+- **正式发版**：验收后打 `v0.5.1` tag 并提交商店审核；隐私政策 URL 已写入 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），商店后台填写同一 URL。
 - **低优先级 backlog**：
   - Firefox 构建（先不做，只专注 Edge）
   - 手机端触屏拖拽替代（当前移动端以按钮操作为主）
@@ -109,7 +110,7 @@
 - [ ] 真实扩展手工验收（扫描权限与结果、AI 测试连接、导入 HTML、拖拽、撤销/恢复）
 - [x] `src/dev/mockChrome.ts` 不进入生产构建；`manifest.json` 无 `key`/`update_url`，`history`/`<all_urls>` 为 optional
 - [x] 提交改动并打 `v0.3.0-rc1` tag
-- [ ] 0.5.0 改动已提交并推送；待验收后打 `v0.5.0` tag
+- [ ] 0.5.1 改动已提交并推送；待验收后打 `v0.5.1` tag
 
 ### 视觉与资产
 - [x] 左上角为带边框的「包子」文字框（`BaoziLogo.tsx`）；扩展图标为橙底圆角框 +「包子」PNG（`npm run icons`）
@@ -132,19 +133,20 @@
 - 禁用旧版文案「体检 / 健康度 / 一键更新」；文案避免「不上送 / 完全离线」这类拗口说法。
 - Edge headless 测试先 `Page.bringToFront` + `Emulation.setFocusEmulationEnabled`；不要点文件选择框；确认框拦截取消。
 - 页面统一 `max-width: 1120px` 居中 + `main { scrollbar-gutter: stable }`；标签页结果最多渲染 100 条；toast 最多 5 条并去重。
+- 移动端断点 640px；桌面断点 1024px。改移动样式一律放进 `@media (max-width: 640px)`，避免影响桌面；顶栏移动端用 grid areas + `display: contents`，改结构后需回归 1280px 顶栏高度（应为 65px）与 390px 两行布局。
 - `npm run bench` 跑核心性能基准；`npm run icons` 重新生成图标。
 - 文档只维护 3 个文件 + `docs/store/`；改行为同步 `docs/contracts.md`，改状态/坑/待办同步本文件，不新增零散 md。
 - `webRequest` 仅 optional（扫描时与 host 一起申请，拒绝仍可扫描但无跳转链）；拼音首字母依赖 `Intl.Collator`（Edge/Node 正常，无 ICU 时仅 ASCII 首字母）；>20k 增量索引某事件失败自动回落全量 `reload`。
 
 ## 最近 10 条记录
 
-0. **0.5.0 效能与移动端批次**：侧栏徽标 `title`/`aria-label`；>20k 增量索引（`core/incremental.ts`，失败回落全量）；拼音首字母匹配（`core/pinyin.ts`，`Intl.Collator` 无词库）与 >20k 倒排候选（`core/search.ts`）；optional `webRequest` 跳转链（`lib/redirect-chain.ts` + `core/redirects.ts`，扫描合并进 `CheckResult.redirectChain`，设置说明）；AI 上下文包 Markdown/JSON（`core/ai-context.ts` + 导入导出页）；隐私 URL 与隐私页 0.5.0 同步；移动端 390px 18 页走查修复 tab 折行/Ctrl K/目录区限高
-1. **界面多语言**：新增 `core/i18n.ts` 四语（中/英/西/日）方案，默认跟随浏览器语言，设置页可切换；全站 40+ 文件文案改为 `t()`/`tn()`；日期与数字改用 `localeTag()`；新增 1090 条三语词典（含模板化拼接补全）与 i18n 单测；`AGENTS.md` 增加版本号规则
-2. **商店素材重拍**：按最终 UI 重新生成 6 张 1280×800 截图（总览/链接检查/全部书签/标签/文件夹/使用指南）与 440×280、1400×560 宣传图；同步 handoff 清单
-3. **文档收敛**：`docs/features/*` 合并为 `docs/contracts.md`，两份 ADR 并入 `docs/architecture.md`，`release-checklist`/`perf-baseline` 有效内容并入本文件；删除 `docs/README.md`、`specs/`、`superpowers/`、`features/`、`decisions/`；修正导航 18 项、规则 `urlContains`、标签缩放 1.02、标签改名站内弹窗、包体与测试数等冲突；同步 `AGENTS.md`/`README.md`/`listing.md`
-4. **代码优化（不依赖 git 历史）**：核心 `url/url-clean/flatten/dedupe/bookmarks-view/changes/search/organize/providers` 去重复解析与循环内查找、流式回退 JSON/尾行修复、`estimateTokens` 改 code point 判断、`mergeTags` 抽取；扫描结果按 50ms 批量写入并缓存 id→key、`cancel` 可等待；标签批量写入不再逐条复制 meta，标签改名改用站内弹窗并抽出重复改写逻辑；智能整理范围计数/行统计/目标查找优化；规则命中数预计算；历史读取并发 6 + 节流进度；导入进度节流并 memo 重计算；侧栏最早书签按需计算；恢复出厂去掉 setTimeout 补丁；抽共享主题常量；删除未使用导出/样式，合并触屏媒体查询
-5. **AI 入口修复**：OpenCode Go 请求带 `x-opencode-session`；`callChat` 120s 超时与中文 HTTP 错误映射；AI 配置判空统一 `isAiConfigured`；智能整理接入 `ensureAiReady` 并遵守 `ai.privacy`；预设默认模型更新；智能整理支持 1/2/3 级分类、>3 万 token 两阶段、未归类兜底、覆盖率、预览双栏与本地编辑、目录策略、空目录延迟清理、对话过程流式展示与复制导出
-6. **顶部栏与全局交互**：顶栏整理度 + 开始/暂停/继续扫描；toast 最多 5 条去重；AI 预设加 OpenCode Go；handoff 收敛为唯一文件；新手引导宽弹窗双栏；标签互拖/书签互拖/标签吸顶；全部书签新建书签可撤销；规则拖动排序；100 分「完美出笼」徽章；版本号连点 3 次考古卡片
-7. **真机反馈第二/三/四批**：链接检查左侧跳转导航、按网站折叠+全选、每条显示网址、已标记能用可取消；时间线多阈值与单条删除；重复书签优化建议胶囊；全部书签双框等高；全站名称+网址；去掉页面多余说明
-8. **真机反馈第一批**：扫描中实时统计；删「只看原因」下拉；待确认标题直接打开；重复书签一键清理；弹窗文字不可选；一句话整理与设置页留白；主题切换渐变；AI 文案清理
-9. **性能基准与优化**：新增 `npm run bench`；10k 真实扩展 UI 基准；标签筛选最多 100 条；侧栏统计 useMemo
+0. **0.5.1 移动端页面与代码优化**：顶栏移动端两行 grid（143→101px，桌面 65px 不变）；page-actions 移动端均分整行；Section 操作区/标题可折行；修复重复书签卡片头重叠与元信息截断；恢复与撤销快照行可换行；移动端卡片内边距/间距收紧；扫描统计末项跨列；触控目标加大；320/360/390/768/1280 无溢出，桌面截图回归正常
+1. **0.5.0 效能与移动端批次**：侧栏徽标 `title`/`aria-label`；>20k 增量索引（`core/incremental.ts`，失败回落全量）；拼音首字母匹配（`core/pinyin.ts`，`Intl.Collator` 无词库）与 >20k 倒排候选（`core/search.ts`）；optional `webRequest` 跳转链（`lib/redirect-chain.ts` + `core/redirects.ts`，扫描合并进 `CheckResult.redirectChain`，设置说明）；AI 上下文包 Markdown/JSON（`core/ai-context.ts` + 导入导出页）；隐私 URL 与隐私页 0.5.0 同步；移动端 390px 18 页走查修复 tab 折行/Ctrl K/目录区限高
+2. **界面多语言**：新增 `core/i18n.ts` 四语（中/英/西/日）方案，默认跟随浏览器语言，设置页可切换；全站 40+ 文件文案改为 `t()`/`tn()`；日期与数字改用 `localeTag()`；新增 1090 条三语词典（含模板化拼接补全）与 i18n 单测；`AGENTS.md` 增加版本号规则
+3. **商店素材重拍**：按最终 UI 重新生成 6 张 1280×800 截图（总览/链接检查/全部书签/标签/文件夹/使用指南）与 440×280、1400×560 宣传图；同步 handoff 清单
+4. **文档收敛**：`docs/features/*` 合并为 `docs/contracts.md`，两份 ADR 并入 `docs/architecture.md`，`release-checklist`/`perf-baseline` 有效内容并入本文件；删除 `docs/README.md`、`specs/`、`superpowers/`、`features/`、`decisions/`；修正导航 18 项、规则 `urlContains`、标签缩放 1.02、标签改名站内弹窗、包体与测试数等冲突；同步 `AGENTS.md`/`README.md`/`listing.md`
+5. **代码优化（不依赖 git 历史）**：核心 `url/url-clean/flatten/dedupe/bookmarks-view/changes/search/organize/providers` 去重复解析与循环内查找、流式回退 JSON/尾行修复、`estimateTokens` 改 code point 判断、`mergeTags` 抽取；扫描结果按 50ms 批量写入并缓存 id→key、`cancel` 可等待；标签批量写入不再逐条复制 meta，标签改名改用站内弹窗并抽出重复改写逻辑；智能整理范围计数/行统计/目标查找优化；规则命中数预计算；历史读取并发 6 + 节流进度；导入进度节流并 memo 重计算；侧栏最早书签按需计算；恢复出厂去掉 setTimeout 补丁；抽共享主题常量；删除未使用导出/样式，合并触屏媒体查询
+6. **AI 入口修复**：OpenCode Go 请求带 `x-opencode-session`；`callChat` 120s 超时与中文 HTTP 错误映射；AI 配置判空统一 `isAiConfigured`；智能整理接入 `ensureAiReady` 并遵守 `ai.privacy`；预设默认模型更新；智能整理支持 1/2/3 级分类、>3 万 token 两阶段、未归类兜底、覆盖率、预览双栏与本地编辑、目录策略、空目录延迟清理、对话过程流式展示与复制导出
+7. **顶部栏与全局交互**：顶栏整理度 + 开始/暂停/继续扫描；toast 最多 5 条去重；AI 预设加 OpenCode Go；handoff 收敛为唯一文件；新手引导宽弹窗双栏；标签互拖/书签互拖/标签吸顶；全部书签新建书签可撤销；规则拖动排序；100 分「完美出笼」徽章；版本号连点 3 次考古卡片
+8. **真机反馈第二/三/四批**：链接检查左侧跳转导航、按网站折叠+全选、每条显示网址、已标记能用可取消；时间线多阈值与单条删除；重复书签优化建议胶囊；全部书签双框等高；全站名称+网址；去掉页面多余说明
+9. **真机反馈第一批**：扫描中实时统计；删「只看原因」下拉；待确认标题直接打开；重复书签一键清理；弹窗文字不可选；一句话整理与设置页留白；主题切换渐变；AI 文案清理

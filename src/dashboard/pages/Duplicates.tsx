@@ -144,11 +144,13 @@ export function Duplicates() {
             );
             return (
               <section key={g.key} className="card">
-                <div className="card-head">
+                <div className="card-head dup-card-head">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate text-sm font-semibold">{g.bookmarks[0].title || g.key}</h2>
-                      <span className="badge badge-accent shrink-0 !px-2.5 !py-1 text-xs font-semibold">{t('优化建议：')}{reason}</span>
+                      <span className="badge badge-accent max-w-full whitespace-normal break-words !px-2.5 !py-1 text-xs font-semibold">
+                        {t('优化建议：')}{reason}
+                      </span>
                     </div>
                     <p className="mt-0.5 truncate text-xs text-[var(--text-3)]" title={g.bookmarks[0].url}>
                       {g.bookmarks[0].url}
@@ -185,8 +187,8 @@ export function Duplicates() {
                           </a>
                           {b.id === keepId && <span className="badge badge-ok">{t('推荐保留')}</span>}
                         </span>
-                        <span className="meta-sep block truncate text-xs text-[var(--text-3)]">
-                          <span>{b.url}</span>
+                        <span className="meta-wrap text-xs text-[var(--text-3)]">
+                          <span className="break-all">{b.url}</span>
                           <span>{b.folderPath}</span>
                           <span>{visits[b.id] ? t('访问 {v0} 次', { v0: visits[b.id] }) : b.dateAdded ? t('添加于 {v0}', { v0: new Date(b.dateAdded).toLocaleDateString(localeTag()) }) : t('无访问记录')}</span>
                         </span>

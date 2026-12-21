@@ -1318,16 +1318,50 @@ html.dark .badge-purple {
     font-size: 11.5px;
   }
   .app-topbar {
-    flex-wrap: wrap;
-    row-gap: 8px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "menu tools theme"
+      "search search search";
+    align-items: center;
+    gap: 8px 6px;
+    padding: 10px 10px;
+  }
+  .topbar-left,
+  .topbar-right {
+    display: contents;
+  }
+  .topbar-left > .icon-btn {
+    grid-area: menu;
+  }
+  .topbar-lastscan {
+    display: none;
+  }
+  .topbar-tools {
+    grid-area: tools;
+    justify-content: flex-end;
+    gap: 6px;
   }
   .topbar-search {
-    flex-basis: 100%;
-    order: 3;
+    grid-area: search;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    flex-basis: auto;
+    order: initial;
+  }
+  .topbar-right > .tab-strip {
+    grid-area: theme;
   }
   .page-main {
     padding-left: 12px;
     padding-right: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .topbar-score-label {
+    display: none;
   }
 }
 
@@ -1336,5 +1370,62 @@ html.dark .badge-purple {
   .group .opacity-0,
   .hover-reveal {
     opacity: 1 !important;
+  }
+}
+
+/* ---------- mobile polish (<=640px; desktop unchanged) ---------- */
+
+.meta-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.meta-wrap > * {
+  min-width: 0;
+}
+.meta-wrap > * + *::before {
+  content: "·";
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--text-3);
+}
+
+@media (max-width: 640px) {
+  .app-topbar .tab-strip button {
+    min-width: 30px;
+    min-height: 30px;
+  }
+  .tab-strip button {
+    min-height: 30px;
+  }
+  .sidebar-footer-btn {
+    min-height: 32px;
+  }
+  .card-head {
+    padding: 15px 16px;
+  }
+  .card-body {
+    padding: 15px 16px;
+  }
+  .page {
+    gap: 18px;
+  }
+  .page-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .page-actions > .btn {
+    flex: 1 1 auto;
+  }
+  .dup-card-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .dup-card-head > button {
+    width: 100%;
+  }
+  .scan-stats > :last-child:nth-child(odd) {
+    grid-column: span 2;
   }
 }

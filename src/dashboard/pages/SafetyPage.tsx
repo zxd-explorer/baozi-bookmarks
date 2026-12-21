@@ -78,13 +78,13 @@ export function SafetyPage() {
           <div className="panel">
             {ops.map((op) => (
               <div key={op.id} className="row">
-                <span className={`text-sm ${op.undone ? 'text-[var(--text-3)] line-through' : ''}`}>
+                <span className={`min-w-0 flex-1 text-sm ${op.undone ? 'text-[var(--text-3)] line-through' : ''}`}>
                   {new Date(op.at).toLocaleString(localeTag())}，{op.summary}
                 </span>
                 {!op.undone && (
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn btn-sm shrink-0"
                     onClick={() => {
                       askConfirm(t('撤销「{v0}」？', { v0: op.summary }), () => {
                         void undo(op.id)
@@ -108,8 +108,8 @@ export function SafetyPage() {
           <div className="panel">
             {snapshots.map((s) => (
               <div key={s.id} className="row">
-                <span className="min-w-0 text-sm">
-                  <span className="block truncate">
+                <span className="min-w-0 flex-1 text-sm">
+                  <span className="block sm:truncate">
                     {new Date(s.createdAt).toLocaleString(localeTag())}{t('，{v0} 个书签', { v0: s.bookmarkCount })}</span>
                   {s.summary && <span className="block text-xs text-[var(--text-3)]">{s.summary}</span>}
                   {s.changes && s.changes.length > 0 && (
