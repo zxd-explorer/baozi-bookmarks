@@ -4,7 +4,7 @@
 
 ## 当前状态（2026-12-18）
 - 版本 `0.3.0`，发布候选 `v0.3.0-rc1`；`dist/` 可加载到 Edge 开发者模式测试
-- `npm test` 92 项、`npm run typecheck`、`npm run build` 通过；包体约 89KB gzip
+- `npm test` 93 项、`npm run typecheck`、`npm run build` 通过；包体约 89KB gzip
 - 真实扩展无头冒烟已通过；性能基准见 `perf-baseline.md`（10k 书签切页 66–173ms，堆 6–7MB）
 - 详细发布清单见 `release-checklist.md`；商店素材见 `store/`
 

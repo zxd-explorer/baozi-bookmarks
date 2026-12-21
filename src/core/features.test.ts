@@ -416,3 +416,28 @@ describe('reasoning effort', () => {
     expect(second.reasoning_effort).toBeUndefined();
   });
 });
+
+describe('factory reset storage', () => {
+  it('clears only baozi.* keys in local and sync storage', async () => {
+    const local: Record<string, unknown> = { 'baozi.settings': { a: 1 }, 'other.app': 1 };
+    const sync: Record<string, unknown> = { 'baozi.meta': { x: 1 }, 'other.sync': 2 };
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: async (key: string | null) => (key === null ? { ...local } : { [key]: local[key] }),
+          set: async (obj: Record<string, unknown>) => Object.assign(local, obj),
+          remove: async (keys: string[]) => keys.forEach((k) => delete local[k]),
+        },
+        sync: {
+          get: async (key: string | null) => (key === null ? { ...sync } : { [key]: sync[key] }),
+          set: async (obj: Record<string, unknown>) => Object.assign(sync, obj),
+          remove: async (keys: string[]) => keys.forEach((k) => delete sync[k]),
+        },
+      },
+    });
+    const { clearAllStored } = await import('./storage');
+    await clearAllStored();
+    expect(local).toEqual({ 'other.app': 1 });
+    expect(sync).toEqual({ 'other.sync': 2 });
+  });
+});

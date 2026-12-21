@@ -63,3 +63,26 @@ export async function setStored<T>(key: string, value: T): Promise<void> {
     // storage failures are non-fatal; state stays in memory for this session
   }
 }
+
+/** 恢复出厂：清空所有 baozi.* 存储键（本地 + 同步）。书签本身不动。 */
+export async function clearAllStored(): Promise<void> {
+  memory.clear();
+  if (hasChromeStorage()) {
+    try {
+      const all = await chrome.storage.local.get(null);
+      const keys = Object.keys(all).filter((k) => k.startsWith('baozi.'));
+      if (keys.length > 0) await chrome.storage.local.remove(keys);
+    } catch {
+      // 清理失败留给调用方提示
+    }
+  }
+  if (hasChromeSync()) {
+    try {
+      const all = await chrome.storage.sync.get(null);
+      const keys = Object.keys(all).filter((k) => k.startsWith('baozi.'));
+      if (keys.length > 0) await chrome.storage.sync.remove(keys);
+    } catch {
+      // 同上
+    }
+  }
+}

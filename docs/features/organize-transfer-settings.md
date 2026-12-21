@@ -27,7 +27,8 @@
 - 撤销后标记 `undone`，按钮消失；审计日志 `baozi.audit` 最多 500 条（仅内部记录，不在界面展示）。
 
 ## 设置
-- AI：预设、baseUrl、apiKey、model、privacy、测试连接。
+- AI：预设、baseUrl、apiKey、model、privacy、reasoningEffort、测试连接。
+- 恢复出厂设置：确认后 `clearAllStored()` 清空 `chrome.storage.local` 与 `sync` 中所有 `baozi.*` 键（书签本身不动），重置内存 store（settings/meta/ops/audit/rules/smartFolders/snapshots/visits）并重新 `load()`；`ui.onboarded` 回到 false，会重新出现新手引导。
 - 扫描：并发 1–16、超时 ≥1000ms。
 - 外观：暗色、重新看引导。
 - 存 `baozi.settings`；加载时与 `DEFAULT_SETTINGS` 深合并。

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { STORAGE_KEYS, setStored } from '../../core/storage';
+import { STORAGE_KEYS, clearAllStored, setStored } from '../../core/storage';
+import { DEFAULT_SETTINGS } from '../../core/types';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import type { MetaMap } from '../../core/types';
@@ -21,6 +22,28 @@ export function SettingsPage() {
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+
+  const resetAll = () => {
+    void (async () => {
+      await clearAllStored();
+      useAppStore.setState({
+        settings: DEFAULT_SETTINGS,
+        meta: {},
+        ops: [],
+        audit: [],
+        rules: [],
+        smartFolders: [],
+        snapshots: [],
+        visits: {},
+        lastVisit: {},
+        historyLoaded: false,
+      });
+      useUiStore.setState({ organizeTurns: [], toasts: [] });
+      useUiStore.getState().resetOrganizeDraft();
+      await useAppStore.getState().load();
+      pushToast('已恢复出厂设置');
+    })();
+  };
 
   const patch = (next: Partial<typeof settings>) => {
     void setSettings({
@@ -183,6 +206,19 @@ export function SettingsPage() {
           <div className="flex flex-wrap gap-3">
             <button type="button" className="btn" onClick={() => patch({ ui: { ...settings.ui, onboarded: false } })}>
               重新看一遍新手引导
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() =>
+                askConfirm(
+                  '恢复出厂设置？会清空 AI 配置（密钥/模型）、标签与备注、规则、智能文件夹、恢复点、操作记录和同步设置；书签本身不受影响，且无法撤销。',
+                  resetAll,
+                  true,
+                )
+              }
+            >
+              恢复出厂设置
             </button>
             <button
               type="button"

@@ -449,8 +449,8 @@ export function OrganizePage() {
 
   const scopeCard = (
     <Section title="整理范围">
-      <div className="flex flex-wrap items-center gap-3">
-        <select className="input max-w-64" value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <select className="input !min-h-9 max-w-60 text-sm" value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
           <option value="all">全部书签（{index.bookmarks.length} 条）</option>
           {folders.map((f) => (
             <option key={f.id} value={f.id}>
@@ -474,56 +474,59 @@ export function OrganizePage() {
           </button>
         )}
         {progress && <span className="text-xs text-[var(--text-3)]">{progress}</span>}
-        <span className="text-xs text-[var(--text-3)]">
-          共 {scopeBookmarks.length} 条会参与整理（内网地址不会发给 AI）
+        <span className="ml-auto text-xs text-[var(--text-3)]">
+          {scopeBookmarks.length} 条参与（内网地址不发送）
         </span>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-[var(--text-3)]">分类层级</span>
-        <div className="tab-strip" role="tablist" aria-label="分类层级">
-          {([1, 2, 3] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              role="tab"
-              aria-selected={generatedDepth === d}
-              disabled={busy}
-              onClick={() => {
-                setGeneratedDepth(d);
-                if (rows) applyDepthToPlan(d);
-                else setViewDepth(d);
-              }}
-            >
-              {d === 1 ? '一级（只分大类）' : d === 2 ? '二级（大类 + 小类）' : '三级（大类 + 小类 + 细分）'}
-            </button>
-          ))}
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-[var(--text-3)]">分类层级</span>
+          <div className="tab-strip" role="tablist" aria-label="分类层级">
+            {([1, 2, 3] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                role="tab"
+                aria-selected={generatedDepth === d}
+                disabled={busy}
+                onClick={() => {
+                  setGeneratedDepth(d);
+                  if (rows) applyDepthToPlan(d);
+                  else setViewDepth(d);
+                }}
+                title={d === 1 ? '只分大类' : d === 2 ? '大类 + 小类' : '大类 + 小类 + 细分'}
+              >
+                {d === 1 ? '一级' : d === 2 ? '二级' : '三级'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-[var(--text-3)]">思考强度</span>
+          <div className="tab-strip" role="tablist" aria-label="思考强度">
+            {REASONING_EFFORTS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                role="tab"
+                aria-selected={(settings.ai.reasoningEffort ?? 'low') === e}
+                disabled={busy}
+                onClick={() =>
+                  void useAppStore
+                    .getState()
+                    .setSettings({ ...settings, ai: { ...settings.ai, reasoningEffort: e as ReasoningEffort } })
+                }
+              >
+                {e === 'low' ? '低' : e === 'medium' ? '中' : '高'}
+              </button>
+            ))}
+          </div>
         </div>
         <span className="text-xs text-[var(--text-3)]">
           {tooBig
-            ? `提示词约 ${fullTokens.toLocaleString()} tokens，超过预算，将先抽样设计分类树再分 ${batches} 批分配`
-            : `提示词约 ${fullTokens.toLocaleString()} tokens，一次发送`}
+            ? `约 ${fullTokens.toLocaleString()} tokens，先抽样定分类再分 ${batches} 批`
+            : `约 ${fullTokens.toLocaleString()} tokens，一次发送`}
         </span>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-[var(--text-3)]">思考强度</span>
-        <div className="tab-strip" role="tablist" aria-label="思考强度">
-          {REASONING_EFFORTS.map((e) => (
-            <button
-              key={e}
-              type="button"
-              role="tab"
-              aria-selected={(settings.ai.reasoningEffort ?? 'low') === e}
-              disabled={busy}
-              onClick={() =>
-                void useAppStore
-                  .getState()
-                  .setSettings({ ...settings, ai: { ...settings.ai, reasoningEffort: e as ReasoningEffort } })
-              }
-            >
-              {e === 'low' ? '低' : e === 'medium' ? '中' : '高'}
-            </button>
-          ))}
-        </div>
       </div>
     </Section>
   );
