@@ -146,7 +146,7 @@ export function Sidebar() {
 
   return (
     <aside
-      className="flex h-full w-56 shrink-0 flex-col border-r"
+      className="sidebar-panel flex h-full w-full shrink-0 flex-col border-r"
       style={{ borderColor: 'var(--border)', background: 'var(--sidebar)' }}
     >
       <div className="flex items-center gap-3 px-4 py-4">

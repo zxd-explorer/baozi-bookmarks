@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Activity, Monitor, Moon, Pause, Play, Search, Sun } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Menu, Monitor, Moon, Pause, Play, Search, Sun } from 'lucide-react';
 import { useAppStore } from './store/app';
 import { useScanStore } from './store/scan';
 import { useUiStore, parseRoute } from './store/ui';
@@ -217,6 +217,10 @@ export function App() {
   const load = useAppStore((s) => s.load);
   const route = useUiStore((s) => s.route);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    setNavOpen(false);
+  }, [route]);
   useBookmarkWatcher();
   useTheme();
 
@@ -234,14 +238,32 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex h-full">
-      <Sidebar />
+    <div className="app-shell flex h-full">
+      <div
+        className={`app-nav ${navOpen ? 'app-nav-open' : ''}`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setNavOpen(false);
+        }}
+      >
+        <Sidebar />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <header
-          className="flex items-center justify-between gap-4 border-b px-8 py-3"
+          className="app-topbar flex items-center justify-between gap-3 border-b px-4 py-3 lg:px-8"
           style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
         >
-          <TopbarLastScan />
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="icon-btn app-menu-btn shrink-0"
+              aria-label="打开导航菜单"
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen((v) => !v)}
+            >
+              <Menu size={18} strokeWidth={1.75} aria-hidden />
+            </button>
+            <TopbarLastScan />
+          </div>
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             <TopbarScore />
             <TopbarScan />
@@ -249,19 +271,19 @@ export function App() {
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="打开搜索和跳转面板"
-              className="flex min-h-10 w-80 items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-2 text-[13px] text-[var(--text-3)]"
+              className="topbar-search flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-2 text-[13px] text-[var(--text-3)]"
               style={{ borderColor: 'var(--border-strong)', background: 'var(--card)' }}
             >
-              <span className="flex items-center gap-2">
+              <span className="flex min-w-0 items-center gap-2">
                 <Search size={14} strokeWidth={1.75} aria-hidden />
-                搜索书签、页面或动作
+                <span className="truncate">搜索书签、页面或动作</span>
               </span>
-              <span className="kbd">Ctrl K</span>
+              <span className="kbd hidden md:inline-flex">Ctrl K</span>
             </button>
             <ThemeSwitch />
           </div>
         </header>
-        <main className="flex-1 overflow-auto px-8 py-8">
+        <main className="page-main flex-1 overflow-auto px-4 py-5 lg:px-8 lg:py-8">
           {route === 'overview' && <Overview />}
           {route === 'launcher' && <LauncherPage />}
           {route === 'bookmarks' && <BookmarksPage />}

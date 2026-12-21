@@ -54,7 +54,7 @@ export function TagsPage() {
   const [aliasDraft, setAliasDraft] = useState('');
   const [mergeDialog, setMergeDialog] = useState<{ from: string; to: string; name: string } | null>(null);
   const [newTagOpen, setNewTagOpen] = useState(false);
-  const [hiddenOpen, setHiddenOpen] = useState(false);
+  const [tagExpanded, setTagExpanded] = useState(false);
   const [newTag, setNewTag] = useState('');
   const [preview, setPreview] = useState<TagPreviewRow[] | null>(null);
   const [renamePreview, setRenamePreview] = useState<RenameRow[] | null>(null);
@@ -83,20 +83,31 @@ export function TagsPage() {
     return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [meta, settings.customTags]);
 
-  // 默认只展示 3 行（列数跟随响应式断点，其中一格留给「新建标签」）：超出收进下拉
+  // 默认只展示 3 行（列数跟随容器宽度，其中一格留给「新建标签」）：其余折叠，用同款卡片展开
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const [tagCols, setTagCols] = useState(4);
   useEffect(() => {
-    const update = () => {
-      const w = window.innerWidth;
-      setTagCols(w >= 1280 ? 4 : w >= 640 ? 3 : 2);
+    const measure = () => {
+      const el = gridRef.current;
+      const w = el && el.clientWidth > 0 ? el.clientWidth : window.innerWidth - 48;
+      setTagCols(w >= 900 ? 4 : w >= 560 ? 3 : 2);
     };
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro && gridRef.current) ro.observe(gridRef.current);
+    window.addEventListener('resize', measure);
+    window.addEventListener('orientationchange', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('orientationchange', measure);
+    };
   }, []);
-  const visibleLimit = tagCols * 3 - 1;
-  const visibleTags = tagCounts.slice(0, visibleLimit);
-  const hiddenTags = tagCounts.slice(visibleLimit);
+  // 3 行内：末尾两格分别留给「新建标签」和「还有 N 个」折叠卡
+  const visibleLimit = tagCols * 3 - 2;
+  const mustCollapse = tagCounts.length > visibleLimit;
+  const visibleTags = mustCollapse && !tagExpanded ? tagCounts.slice(0, visibleLimit) : tagCounts;
+  const hiddenCount = Math.max(0, tagCounts.length - visibleLimit);
 
   const untagged = useMemo(
     () => index.bookmarks.filter((b) => b.urlKey && (meta[b.urlKey]?.tags?.length ?? 0) === 0),
@@ -523,41 +534,6 @@ export function TagsPage() {
 
         <Section
           title={`全部标签 ${tagCounts.length} 个`}
-          action={
-            hiddenTags.length > 0 ? (
-              <details
-                className="relative"
-                onToggle={(e) => setHiddenOpen((e.currentTarget as HTMLDetailsElement).open)}
-              >
-                <summary className="btn btn-ghost btn-sm cursor-pointer list-none">
-                  {hiddenOpen ? '收起标签 ▴' : `还有 ${hiddenTags.length} 个标签 ▾`}
-                </summary>
-                <div className="absolute right-0 z-40 mt-1 max-h-64 w-56 overflow-auto rounded-lg border p-1 shadow-xl" style={{ background: 'var(--card)', borderColor: 'var(--border-strong)' }}>
-                  {hiddenTags.map(([name, count]) => (
-                      <button
-                        key={name}
-                        type="button"
-                        className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-[var(--sub)]"
-                        style={{ color: filterTag === name ? 'var(--accent-ink)' : 'var(--text)' }}
-                        onClick={(e) => {
-                          setFilterTag(filterTag === name ? null : name);
-                          const d = (e.currentTarget as HTMLElement).closest('details');
-                          if (d) d.open = false;
-                        }}
-                      >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className={`tag-glyph ${tagColorClass(name)} !h-4 !w-4 !text-[9px]`} aria-hidden>
-                            {name.slice(0, 1)}
-                          </span>
-                          <span className="truncate">{name}</span>
-                        </span>
-                      <span className="shrink-0 tabular-nums text-[var(--text-3)]">{count}</span>
-                    </button>
-                  ))}
-                </div>
-              </details>
-            ) : undefined
-          }
           className={`origin-top transition-[transform,box-shadow,border-color] duration-[400ms] ease-out ${
             mainScrolled ? 'sticky top-2 z-30 shadow-xl' : ''
           }`}
@@ -567,7 +543,7 @@ export function TagsPage() {
               : { transform: 'scale(1)' }
           }
         >
-          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tagCols}, minmax(0, 1fr))` }}>
+          <div ref={gridRef} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tagCols}, minmax(0, 1fr))` }}>
             {visibleTags.map(([name, count]) => {
               const active = filterTag === name;
               const isDropTarget = dropTagName === name;
@@ -639,7 +615,7 @@ export function TagsPage() {
                   >
                     {count}
                   </span>
-                  <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                  <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                     <button
                       type="button"
                       draggable={false}
@@ -674,6 +650,17 @@ export function TagsPage() {
               <Plus size={16} strokeWidth={1.75} aria-hidden />
               <span className="text-[13px]">新建标签</span>
             </button>
+            {mustCollapse && (
+              <button
+                type="button"
+                className="tag-add-card"
+                onClick={() => setTagExpanded((v) => !v)}
+                aria-expanded={tagExpanded}
+                aria-label={tagExpanded ? '收起标签' : `展开其余 ${hiddenCount} 个标签`}
+              >
+                <span className="text-[13px]">{tagExpanded ? '收起' : `还有 ${hiddenCount} 个`}</span>
+              </button>
+            )}
           </div>
 
           {filterTag && (
@@ -761,7 +748,7 @@ export function TagsPage() {
                         ))}
                         <button
                           type="button"
-                          className="icon-btn opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                          className="icon-btn opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                           aria-label="编辑备注"
                           onClick={() => {
                             setEditingId(editing ? null : b.id);

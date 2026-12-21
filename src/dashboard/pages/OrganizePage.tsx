@@ -684,7 +684,7 @@ export function OrganizePage() {
                                     {r.path === g.root ? '（直接放在大类）' : r.path.slice(g.root.length + 1)}
                                   </button>
                                   <span className="shrink-0 tabular-nums text-[var(--text-3)]">{r.bookmarkIds.length}</span>
-                                  <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                                  <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
@@ -776,7 +776,7 @@ export function OrganizePage() {
                           {hostOf(b.url)}
                         </span>
                         <select
-                          className="input !min-h-6 !w-24 shrink-0 !px-1 !text-[11px] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                          className="input !min-h-6 !w-24 shrink-0 !px-1 !text-[11px] opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
                           aria-label={`把 ${b.title || b.url} 移到其他分类`}
                           value={activePath ?? ''}
                           onChange={(e) => rows && setRows(movePlanBookmark(rows, b.id, e.target.value))}

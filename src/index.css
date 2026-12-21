@@ -1275,3 +1275,74 @@ html.dark .badge-purple {
   background: rgba(139, 92, 246, 0.22);
   color: #c4b5fd;
 }
+
+/* ---------- responsive shell (mobile-first) ---------- */
+
+.app-nav {
+  display: flex;
+  flex: 0 0 224px;
+  min-height: 0;
+}
+.app-nav > .sidebar-panel {
+  width: 100%;
+}
+.app-menu-btn {
+  display: none;
+}
+.topbar-search {
+  width: min(320px, 32vw);
+}
+
+@media (max-width: 1023px) {
+  .app-nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    width: min(84vw, 280px);
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    box-shadow: 0 0 0 100vmax rgba(2, 6, 23, 0);
+  }
+  .app-nav-open {
+    transform: translateX(0);
+    box-shadow: 0 0 0 100vmax rgba(2, 6, 23, 0.45);
+  }
+  .app-menu-btn {
+    display: inline-flex;
+  }
+  .topbar-search {
+    width: auto;
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .topbar-search {
+    flex-basis: 100%;
+    order: 3;
+  }
+  .page-main {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* 触屏没有 hover：悬停才出现的操作按钮改为常显 */
+@media (hover: none), (pointer: coarse) {
+  .hover-only-actions,
+  .group .opacity-0 {
+    opacity: 1 !important;
+  }
+}
+
+/* 触屏无 hover：悬停才出现的操作按钮改为常显（仅作用于标记了 hover-reveal 的元素） */
+@media (hover: none), (pointer: coarse) {
+  .hover-reveal {
+    opacity: 1 !important;
+  }
+}
