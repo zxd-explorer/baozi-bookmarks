@@ -226,7 +226,7 @@ export function SmartFolders() {
                       删除这些书签
                     </button>
                   </div>
-                  <div className="panel max-h-48 overflow-auto">
+                  <div className="panel">
                     {items.slice(0, 50).map((b) => (
                       <div key={b.id} className="row !py-2">
                         <div className="min-w-0 flex-1">

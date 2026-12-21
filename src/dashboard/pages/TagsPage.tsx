@@ -435,7 +435,7 @@ export function TagsPage() {
                 </button>
               </div>
             </div>
-            <div className="card-body max-h-64 space-y-1 overflow-auto">
+            <div className="card-body space-y-1">
               {preview.map((row, i) => (
                 <label key={`${row.urlKey}-${i}`} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-[var(--sub)]">
                   <input
@@ -481,7 +481,7 @@ export function TagsPage() {
                 </button>
               </div>
             </div>
-            <div className="card-body max-h-64 space-y-1 overflow-auto">
+            <div className="card-body space-y-1">
               {renamePreview.map((row, i) => (
                 <label key={row.bookmark.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-[var(--sub)]">
                   <input

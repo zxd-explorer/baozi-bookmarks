@@ -226,7 +226,7 @@ export function Timeline() {
                     <p className="text-sm text-[var(--text-3)]">这个范围里没有书签</p>
                   ) : (
                     <>
-                      <div className="panel max-h-72 overflow-auto">
+                      <div className="panel">
                         {currentBucket.items.slice(0, 100).map((b) => (
                           <div key={b.id} className="row !py-2">
                             <div className="min-w-0 flex-1">

@@ -266,7 +266,7 @@ export function Folders() {
             {emptyFolders.length === 0 ? (
               <EmptyState icon={FolderMinus} title="没有空文件夹" />
             ) : (
-              <div className="panel max-h-80 overflow-auto">
+              <div className="panel">
                 {emptyFolders.map((f) => (
                   <div key={f.id} className="row">
                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
@@ -291,7 +291,7 @@ export function Folders() {
             {singleFolders.length === 0 ? (
               <EmptyState icon={GitMerge} title="没有需要合并的文件夹" />
             ) : (
-              <div className="panel max-h-80 overflow-auto">
+              <div className="panel">
                 {singleFolders.map((f) => (
                   <div key={f.id} className="row">
                     <span className="truncate text-sm">{f.path}</span>
@@ -321,7 +321,7 @@ export function Folders() {
                 <div className="notice !border-[var(--warn)] text-xs">
                   这些书签被放在两层以上的文件夹里（比如「书签栏 / 开发 / 前端」）。一键会把它们移到最外层文件夹，并把原文件夹名记成标签，以后还能按标签找到；执行前会自动创建恢复点，可撤销。
                 </div>
-                <div className="panel max-h-64 overflow-auto">
+                <div className="panel">
                   {flattenMoves.slice(0, 50).map((mv) => {
                     const target = index.foldersById.get(mv.toFolderId);
                     return (

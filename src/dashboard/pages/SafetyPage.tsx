@@ -75,7 +75,7 @@ export function SafetyPage() {
         {ops.length === 0 ? (
           <EmptyState icon={History} title="还没有操作记录" />
         ) : (
-          <div className="panel max-h-80 overflow-auto">
+          <div className="panel">
             {ops.map((op) => (
               <div key={op.id} className="row">
                 <span className={`text-sm ${op.undone ? 'text-[var(--text-3)] line-through' : ''}`}>
@@ -106,7 +106,7 @@ export function SafetyPage() {
         {snapshots.length === 0 ? (
           <EmptyState icon={Save} title="还没有恢复点" desc="大整理前建议先创建一份" />
         ) : (
-          <div className="panel max-h-80 overflow-auto">
+          <div className="panel">
             {snapshots.map((s) => (
               <div key={s.id} className="row">
                 <span className="min-w-0 text-sm">

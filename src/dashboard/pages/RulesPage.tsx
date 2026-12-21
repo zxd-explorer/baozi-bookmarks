@@ -388,7 +388,7 @@ export function RulesPage() {
                   <div className="text-xs text-[var(--text-3)]">解析结果</div>
                   <div className="mt-1 text-sm font-medium">{describeCmd(nlPreview.cmd)}</div>
                   <div className="mt-1 text-xs text-[var(--text-3)]">匹配 {nlPreview.targets.length} 条书签</div>
-                  <div className="panel mt-2 max-h-40 overflow-auto">
+                  <div className="panel mt-2">
                     {nlPreview.targets.slice(0, 20).map((b) => (
                       <div key={b.id} className="row !py-1.5 text-xs">
                         <span className="min-w-0 flex-1">
@@ -546,7 +546,7 @@ export function RulesPage() {
             </div>
           )}
           {showPreview && plans.length > 0 && (
-            <div className="panel mt-3 max-h-64 overflow-auto">
+            <div className="panel mt-3">
               {plans.slice(0, 20).map((p) => (
                 <div key={`${p.bookmark.id}-${p.tag ?? ''}-${p.folder ?? ''}`} className="row !py-2 text-sm">
                   <span className="min-w-0 flex-1">

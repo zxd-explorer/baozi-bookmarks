@@ -158,7 +158,7 @@ export function SettingsPage() {
             const ignored = Object.entries(meta).filter(([, e]) => e.ignored);
             if (ignored.length === 0) return <p className="text-sm text-[var(--text-3)]">没有忽略的链接</p>;
             return (
-              <div className="panel max-h-56 overflow-auto">
+              <div className="panel">
                 {ignored.map(([key]) => (
                   <div key={key} className="row">
                     <span className="truncate text-sm">{key}</span>

@@ -615,7 +615,7 @@ export function ScanPage() {
                       <summary className="cursor-pointer text-sm text-[var(--text-2)]">
                         正常 {normalItems.length} 条，已跳过 {byStatus.skipped.length} 条
                       </summary>
-                      <div className="panel mt-3 max-h-64 overflow-auto">
+                      <div className="panel mt-3">
                         {normalItems.slice(0, 100).map((b) => (
                           <div key={b.id} className="row !py-1.5 text-xs">
                             <span className="min-w-0 flex-1">
