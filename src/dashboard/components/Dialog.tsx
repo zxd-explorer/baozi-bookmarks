@@ -4,11 +4,13 @@ export function Dialog({
   open,
   onClose,
   label,
+  className,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   label: string;
+  className?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -23,7 +25,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={`dialog ${className ?? ''}`}
       aria-label={label}
       onClose={onClose}
       onClick={(e) => {
