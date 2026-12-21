@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowRight, Award, Bookmark, Check, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { Activity, ArrowRight, Award, Bookmark, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { computeOverviewData } from '../../core/overview';
@@ -56,6 +56,12 @@ export function Overview() {
   ];
 
   const totalPending = data.broken + data.dup + data.empty + data.ov.unclassified + data.redirected + data.needsReview;
+  const allSteps = [
+    { label: '扫描失效链接', done: data.unscanned === 0, count: data.unscanned, route: 'scan' as const },
+    { label: '清理重复与空文件夹', done: data.dup === 0 && data.empty === 0, count: data.dup + data.empty, route: 'folders' as const },
+    { label: '给书签打标签', done: data.ov.unclassified === 0, count: data.ov.unclassified, route: 'tags' as const },
+  ];
+  const pendingSteps = allSteps.filter((s) => !s.done);
   const scoreColor = data.ov.score >= 80 ? 'var(--ok)' : data.ov.score >= 50 ? 'var(--warn)' : 'var(--danger)';
   const scoreLabel = data.ov.score >= 80 ? '良好' : data.ov.score >= 50 ? '一般' : '较差';
   const scannedPct = data.ov.bookmarkCount > 0 ? Math.round(((data.ov.bookmarkCount - data.unscanned) / data.ov.bookmarkCount) * 100) : 0;
@@ -189,26 +195,20 @@ export function Overview() {
       </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
-        {data.ov.bookmarkCount > 0 && (totalPending > 0 || data.unscanned > 0) && (
+        {data.ov.bookmarkCount > 0 && pendingSteps.length > 0 && (
           <div className="card">
             <div className="card-body">
               <div className="mini-steps">
-                {[
-                  { label: '扫描失效链接', done: data.unscanned === 0, route: 'scan' as const },
-                  { label: '清理重复与空文件夹', done: data.dup === 0 && data.empty === 0, route: 'folders' as const },
-                  { label: '给书签打标签', done: data.ov.unclassified === 0, route: 'tags' as const },
-                ].map((s, i) => (
+                {pendingSteps.map((s, i) => (
                   <span key={s.label} className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      className="mini-step"
-                      style={{ color: s.done ? 'var(--ok)' : undefined }}
-                      onClick={() => setRoute(s.route)}
-                    >
-                      {s.done ? <Check size={13} strokeWidth={2} aria-hidden /> : <span className="tabular-nums">{i + 1}</span>}
+                    <button type="button" className="mini-step" onClick={() => setRoute(s.route)}>
+                      <span className="tabular-nums">{i + 1}</span>
                       {s.label}
+                      {s.count > 0 && <span className="tabular-nums text-[var(--text-3)]">{s.count}</span>}
                     </button>
-                    {i < 2 && <ArrowRight size={14} strokeWidth={1.75} className="text-[var(--text-3)]" aria-hidden />}
+                    {i < pendingSteps.length - 1 && (
+                      <ArrowRight size={14} strokeWidth={1.75} className="text-[var(--text-3)]" aria-hidden />
+                    )}
                   </span>
                 ))}
               </div>
@@ -248,17 +248,6 @@ export function Overview() {
               <span>空文件夹 {data.empty}</span>
               <span>未归类 {data.ov.unclassified}</span>
             </div>
-            {!noBookmarks && (
-              <details className="mt-2 text-xs text-[var(--text-3)]">
-                <summary className="cursor-pointer">扣分明细</summary>
-                <ul className="mt-1 space-y-0.5">
-                  <li>失效 {data.broken} 条 × 3 = -{data.broken * 3}</li>
-                  <li>重复 {data.dup} 条 × 2 = -{data.dup * 2}</li>
-                  <li>空文件夹 {data.empty} 个 × 1 = -{data.empty}</li>
-                  <li>未归类 {data.ov.unclassified} 条 × 1 = -{data.ov.unclassified}</li>
-                </ul>
-              </details>
-            )}
           </div>
           <div className="stat-tile">
             <Bookmark size={46} strokeWidth={1.25} className="watermark" aria-hidden />
@@ -349,6 +338,34 @@ export function Overview() {
             )}
           </div>
         </section>
+
+        {!noBookmarks && (
+          <section className="card">
+            <div className="card-body !py-3">
+              <details>
+                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-3)]">
+                  <span className="text-sm font-semibold text-[var(--text)]">扣分明细</span>
+                  <span>共扣 {100 - data.ov.score} 分</span>
+                </summary>
+                <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    { label: '失效链接', count: data.broken, unit: '条', weight: 3 },
+                    { label: '重复书签', count: data.dup, unit: '条', weight: 2 },
+                    { label: '空文件夹', count: data.empty, unit: '个', weight: 1 },
+                    { label: '未归类', count: data.ov.unclassified, unit: '条', weight: 1 },
+                  ].map((it) => (
+                    <div key={it.label} className="panel flex items-center justify-between px-3 py-2">
+                      <span className="text-[var(--text-2)]">{it.label}</span>
+                      <span className="tabular-nums text-[var(--text-3)]">
+                        {it.count} {it.unit} × {it.weight} = <b className="text-[var(--text)]">-{it.count * it.weight}</b>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            </div>
+          </section>
+        )}
 
         {data.unscanned > 0 && (
           <button type="button" onClick={() => setRoute('scan')} className="card text-left transition-colors hover:bg-[var(--sub)]">
