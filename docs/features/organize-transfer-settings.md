@@ -28,7 +28,7 @@
 
 ## 设置
 - AI：预设、baseUrl、apiKey、model、privacy、reasoningEffort、测试连接。
-- 恢复出厂设置：确认后 `clearAllStored()` 清空 `chrome.storage.local` 与 `sync` 中所有 `baozi.*` 键（书签本身不动），重置内存 store（settings/meta/ops/audit/rules/smartFolders/snapshots/visits）并重新 `load()`；`ui.onboarded` 回到 false，会重新出现新手引导。
+- 恢复出厂设置：确认后先 `useScanStore.cancel()` 停止扫描，再 `clearAllStored()` 清空 `chrome.storage.local` / `sync` / `session` 中所有 `baozi.*` 键（书签本身不动），重置内存 store，然后 `location.hash = #/overview` + `location.reload()`，等同新装插件：存储为空、设置回落默认值、`ui.onboarded` 为 false 所以新手引导自动弹出。
 - 扫描：并发 1–16、超时 ≥1000ms。
 - 外观：暗色、重新看引导。
 - 存 `baozi.settings`；加载时与 `DEFAULT_SETTINGS` 深合并。

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useScanStore } from '../store/scan';
 import { STORAGE_KEYS, clearAllStored, setStored } from '../../core/storage';
 import { DEFAULT_SETTINGS } from '../../core/types';
 import { PageHeader } from '../components/PageHeader';
@@ -25,6 +26,9 @@ export function SettingsPage() {
 
   const resetAll = () => {
     void (async () => {
+      useScanStore.getState().cancel();
+      // cancel() 内部的 setStored 是异步的，让它在清理前先写完
+      await new Promise((r) => setTimeout(r, 0));
       await clearAllStored();
       useAppStore.setState({
         settings: DEFAULT_SETTINGS,
@@ -37,11 +41,13 @@ export function SettingsPage() {
         visits: {},
         lastVisit: {},
         historyLoaded: false,
+        loaded: false,
       });
-      useUiStore.setState({ organizeTurns: [], toasts: [] });
+      useUiStore.setState({ organizeTurns: [], toasts: [], confirm: null, paletteOpen: false, bookmarkFilter: null });
       useUiStore.getState().resetOrganizeDraft();
-      await useAppStore.getState().load();
-      pushToast('已恢复出厂设置');
+      // 整页重载，等同新装插件：路由回到默认、内存状态全部重来、新手引导会出现
+      location.hash = '#/overview';
+      location.reload();
     })();
   };
 

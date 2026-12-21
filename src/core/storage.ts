@@ -85,4 +85,14 @@ export async function clearAllStored(): Promise<void> {
       // 同上
     }
   }
+  try {
+    const session = (globalThis.chrome as { storage?: { session?: { get: (k: null) => Promise<Record<string, unknown>>; remove: (k: string[]) => Promise<void> } } }).storage?.session;
+    if (session) {
+      const all = await session.get(null);
+      const keys = Object.keys(all).filter((k) => k.startsWith('baozi.'));
+      if (keys.length > 0) await session.remove(keys);
+    }
+  } catch {
+    // session 存储并非所有环境都有
+  }
 }
