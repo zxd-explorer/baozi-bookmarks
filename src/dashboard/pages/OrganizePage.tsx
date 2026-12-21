@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore, type OrganizeTurn } from '../store/ui';
 import { REASONING_EFFORTS, callChat, type ReasoningEffort } from '../../core/ai/providers';
@@ -13,10 +13,11 @@ import {
   fillUnassigned,
   mergePlanPath,
   movePlanBookmark,
+  movePlanBookmarkOrder,
+  movePlanRow,
   parseAssignments,
   parseTaxonomy,
   planFromAssignments,
-  projectPlan,
   removePlanPath,
   renamePlanPath,
   sampleForTaxonomy,
@@ -77,15 +78,11 @@ export function OrganizePage() {
   const setScopeId = (v: string) => setDraft({ scopeId: v });
   const generatedDepth = draft.generatedDepth;
   const setGeneratedDepth = (d: 1 | 2 | 3) => setDraft({ generatedDepth: d });
-  const viewDepth = draft.viewDepth;
-  const setViewDepth = (d: 1 | 2 | 3) => setDraft({ viewDepth: d });
   const taxonomy = draft.taxonomy as TaxonomyNode[] | null;
   const setTaxonomy = (v: TaxonomyNode[] | null) => setDraft({ taxonomy: v });
   const rows = draft.rows;
   const setRows = (v: PlanRow[] | null | ((prev: PlanRow[] | null) => PlanRow[] | null)) =>
     setDraft({ rows: typeof v === 'function' ? v(draft.rows) : v });
-  const depthNote = draft.depthNote;
-  const setDepthNote = (v: string | null) => setDraft({ depthNote: v });
   const aiRootAction = draft.aiRootAction;
   const setAiRootAction = (v: 'new' | 'merge') => setDraft({ aiRootAction: v });
   const pendingDeletes = draft.pendingDeletes;
@@ -119,8 +116,7 @@ export function OrganizePage() {
   const tooBig = fullTokens > ORGANIZE_TOKEN_BUDGET;
 
   const bookmarksById = useMemo(() => index.bookmarksById, [index]);
-  const projected = useMemo(() => (rows ? projectPlan(rows, viewDepth) : null), [rows, viewDepth]);
-  const viewRows = projected?.rows ?? [];
+  const viewRows = rows ?? [];
   const coverage = useMemo(
     () => coverageOf(viewRows, scopeBookmarks.map((b) => b.id)),
     [viewRows, scopeBookmarks],
@@ -165,14 +161,6 @@ export function OrganizePage() {
     clearTurns();
   };
 
-  const applyDepthToPlan = (nextDepth: 1 | 2 | 3) => {
-    setViewDepth(nextDepth);
-    if (!rows) return;
-    const proj = projectPlan(rows, nextDepth);
-    setRows(proj.rows);
-    setDepthNote(proj.lifted > 0 ? `已按 ${nextDepth} 层压平，上提 ${proj.lifted} 条书签` : null);
-  };
-
   const propose = async () => {
     if (!(await ensureAiReady(settings, pushToast))) return;
     if (scopeBookmarks.length === 0) {
@@ -185,7 +173,6 @@ export function OrganizePage() {
     const controller = new AbortController();
     abortRef.current = controller;
     const depth = generatedDepth;
-    setViewDepth(depth);
     try {
       if (!tooBig) {
         const prompt = fullPrompt;
@@ -277,7 +264,7 @@ export function OrganizePage() {
       '当前分类方案：',
       JSON.stringify(rows),
       `分类路径：${paths.join('；')}`,
-      `请按用户要求调整（只调整分类结构，最多 ${viewDepth} 层，不要新增书签 id）：${refineText}`,
+      `请按用户要求调整（只调整分类结构，最多 ${generatedDepth} 层，不要新增书签 id）：${refineText}`,
       '只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。',
     ].join('\n');
     const turn = pushTurn({ prompt, reply: '' });
@@ -286,7 +273,7 @@ export function OrganizePage() {
         appendTurnRef.current(turn, chunk),
       );
       const allowed = new Set(scopeBookmarks.map((b) => b.id));
-      const nodes = parseTaxonomy(content, allowed, viewDepth);
+      const nodes = parseTaxonomy(content, allowed, generatedDepth);
       if (nodes.length === 0) {
         patchTurn(turn, { reply: content, summary: '没有解析出可用方案' });
         pushToast('AI 没有返回可用方案，换个说法试试');
@@ -489,11 +476,7 @@ export function OrganizePage() {
                 role="tab"
                 aria-selected={generatedDepth === d}
                 disabled={busy}
-                onClick={() => {
-                  setGeneratedDepth(d);
-                  if (rows) applyDepthToPlan(d);
-                  else setViewDepth(d);
-                }}
+                onClick={() => setGeneratedDepth(d)}
                 title={d === 1 ? '只分大类' : d === 2 ? '大类 + 小类' : '大类 + 小类 + 细分'}
               >
                 {d === 1 ? '一级' : d === 2 ? '二级' : '三级'}
@@ -558,28 +541,30 @@ export function OrganizePage() {
             }
           >
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="badge badge-ok">已归类 {coverage.classified} / {scopeBookmarks.length}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="badge badge-ok shrink-0">已归类 {coverage.classified} / {scopeBookmarks.length}</span>
                 {coverage.unclassified.length > 0 && (
                   <button
                     type="button"
-                    className="badge"
+                    className="badge shrink-0"
                     style={{ color: 'var(--warn)', border: '1px solid var(--amber)' }}
                     onClick={() => setShowUncovered((v) => !v)}
                   >
                     未归类 {coverage.unclassified.length} 条 {showUncovered ? '收起' : '查看'}
                   </button>
                 )}
-                {projected && projected.lifted > 0 && (
-                  <span className="badge" style={{ color: 'var(--warn)', border: '1px solid var(--amber)' }}>
-                    已按 {viewDepth} 层压平，上提 {projected.lifted} 条
-                  </span>
-                )}
-                {depthNote && (
-                  <span className="badge" style={{ color: 'var(--warn)', border: '1px solid var(--amber)' }}>
-                    {depthNote}
-                  </span>
-                )}
+                <input
+                  className="input ml-auto !min-h-8 min-w-0 flex-1 basis-48 text-xs sm:max-w-sm"
+                  placeholder="不满意？输入调整要求，例如：把设计合并到工具"
+                  value={refineText}
+                  onChange={(e) => setRefineText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && refineText.trim() && !busy) void refine();
+                  }}
+                />
+                <button type="button" className="btn btn-sm shrink-0" disabled={busy || !refineText.trim()} onClick={() => void refine()}>
+                  {busy ? '调整中…' : '让 AI 调整'}
+                </button>
               </div>
               {showUncovered && uncovered.length > 0 && (
                 <div className="panel max-h-40 overflow-auto p-2 text-xs">
@@ -591,31 +576,6 @@ export function OrganizePage() {
                   {uncovered.length > 50 && <div className="text-[var(--text-3)]">…另有 {uncovered.length - 50} 条</div>}
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="tab-strip" role="tablist" aria-label="预览层数">
-                  {([1, 2, 3] as const).map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      role="tab"
-                      aria-selected={viewDepth === d}
-                      disabled={busy}
-                      onClick={() => applyDepthToPlan(d)}
-                    >
-                      {d} 层
-                    </button>
-                  ))}
-                </div>
-                <input
-                  className="input max-w-72"
-                  placeholder="不满意？输入调整要求，例如：把设计合并到工具"
-                  value={refineText}
-                  onChange={(e) => setRefineText(e.target.value)}
-                />
-                <button type="button" className="btn btn-sm" disabled={busy || !refineText.trim()} onClick={() => void refine()}>
-                  {busy ? '调整中…' : '让 AI 调整'}
-                </button>
-              </div>
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
                 <div className="panel p-2">
                   <div className="mb-1 flex items-center justify-between px-2 py-1 text-xs text-[var(--text-3)]">
@@ -625,21 +585,43 @@ export function OrganizePage() {
                   <div className="max-h-[360px] space-y-1 overflow-auto pr-1">
                     {(showAll ? groupedPreview : groupedPreview.slice(0, 20)).map((g) => (
                       <div key={g.root}>
-                        <button
-                          type="button"
-                          className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--sub)]"
-                          style={{
-                            background: activePath === g.root ? 'var(--accent-soft)' : undefined,
-                            color: activePath?.startsWith(g.root) ? 'var(--accent-ink)' : 'var(--text)',
-                          }}
-                          onClick={() => setSelectedPath(g.rows[0]?.path ?? g.root)}
-                        >
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-semibold">{g.root}</span>
-                            {g.children > 0 && <span className="shrink-0 text-[10px] text-[var(--text-3)]">{g.children} 个子类</span>}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--sub)]"
+                            style={{
+                              background: activePath === g.root ? 'var(--accent-soft)' : undefined,
+                              color: activePath?.startsWith(g.root) ? 'var(--accent-ink)' : 'var(--text)',
+                            }}
+                            onClick={() => setSelectedPath(g.rows[0]?.path ?? g.root)}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate font-semibold">{g.root}</span>
+                              {g.children > 0 && <span className="shrink-0 text-[10px] text-[var(--text-3)]">{g.children} 个子类</span>}
+                            </span>
+                            <span className="shrink-0 tabular-nums text-xs text-[var(--text-3)]">{g.count}</span>
+                          </button>
+                          <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                            <button
+                              type="button"
+                              className="icon-btn !h-6 !w-6"
+                              aria-label={`上移 ${g.root}`}
+                              title="上移"
+                              onClick={() => rows && setRows(movePlanRow(rows, g.root, -1))}
+                            >
+                              <ArrowUp size={12} strokeWidth={1.75} aria-hidden />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn !h-6 !w-6"
+                              aria-label={`下移 ${g.root}`}
+                              title="下移"
+                              onClick={() => rows && setRows(movePlanRow(rows, g.root, 1))}
+                            >
+                              <ArrowDown size={12} strokeWidth={1.75} aria-hidden />
+                            </button>
                           </span>
-                          <span className="shrink-0 tabular-nums text-xs text-[var(--text-3)]">{g.count}</span>
-                        </button>
+                        </div>
                         <div className="ml-3 border-l pl-2" style={{ borderColor: 'var(--border)' }}>
                           {g.rows.map((r) => (
                             <div
@@ -685,6 +667,24 @@ export function OrganizePage() {
                                   </button>
                                   <span className="shrink-0 tabular-nums text-[var(--text-3)]">{r.bookmarkIds.length}</span>
                                   <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                                    <button
+                                      type="button"
+                                      className="icon-btn !h-6 !w-6"
+                                      aria-label={`上移 ${r.path}`}
+                                      title="上移"
+                                      onClick={() => rows && setRows(movePlanRow(rows, r.path, -1))}
+                                    >
+                                      <ArrowUp size={12} strokeWidth={1.75} aria-hidden />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="icon-btn !h-6 !w-6"
+                                      aria-label={`下移 ${r.path}`}
+                                      title="下移"
+                                      onClick={() => rows && setRows(movePlanRow(rows, r.path, 1))}
+                                    >
+                                      <ArrowDown size={12} strokeWidth={1.75} aria-hidden />
+                                    </button>
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
@@ -770,6 +770,26 @@ export function OrganizePage() {
                   <div className="max-h-[360px] space-y-0.5 overflow-auto">
                     {selectedBookmarks.map((b) => (
                       <div key={b.id} className="group flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-[var(--sub)]">
+                        <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                          <button
+                            type="button"
+                            className="icon-btn !h-6 !w-6"
+                            aria-label={`上移书签 ${b.title || b.url}`}
+                            title="上移"
+                            onClick={() => rows && activePath && setRows(movePlanBookmarkOrder(rows, activePath, b.id, -1))}
+                          >
+                            <ArrowUp size={12} strokeWidth={1.75} aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn !h-6 !w-6"
+                            aria-label={`下移书签 ${b.title || b.url}`}
+                            title="下移"
+                            onClick={() => rows && activePath && setRows(movePlanBookmarkOrder(rows, activePath, b.id, 1))}
+                          >
+                            <ArrowDown size={12} strokeWidth={1.75} aria-hidden />
+                          </button>
+                        </span>
                         <Favicon url={b.url} size={14} />
                         <span className="min-w-0 flex-1 truncate">{b.title || b.url}</span>
                         <span className="hidden shrink-0 max-w-32 truncate text-[var(--text-3)] sm:block">

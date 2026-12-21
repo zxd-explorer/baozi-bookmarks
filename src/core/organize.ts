@@ -351,3 +351,60 @@ export function movePlanBookmark(rows: PlanRow[], bookmarkId: string, toPath: st
   if (!moved) return rows;
   return out.filter((r) => r.bookmarkIds.length > 0 || r.path === toPath);
 }
+
+/** 上移/下移一个分类块：path 可为大类名或完整子路径；大类连同所有子路径整体移动。 */
+export function movePlanRow(rows: PlanRow[], path: string, dir: -1 | 1): PlanRow[] {
+  const targetParts = path.split('/');
+  const parent = targetParts.slice(0, -1).join('/');
+  const depth = targetParts.length;
+  const blockKey = (r: PlanRow): string => {
+    const p = r.path.split('/');
+    return parent === '' ? p[0] : p.slice(0, depth).join('/');
+  };
+  const inLevel = (r: PlanRow): boolean => {
+    const p = r.path.split('/');
+    if (parent === '') return p.length >= 1;
+    return p.length >= depth && p.slice(0, depth - 1).join('/') === parent;
+  };
+  // 找到目标块：精确路径，或作为前缀包含在子路径里的大类
+  const key = blockKey({ path, bookmarkIds: [] });
+  const isMine = (r: PlanRow): boolean => blockKey(r) === key;
+  if (!rows.some(isMine)) return rows;
+  const blocks: string[] = [];
+  for (const r of rows) {
+    if (!inLevel(r)) continue;
+    // 只收集同级块：父路径相同、且路径段数不小于 depth
+    const k = blockKey(r);
+    if (!blocks.includes(k)) blocks.push(k);
+  }
+  const pos = blocks.indexOf(key);
+  const otherPos = pos + dir;
+  if (pos < 0 || otherPos < 0 || otherPos >= blocks.length) return rows;
+  const otherKey = blocks[otherPos];
+  const isOther = (r: PlanRow): boolean => blockKey(r) === otherKey;
+  const firstMine = rows.findIndex(isMine);
+  const firstOther = rows.findIndex(isOther);
+  if (firstMine < 0 || firstOther < 0 || firstMine === firstOther) return rows;
+  const mineItems = rows.filter(isMine);
+  const otherItems = rows.filter(isOther);
+  const lo = Math.min(firstMine, firstOther);
+  const hi = Math.max(firstMine, firstOther);
+  const head = rows.slice(0, lo);
+  const tail = rows.slice(hi + 1);
+  const middle = rows.filter((r, i) => i > lo && i < hi && !isMine(r) && !isOther(r));
+  if (firstMine < firstOther) return [...head, ...otherItems, ...middle, ...mineItems, ...tail];
+  return [...head, ...mineItems, ...middle, ...otherItems, ...tail];
+}
+
+/** 在某分类内上移/下移一条书签。 */
+export function movePlanBookmarkOrder(rows: PlanRow[], path: string, bookmarkId: string, dir: -1 | 1): PlanRow[] {
+  const row = rows.find((r) => r.path === path);
+  if (!row) return rows;
+  const idx = row.bookmarkIds.indexOf(bookmarkId);
+  if (idx < 0) return rows;
+  const next = idx + dir;
+  if (next < 0 || next >= row.bookmarkIds.length) return rows;
+  const ids = [...row.bookmarkIds];
+  [ids[idx], ids[next]] = [ids[next], ids[idx]];
+  return rows.map((r) => (r.path === path ? { path: r.path, bookmarkIds: ids } : r));
+}

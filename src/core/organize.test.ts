@@ -14,6 +14,8 @@ import {
   planFromAssignments,
   projectPlan,
   movePlanBookmark,
+  movePlanBookmarkOrder,
+  movePlanRow,
   removePlanPath,
   renamePlanPath,
   sampleForTaxonomy,
@@ -131,5 +133,66 @@ describe('organize core', () => {
       { path: '工具', bookmarkIds: ['3', '2'] },
     ]);
     expect(movePlanBookmark(rows, '2', '不存在')).toBe(rows);
+    expect(movePlanRow([...rows, { path: '设计', bookmarkIds: ['4'] }], '设计', -1)).toEqual([
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '编程/前端', bookmarkIds: ['2'] },
+      { path: '设计', bookmarkIds: ['4'] },
+      { path: '工具', bookmarkIds: ['3'] },
+    ]);
+    expect(movePlanRow([...rows, { path: '设计', bookmarkIds: ['4'] }], '设计', 1)).toEqual([
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '编程/前端', bookmarkIds: ['2'] },
+      { path: '工具', bookmarkIds: ['3'] },
+      { path: '设计', bookmarkIds: ['4'] },
+    ]);
+    expect(movePlanRow(rows, '编程', -1)).toEqual(rows);
+    const noParents: PlanRow[] = [
+      { path: '文档与设计/办公文档', bookmarkIds: ['1'] },
+      { path: '文档与设计/绘图与PDF', bookmarkIds: ['2'] },
+      { path: '网络与软件/浏览器扩展', bookmarkIds: ['3'] },
+      { path: '其他', bookmarkIds: ['4'] },
+    ];
+    expect(movePlanRow(noParents, '其他', -1).map((r) => r.path)).toEqual([
+      '文档与设计/办公文档',
+      '文档与设计/绘图与PDF',
+      '其他',
+      '网络与软件/浏览器扩展',
+    ]);
+    expect(movePlanRow(noParents, '网络与软件', 1).map((r) => r.path)).toEqual([
+      '文档与设计/办公文档',
+      '文档与设计/绘图与PDF',
+      '其他',
+      '网络与软件/浏览器扩展',
+    ]);
+    const nested: PlanRow[] = [
+      { path: '文档', bookmarkIds: [] },
+      { path: '文档/办公', bookmarkIds: ['1'] },
+      { path: '文档/PDF', bookmarkIds: ['2'] },
+      { path: '网络', bookmarkIds: [] },
+      { path: '网络/扩展', bookmarkIds: ['3'] },
+      { path: '其他', bookmarkIds: ['4'] },
+    ];
+    expect(movePlanRow(nested, '其他', -1)).toEqual([
+      { path: '文档', bookmarkIds: [] },
+      { path: '文档/办公', bookmarkIds: ['1'] },
+      { path: '文档/PDF', bookmarkIds: ['2'] },
+      { path: '其他', bookmarkIds: ['4'] },
+      { path: '网络', bookmarkIds: [] },
+      { path: '网络/扩展', bookmarkIds: ['3'] },
+    ]);
+    expect(movePlanRow(nested, '文档/PDF', -1)).toEqual([
+      { path: '文档', bookmarkIds: [] },
+      { path: '文档/PDF', bookmarkIds: ['2'] },
+      { path: '文档/办公', bookmarkIds: ['1'] },
+      { path: '网络', bookmarkIds: [] },
+      { path: '网络/扩展', bookmarkIds: ['3'] },
+      { path: '其他', bookmarkIds: ['4'] },
+    ]);
+    expect(movePlanBookmarkOrder(rows, '工具', '3', -1)).toEqual(rows);
+    expect(
+      movePlanBookmarkOrder([
+        { path: '工具', bookmarkIds: ['3', '4'] },
+      ], '工具', '4', -1),
+    ).toEqual([{ path: '工具', bookmarkIds: ['4', '3'] }]);
   });
 });
