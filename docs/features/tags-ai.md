@@ -12,7 +12,7 @@
 ## 智能整理
 - 输入：所选范围内书签（去内网地址），不设 300 条上限；可选择分类层级 1/2/3（默认 2）。
 - 提示词：`buildOrganizePrompt`；隐私开关开时只发 `id | 标题 | 域名`，关时发完整网址。
-- 预算与分批：用 `estimateTokens` 估算，超过 `ORGANIZE_TOKEN_BUDGET=30000` 时走两阶段：先抽样 100 条设计分类树（`buildTaxonomyPrompt` / `parseTaxonomy`），再按每批 200 条分配（`buildAssignPrompt` / `parseAssignments`），分配结果受限在已有路径内，输出 `{id,path}`。
+- 预算与分批：`breakdownPromptTokens` 分别估算「指令（前 4 行）」与「书签内容（清单行）」的 token（中文 1 字≈1 token、其余 4 字符≈1 token），界面显示「指令约 X + 书签 N 条约 Y = 共 Z tokens」；超过 `ORGANIZE_TOKEN_BUDGET=30000` 时走两阶段：先抽样 100 条设计分类树（`buildTaxonomyPrompt` / `parseTaxonomy`），再按每批 200 条分配（`buildAssignPrompt` / `parseAssignments`），分配结果受限在已有路径内，输出 `{id,path}`。
 - 输出：`parseTaxonomy` 解析 `{folders:[...]}`，只保留已知 bookmarkId、去重、一级最多 6 个、深度不超过所选层数；`parseAssignments` 丢弃未知 id 和不存在的路径。
 - 覆盖率与兜底：`fillUnassigned` 把未归类书签按标题/网址匹配已有分类名，不匹配的归入「其他」；预览显示「已归类 X / Y」与未归类列表，已归类为 0 时禁用确认。
 

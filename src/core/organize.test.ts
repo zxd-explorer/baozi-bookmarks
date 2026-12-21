@@ -6,6 +6,7 @@ import {
   buildOrganizePrompt,
   buildTaxonomyPrompt,
   coverageOf,
+  breakdownPromptTokens,
   estimateTokens,
   fillUnassigned,
   mergePlanPath,
@@ -41,6 +42,10 @@ describe('organize core', () => {
   it('estimates tokens and builds compact / full bookmark lines', () => {
     expect(estimateTokens('hello')).toBeGreaterThan(0);
     expect(estimateTokens('中文测试')).toBe(4);
+    const bd = breakdownPromptTokens(buildOrganizePrompt([bm('1', 'https://example.com/a')], true, 2));
+    expect(bd.bookmarks).toBe(1);
+    expect(bd.total).toBe(bd.instruction + bd.content);
+    expect(bd.content).toBeGreaterThan(0);
     expect(bookmarkLine({ id: '1', title: 'T', url: 'https://github.com/a/b?x=1' }, true)).toBe('1 | T | github.com');
     expect(bookmarkLine({ id: '1', title: 'T', url: 'https://github.com/a/b?x=1' }, false)).toBe('1 | T | https://github.com/a/b?x=1');
   });

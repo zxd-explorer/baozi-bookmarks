@@ -408,3 +408,20 @@ export function movePlanBookmarkOrder(rows: PlanRow[], path: string, bookmarkId:
   [ids[idx], ids[next]] = [ids[next], ids[idx]];
   return rows.map((r) => (r.path === path ? { path: r.path, bookmarkIds: ids } : r));
 }
+
+export interface PromptTokenBreakdown {
+  instruction: number;
+  content: number;
+  total: number;
+  bookmarks: number;
+}
+
+/** 拆分 prompt 的 token：指令（前 4 行）与书签内容（其余）分别估算。 */
+export function breakdownPromptTokens(prompt: string): PromptTokenBreakdown {
+  const lines = prompt.split('\n');
+  const header = lines.slice(0, 4).join('\n');
+  const body = lines.slice(4).join('\n').trim();
+  const instruction = estimateTokens(header);
+  const content = body ? estimateTokens(body) : 0;
+  return { instruction, content, total: instruction + content, bookmarks: body ? body.split('\n').filter(Boolean).length : 0 };
+}

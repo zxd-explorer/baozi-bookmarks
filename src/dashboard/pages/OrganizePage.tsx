@@ -9,7 +9,7 @@ import {
   buildOrganizePrompt,
   buildTaxonomyPrompt,
   coverageOf,
-  estimateTokens,
+  breakdownPromptTokens,
   fillUnassigned,
   mergePlanPath,
   movePlanBookmark,
@@ -111,7 +111,8 @@ export function OrganizePage() {
     () => buildOrganizePrompt(scopeBookmarks, settings.ai.privacy, generatedDepth),
     [scopeBookmarks, settings.ai.privacy, generatedDepth],
   );
-  const fullTokens = useMemo(() => estimateTokens(fullPrompt), [fullPrompt]);
+  const tokenInfo = useMemo(() => breakdownPromptTokens(fullPrompt), [fullPrompt]);
+  const fullTokens = tokenInfo.total;
   const batches = Math.ceil(fullTokens / ORGANIZE_TOKEN_BUDGET);
   const tooBig = fullTokens > ORGANIZE_TOKEN_BUDGET;
 
@@ -505,10 +506,10 @@ export function OrganizePage() {
             ))}
           </div>
         </div>
-        <span className="text-xs text-[var(--text-3)]">
-          {tooBig
-            ? `约 ${fullTokens.toLocaleString()} tokens，先抽样定分类再分 ${batches} 批`
-            : `约 ${fullTokens.toLocaleString()} tokens，一次发送`}
+        <span className="text-xs text-[var(--text-3)]" title="按字符粗估（中文 1 字≈1 token，英文 4 字符≈1 token）">
+          指令约 {tokenInfo.instruction.toLocaleString()} + 书签 {tokenInfo.bookmarks} 条约 {tokenInfo.content.toLocaleString()} = 共{' '}
+          {tokenInfo.total.toLocaleString()} tokens
+          {tooBig ? `，分 ${batches} 批发送` : '，一次发送'}
         </span>
       </div>
     </Section>
