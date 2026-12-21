@@ -5,12 +5,12 @@
 ## 当前状态（2026-12-21）
 - 版本 `0.4.0`；`dist/` 可加载到 Edge 开发者模式测试。
 - 版本号规则（`AGENTS.md`）：`0.0.0`，加功能第二个数字 +1，修 bug 第三个数字 +1。
-- 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1021 条词典）。
+- 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1090 条词典）。
 - `npm test` 8 文件 / 103 项通过，`npm run typecheck`、`npm run build` 通过；构建产物 JS 约 169.79KB gzip + CSS 约 10.08KB gzip（预算 < 300KB）。
 - 核心基准 10k：`flattenTree` ~105ms、`computeTaskCounts` ~9ms、`computeOverviewData` ~3.4ms、`searchText` ~10.9ms、`planUrlCleanup` ~52.9ms、`groupTimeline` ~5.1ms、`computeHabits` ~16.2ms、`buildReport` ~7.3ms；UI 10k 历史基准切页 66–173ms、堆 6–7MB（最近未重跑）。
 - 文档收敛为 `handoff.md`（本文件）、`architecture.md`、`contracts.md` + `store/` 上架素材；不再保留 specs/plans/ADR/features 零散文档。
 - 真实扩展无头冒烟已通过；商店素材已按最终 UI 重拍：6 张 1280×800 截图 + 440×280 / 1400×560 宣传图。
-- 上传文件已整理到 `release/`：`baozi-bookmarks-v0.3.0.zip`、`privacy-policy.html`、`store-assets/`（含 logo-300.png）、`partner-center-copy.md`。
+- 上架素材统一在 `docs/store/`（`listing.md`、`partner-center-copy.md`、`privacy-policy.html`、`logo-300.png`、宣传图与 6 张截图）；`release/` 只放临时打包与隐私站嵌套仓库（已 gitignore），不再重复存放素材。
 
 ## 后续构想（仅记录，未开工）
 
