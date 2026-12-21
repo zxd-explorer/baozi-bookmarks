@@ -81,11 +81,12 @@ export function CommandPalette() {
   ].filter((a) => !text.trim() || a.label.includes(text.trim()));
 
   const entries = [
-    ...commands.map((c) => ({ kind: '页面' as const, label: c.label, hint: `#/${c.id}`, run: () => go(c.id) })),
-    ...actions.map((a) => ({ kind: '动作' as const, label: a.label, hint: a.hint, run: a.run })),
+    ...commands.map((c) => ({ kind: '页面' as const, label: c.label, sub: '', hint: `#/${c.id}`, run: () => go(c.id) })),
+    ...actions.map((a) => ({ kind: '动作' as const, label: a.label, sub: '', hint: a.hint, run: a.run })),
     ...results.map((b) => ({
       kind: '书签' as const,
       label: b.title || b.url,
+      sub: b.url,
       hint: b.folderPath,
       run: () => {
         void chrome.tabs.create({ url: b.url });
@@ -144,7 +145,10 @@ export function CommandPalette() {
                 className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm"
                 style={{ background: i === selected ? 'var(--sub)' : 'transparent' }}
               >
-                <span className="truncate">{entry.label}</span>
+                <span className="min-w-0">
+                  <span className="block truncate">{entry.label}</span>
+                  {entry.sub && <span className="block truncate text-xs text-[var(--text-3)]">{entry.sub}</span>}
+                </span>
                 <span className="shrink-0 text-xs text-[var(--text-3)]">{entry.hint}</span>
               </button>
             </div>

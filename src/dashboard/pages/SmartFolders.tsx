@@ -229,7 +229,12 @@ export function SmartFolders() {
                   <div className="panel max-h-48 overflow-auto">
                     {items.slice(0, 50).map((b) => (
                       <div key={b.id} className="row !py-2">
-                        <span className="truncate text-sm">{b.title || b.url}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm">{b.title || b.url}</div>
+                          <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
+                            {b.url}
+                          </div>
+                        </div>
                         <span className="shrink-0 text-xs text-[var(--text-3)]">{b.folderPath}</span>
                       </div>
                     ))}

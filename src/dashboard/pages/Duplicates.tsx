@@ -151,6 +151,9 @@ export function Duplicates() {
                 <div className="card-head">
                   <div className="min-w-0">
                     <h2 className="truncate text-sm font-semibold">{g.bookmarks[0].title || g.key}</h2>
+                    <p className="truncate text-xs text-[var(--text-3)]" title={g.bookmarks[0].url}>
+                      {g.bookmarks[0].url}
+                    </p>
                     <p className="mt-0.5 truncate text-xs text-[var(--text-3)]">
                       为什么说它重复：{explain.join('、')} · 推荐保留：{reason}
                     </p>

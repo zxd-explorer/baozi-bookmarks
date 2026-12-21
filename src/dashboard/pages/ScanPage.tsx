@@ -619,13 +619,19 @@ export function ScanPage() {
                       <div className="panel mt-3 max-h-64 overflow-auto">
                         {normalItems.slice(0, 100).map((b) => (
                           <div key={b.id} className="row !py-1.5 text-xs">
-                            <span className="truncate">{b.title || b.url}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate">{b.title || b.url}</span>
+                              <span className="block truncate text-[var(--text-3)]" title={b.url}>{b.url}</span>
+                            </span>
                             <span className="shrink-0 text-[var(--text-3)]">正常</span>
                           </div>
                         ))}
                         {byStatus.skipped.slice(0, 100).map((b) => (
                           <div key={b.id} className="row !py-1.5 text-xs">
-                            <span className="truncate">{b.title || b.url}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate">{b.title || b.url}</span>
+                              <span className="block truncate text-[var(--text-3)]" title={b.url}>{b.url}</span>
+                            </span>
                             <span className="shrink-0 text-[var(--text-3)]">{reasonLabel(liveMeta[b.urlKey]?.check?.reasonCode)}</span>
                           </div>
                         ))}

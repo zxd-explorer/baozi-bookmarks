@@ -328,6 +328,9 @@ export function Folders() {
                       <div key={mv.bookmark.id} className="row">
                         <span className="min-w-0">
                           <span className="block truncate text-sm">{mv.bookmark.title || mv.bookmark.url}</span>
+                          <span className="block truncate text-xs text-[var(--text-3)]" title={mv.bookmark.url}>
+                            {mv.bookmark.url}
+                          </span>
                           <span className="block truncate text-xs text-[var(--text-3)]">
                             {mv.bookmark.folderPath} → {target?.path ?? '最外层'}，将记标签：{mv.tag}
                           </span>

@@ -18,6 +18,7 @@ import type { FlatBookmark, MetaMap } from '../../core/types';
 
 interface TagPreviewRow {
   urlKey: string;
+  url: string;
   title: string;
   tags: string[];
   checked: boolean;
@@ -109,7 +110,7 @@ export function TagsPage() {
         for (const [idxStr, tags] of Object.entries(parsed)) {
           const b = batch[Number(idxStr) - 1];
           if (!b) continue;
-          rows.push({ urlKey: b.urlKey, title: b.title || b.url, tags, checked: true });
+          rows.push({ urlKey: b.urlKey, url: b.url, title: b.title || b.url, tags, checked: true });
         }
         setProgress({ done: Math.min(list.length, i + batchSize), total: list.length });
       }
@@ -402,7 +403,10 @@ export function TagsPage() {
                     }}
                     className="accent-[var(--accent)]"
                   />
-                  <span className="min-w-0 flex-1 truncate text-sm">{row.title}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{row.title}</span>
+                    <span className="block truncate text-xs text-[var(--text-3)]">{row.url}</span>
+                  </span>
                   <span className="flex shrink-0 gap-1">
                     {row.tags.map((t) => (
                       <span key={t} className={`tag-chip ${tagColorClass(t)}`}>
@@ -445,8 +449,11 @@ export function TagsPage() {
                     }}
                     className="accent-[var(--accent)]"
                   />
-                  <span className="min-w-0 flex-1 truncate text-sm text-[var(--text-3)] line-through">{row.oldTitle || row.bookmark.url}</span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{row.newTitle}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm text-[var(--text-3)] line-through">{row.oldTitle || row.bookmark.url}</div>
+                    <div className="truncate text-sm font-medium">{row.newTitle}</div>
+                    <div className="truncate text-xs text-[var(--text-3)]">{row.bookmark.url}</div>
+                  </div>
                 </label>
               ))}
             </div>
@@ -573,6 +580,9 @@ export function TagsPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium">{entry.alias || b.title || b.url}</div>
+                        <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
+                          {b.url}
+                        </div>
                         <div className="mt-0.5 truncate text-xs text-[var(--text-3)]">{b.folderPath || '根目录'}</div>
                         {entry.note && <div className="mt-1 truncate text-xs text-[var(--text-2)]">备注：{entry.note}</div>}
                       </div>

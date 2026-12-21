@@ -25,7 +25,7 @@ function webSearch(q: string) {
   }
 }
 
-function Tile({ b, mode, dead }: { b: FlatBookmark; mode: 'title' | 'title_domain' | 'title_url'; dead?: boolean }) {
+function Tile({ b, dead }: { b: FlatBookmark; dead?: boolean }) {
   return (
     <a
       href={b.url}
@@ -40,11 +40,7 @@ function Tile({ b, mode, dead }: { b: FlatBookmark; mode: 'title' | 'title_domai
           <span className="truncate text-sm font-medium">{b.title || b.url}</span>
           {dead && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-3)]" style={{ background: 'var(--sub)' }}>已失效</span>}
         </span>
-        {mode !== 'title' && (
-          <span className="block truncate text-xs text-[var(--text-3)]">
-            {mode === 'title_domain' ? b.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : b.url}
-          </span>
-        )}
+        <span className="block truncate text-xs text-[var(--text-3)]">{b.url}</span>
       </span>
     </a>
   );
@@ -53,14 +49,12 @@ function Tile({ b, mode, dead }: { b: FlatBookmark; mode: 'title' | 'title_domai
 export function LauncherPage() {
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
-  const settings = useAppStore((s) => s.settings);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
-  const mode = settings.ui.displayMode;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -114,7 +108,7 @@ export function LauncherPage() {
             </div>
             <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
               {results.map((b) => (
-                <Tile key={b.id} b={b} mode={mode} dead={isDead(b)} />
+                <Tile key={b.id} b={b} dead={isDead(b)} />
               ))}
             </div>
           </section>
@@ -133,7 +127,7 @@ export function LauncherPage() {
                   .sort((a, b) => Number(isDead(a)) - Number(isDead(b)))
                   .slice(0, 30)
                   .map((b) => (
-                    <Tile key={b.id} b={b} mode={mode} dead={isDead(b)} />
+                    <Tile key={b.id} b={b} dead={isDead(b)} />
                   ))}
                 {g.bookmarks.length > 30 && (
                   <span className="px-3 py-2 text-xs text-[var(--text-3)]">还有 {g.bookmarks.length - 30} 个未显示</span>

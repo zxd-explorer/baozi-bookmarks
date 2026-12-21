@@ -379,7 +379,12 @@ export function RulesPage() {
                   <div className="panel mt-2 max-h-40 overflow-auto">
                     {nlPreview.targets.slice(0, 20).map((b) => (
                       <div key={b.id} className="row !py-1.5 text-xs">
-                        <span className="truncate">{b.title || b.url}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{b.title || b.url}</span>
+                          <span className="block truncate text-[var(--text-3)]" title={b.url}>
+                            {b.url}
+                          </span>
+                        </span>
                         <span className="shrink-0 text-[var(--text-3)]">{b.folderPath}</span>
                       </div>
                     ))}
@@ -495,7 +500,12 @@ export function RulesPage() {
             <div className="panel mt-3 max-h-64 overflow-auto">
               {plans.slice(0, 20).map((p) => (
                 <div key={`${p.bookmark.id}-${p.tag ?? ''}-${p.folder ?? ''}`} className="row !py-2 text-sm">
-                  <span className="truncate">{p.bookmark.title || p.bookmark.url}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{p.bookmark.title || p.bookmark.url}</span>
+                    <span className="block truncate text-xs text-[var(--text-3)]" title={p.bookmark.url}>
+                      {p.bookmark.url}
+                    </span>
+                  </span>
                   <span className="shrink-0 text-xs text-[var(--text-3)]">
                     {p.tag ? `标签 ${p.tag}` : ''} {p.folder ? `移到 ${p.folder}` : ''}
                   </span>

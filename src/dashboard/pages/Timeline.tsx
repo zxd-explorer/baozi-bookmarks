@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { groupTimeline } from '../../core/timeline';
@@ -111,10 +112,15 @@ export function Timeline() {
               <Section key={g.key} title={g.label}>
                 <div className="space-y-1">
                   {g.bookmarks.slice(0, 20).map((b) => (
-                    <div key={b.id} className="flex items-center gap-3 text-sm">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--accent)' }} aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{b.title || b.url}</span>
-                      <span className="max-w-[40%] shrink-0 truncate text-xs text-[var(--text-3)]" title={b.folderPath}>
+                    <div key={b.id} className="flex items-start gap-3 text-sm">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--accent)' }} aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium">{b.title || b.url}</div>
+                        <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
+                          {b.url}
+                        </div>
+                      </div>
+                      <span className="max-w-[35%] shrink-0 truncate text-xs text-[var(--text-3)]" title={b.folderPath}>
                         {b.folderPath}
                       </span>
                     </div>
@@ -227,8 +233,26 @@ export function Timeline() {
                       <div className="panel max-h-72 overflow-auto">
                         {currentBucket.items.slice(0, 100).map((b) => (
                           <div key={b.id} className="row !py-2">
-                            <span className="min-w-0 truncate text-sm">{b.title || b.url}</span>
-                            <span className="shrink-0 text-xs text-[var(--text-3)]">{b.folderPath}</span>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm">{b.title || b.url}</div>
+                              <div className="truncate text-xs text-[var(--text-3)]" title={b.url}>
+                                {b.url}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="hidden max-w-40 truncate text-xs text-[var(--text-3)] sm:inline" title={b.folderPath}>
+                                {b.folderPath}
+                              </span>
+                              <button
+                                type="button"
+                                className="icon-btn !h-7 !w-7 hover:!text-[var(--danger)]"
+                                title="删除这条书签"
+                                aria-label={`删除 ${b.title || b.url}`}
+                                onClick={() => deleteDormant([b.id])}
+                              >
+                                <Trash2 size={13} role="presentation" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
