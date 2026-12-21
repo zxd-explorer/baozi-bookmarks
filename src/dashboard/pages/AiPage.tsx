@@ -82,7 +82,7 @@ export function AiPage() {
               <input
                 className="input"
                 value={settings.ai.model}
-                placeholder="例如 deepseek-chat"
+                placeholder="例如 deepseek-flash"
                 onChange={(e) => patchAi({ model: e.target.value })}
               />
             </label>

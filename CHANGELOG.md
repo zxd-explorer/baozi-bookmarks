@@ -17,7 +17,7 @@
 - 命令面板（Ctrl/Cmd+K）、顶部栏整理度与「开始扫描/暂停/继续」按钮、新手引导（三页分栏插画 + 步骤卡片 + 进度点）、浅色/深色/跟随系统、多设备同步
 - 拖拽：全部书签书签/文件夹拖动、书签导航书签拖到文件夹、规则拖动排序、标签与书签互拖打标签/合并
 - 成就/彩蛋：整理度首次达到 100 分解锁「完美出笼」徽章；左下角版本号连点 3 次弹出「你最早留下的书签」卡片（最早 5 条，含地址与日期）
-- AI 服务商预设新增 **OpenCode Go**（`https://opencode.ai/inference/go/openai/v1`，默认 `deepseek-v4.1-flash`，请求自动带 `x-opencode-session` 路由头）；AI 调用 120s 超时 + 中文 HTTP 错误提示，智能整理遵守脱敏开关并统一走就绪/权限检查，AI 页测试连接先校验必填项
+- AI 服务商预设新增 **OpenCode Go**（`https://opencode.ai/inference/go/openai/v1`，默认 `deepseek-v4.1-flash`，请求自动带 `x-opencode-session` 路由头）；AI 调用 120s 超时 + 中文 HTTP 错误提示，智能整理遵守脱敏开关并统一走就绪/权限检查，AI 页测试连接先校验必填项；预设默认模型按各家官方文档更新（DeepSeek `deepseek-flash`、Kimi `kimi-k3.1-pro`、智谱 `glm-4.7-flash`、MiniMax `MiniMax-M3`、阶跃 `step-5`）
 
 ### 安全与隐私
 - 本地优先：书签数据只存本机；AI 需自行配置服务商；发送前可去掉查询参数与登录信息；内网地址不发给 AI
