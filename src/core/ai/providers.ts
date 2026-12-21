@@ -173,6 +173,28 @@ export function parseNlCommand(text: string): NlCommand | null {
   }
 }
 
+const OPENCODE_SESSION_ID =
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `baozi-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+/** OpenCode Go 网关要求每条请求带上会话标识头，否则返回 400 MissingSessionID。 */
+export function aiRequestHeaders(baseUrl: string, apiKey: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+  };
+  try {
+    const u = new URL(baseUrl);
+    if (u.hostname === 'opencode.ai' && u.pathname.includes('/inference/go/')) {
+      headers['x-opencode-session'] = OPENCODE_SESSION_ID;
+    }
+  } catch {
+    // 非法地址交给调用方的 fetch 报错
+  }
+  return headers;
+}
+
 export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSignal): Promise<string> {
   if (!cfg.baseUrl) throw new Error('请填写 Base URL');
   if (!cfg.apiKey) throw new Error('请填写 API Key');
@@ -180,10 +202,7 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
   const base = cfg.baseUrl.replace(/\/+$/, '');
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${cfg.apiKey}`,
-    },
+    headers: aiRequestHeaders(cfg.baseUrl, cfg.apiKey),
     body: JSON.stringify({
       model: cfg.model,
       temperature: 0.2,

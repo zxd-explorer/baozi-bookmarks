@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS, getStored, setStored } from './storage';
 import { classifyError, classifyHttp, shouldSkipScan, statusLabel } from './scanner/classify';
-import { applyTags, aiEligible, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
+import { applyTags, aiEligible, aiRequestHeaders, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
 import { addSnapshot, mergeMetaOnRestore } from './snapshots';
 import { matchRule, planAllRules, planRule } from './rules';
@@ -119,6 +119,15 @@ describe('ai providers', () => {
   it('never sends intranet urls to ai', () => {
     expect(aiSafeUrl('http://192.168.1.2/x', true)).toBeNull();
     expect(aiEligible([{ url: 'http://localhost:3000' }, { url: 'https://example.com' }]).length).toBe(1);
+  });
+
+  it('adds OpenCode Go session header only for OpenCode endpoints', () => {
+    const go = aiRequestHeaders('https://opencode.ai/inference/go/openai/v1', 'key');
+    expect(go['x-opencode-session']).toBeTruthy();
+    expect(go.Authorization).toBe('Bearer key');
+    const other = aiRequestHeaders('https://api.openai.com/v1', 'key');
+    expect(other['x-opencode-session']).toBeUndefined();
+    expect(aiRequestHeaders('https://opencode.ai/inference/go/openai/v1', 'k')['x-opencode-session']).toBe(go['x-opencode-session']);
   });
 
   it('parses tag json with code fences', () => {
