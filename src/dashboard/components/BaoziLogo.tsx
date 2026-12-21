@@ -12,7 +12,7 @@ export function BaoziLogo({ size = 40 }: { size?: number }) {
         whiteSpace: 'nowrap',
         borderRadius: Math.max(6, Math.round(size * 0.24)),
         border: `1.5px solid var(--accent)`,
-        background: 'var(--accent-soft)',
+        background: 'transparent',
         color: 'var(--accent-ink)',
       }}
     >

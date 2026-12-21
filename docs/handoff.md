@@ -264,3 +264,7 @@ M1 + M2 + M3 + v2 + v3 功能已全部实现，`npm test`（57 项）、`npm run
 - 按用户要求弃用 SVG 插画 logo：`BaoziLogo.tsx` 改为带边框的「包子」文字框；图标改为橙底圆角框 + 「包子」文字 PNG（`scripts/gen-icons.mjs` 内联生成，删除 `scripts/icon.svg`）
 - 清理剩余小项：恢复点摘要「每日自动恢复点」、重复书签顶部说明、标签页 AI 未配置提示、全部书签「未扫描」悬停说明、tab 选中态改橙色高亮
 - 重拍 6 张商店截图与 2 张宣传图（新文字框 logo）
+
+## 2026-12-18 第二十八轮：禁止复制页面文字 + 纯文字 logo
+- 全局 `user-select: none`，`copy/cut` 事件拦截非输入框目标，并拦截非输入框 Ctrl/Cmd+A；输入框/文本域仍可正常选中输入
+- 左上角 logo 保持纯 HTML/CSS 文字「包子」+ 边框（透明底，无图片/SVG）
