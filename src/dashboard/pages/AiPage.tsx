@@ -165,7 +165,7 @@ export function AiPage() {
         <Section title="隐私与数据">
           <ul className="space-y-2 text-sm leading-6 text-[var(--text-2)]">
             <li>不用 AI 也能用：失效检查、重复清理、文件夹整理、标签、规则、智能文件夹、导入导出、时间线。</li>
-            <li>只有扫描失效链接或使用 AI 功能时才会联网，其他操作都在本机完成。</li>
+            <li>只有扫描链接或使用 AI 功能时才会联网，其他操作都在本机完成。</li>
             <li>密钥只保存在本机浏览器里，不会导出，也不会写进日志。</li>
           </ul>
           <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border)' }}>

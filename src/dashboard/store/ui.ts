@@ -24,7 +24,7 @@ export const NAV: { id: Route; label: string; group: string }[] = [
   { id: 'overview', label: '总览', group: 'home' },
   { id: 'launcher', label: '书签导航', group: '书签' },
   { id: 'bookmarks', label: '全部书签', group: '书签' },
-  { id: 'scan', label: '失效链接', group: '整理' },
+  { id: 'scan', label: '链接检查', group: '整理' },
   { id: 'duplicates', label: '重复书签', group: '整理' },
   { id: 'folders', label: '文件夹', group: '整理' },
   { id: 'tags', label: '标签', group: '整理' },

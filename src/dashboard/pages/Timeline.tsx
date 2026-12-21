@@ -27,13 +27,25 @@ export function Timeline() {
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [tab, setTab] = useState<'timeline' | 'habits' | 'dormant'>('timeline');
+  const [dormantBucket, setDormantBucket] = useState('never');
   const [hasHistory, setHasHistory] = useState<boolean | null>(null);
   const [historyProgress, setHistoryProgress] = useState<{ done: number; total: number } | null>(null);
 
   const groups = useMemo(() => groupTimeline(index), [index]);
   const habits = useMemo(() => computeHabits(index, visits), [index, visits]);
   const dormant = useMemo(() => findDormant(index, visits), [index, visits]);
-  const stale = useMemo(() => findStaleBookmarks(index, lastVisit), [index, lastVisit]);
+  const dormantBuckets = useMemo(() => {
+    const now = Date.now();
+    return [
+      { key: 'never', label: '从没打开过', items: dormant.neverVisited },
+      { key: '1m', label: '1 个月没打开', items: findStaleBookmarks(index, lastVisit, now, 30) },
+      { key: '3m', label: '3 个月没打开', items: findStaleBookmarks(index, lastVisit, now, 90) },
+      { key: '6m', label: '半年没打开', items: findStaleBookmarks(index, lastVisit, now, 180) },
+      { key: '1y', label: '1 年没打开', items: findStaleBookmarks(index, lastVisit, now, 365) },
+      { key: '3y', label: '3 年没打开', items: findStaleBookmarks(index, lastVisit, now, 1095) },
+    ];
+  }, [index, lastVisit, dormant]);
+  const currentBucket = dormantBuckets.find((b) => b.key === dormantBucket) ?? dormantBuckets[0];
 
   const loadHistory = async () => {
     const ok = await requestHistoryPermission();
@@ -164,60 +176,72 @@ export function Timeline() {
 
         {tab === 'dormant' && (
           <>
-            <div>
-              很久没打开的书签 = 收藏后从没打开过，或超过一年没访问。需要先读取访问记录才能判断。
-              <button type="button" className="btn btn-sm ml-2" onClick={() => void loadHistory()}>
-                读取访问记录
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-sm text-[var(--text-2)]">
+                按上次打开时间统计，需要先读取访问记录；从没打开过的会单独列出。
+              </span>
+              <button type="button" className="btn btn-sm" onClick={() => void loadHistory()}>
+                {hasHistory || historyLoaded ? '重新读取访问记录' : '读取访问记录'}
               </button>
             </div>
-            <Section
-              title={`从没打开过 ${historyLoaded ? dormant.neverVisited.length : ''} 条`}
-              action={
-                historyLoaded &&
-                dormant.neverVisited.length > 0 && (
-                  <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteDormant(dormant.neverVisited.map((b) => b.id))}>
-                    全部删除
-                  </button>
-                )
-              }
-            >
-              {!historyLoaded ? (
-                <p className="text-sm text-[var(--text-3)]">先点上面的「读取访问记录」。</p>
-              ) : (
-                <div className="panel max-h-64 overflow-auto">
-                  {dormant.neverVisited.slice(0, 50).map((b) => (
-                    <div key={b.id} className="row !py-2">
-                      <span className="truncate text-sm">{b.title || b.url}</span>
-                      <span className="shrink-0 text-xs text-[var(--text-3)]">{b.folderPath}</span>
-                    </div>
-                  ))}
+            {!historyLoaded ? (
+              <div className="empty-state">点上面的「读取访问记录」，再按时间范围查看很久没打开的书签</div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                  {dormantBuckets.map((b) => {
+                    const active = b.key === currentBucket.key;
+                    return (
+                      <button
+                        key={b.key}
+                        type="button"
+                        className="stat-tile !p-4 text-left"
+                        style={active ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px var(--accent-soft)' } : undefined}
+                        aria-pressed={active}
+                        onClick={() => setDormantBucket(b.key)}
+                      >
+                        <div className="label">{b.label}</div>
+                        <div className="value !text-2xl">{b.items.length}</div>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </Section>
-            <Section
-              title={`一年没访问 ${historyLoaded ? stale.length : ''} 条`}
-              action={
-                historyLoaded &&
-                stale.length > 0 && (
-                  <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteDormant(stale.map((b) => b.id))}>
-                    全部删除
-                  </button>
-                )
-              }
-            >
-              {!historyLoaded ? (
-                <p className="text-sm text-[var(--text-3)]">先点上面的「读取访问记录」。</p>
-              ) : (
-                <div className="panel max-h-64 overflow-auto">
-                  {stale.slice(0, 50).map((b) => (
-                    <div key={b.id} className="row !py-2">
-                      <span className="truncate text-sm">{b.title || b.url}</span>
-                      <span className="shrink-0 text-xs text-[var(--text-3)]">{b.folderPath}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Section>
+                <Section
+                  title={`${currentBucket.label} ${currentBucket.items.length} 条`}
+                  action={
+                    currentBucket.items.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => deleteDormant(currentBucket.items.map((b) => b.id))}
+                      >
+                        删除这 {currentBucket.items.length} 条
+                      </button>
+                    )
+                  }
+                >
+                  {currentBucket.items.length === 0 ? (
+                    <p className="text-sm text-[var(--text-3)]">这个范围里没有书签</p>
+                  ) : (
+                    <>
+                      <div className="panel max-h-72 overflow-auto">
+                        {currentBucket.items.slice(0, 100).map((b) => (
+                          <div key={b.id} className="row !py-2">
+                            <span className="min-w-0 truncate text-sm">{b.title || b.url}</span>
+                            <span className="shrink-0 text-xs text-[var(--text-3)]">{b.folderPath}</span>
+                          </div>
+                        ))}
+                      </div>
+                      {currentBucket.items.length > 100 && (
+                        <p className="mt-2 text-xs text-[var(--text-3)]">
+                          仅显示前 100 条，共 {currentBucket.items.length} 条；删除按钮会处理全部。
+                        </p>
+                      )}
+                    </>
+                  )}
+                </Section>
+              </>
+            )}
           </>
         )}
       </ThreeState>

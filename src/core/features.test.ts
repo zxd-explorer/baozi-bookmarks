@@ -247,6 +247,9 @@ describe('dormant, pollute, flatten', () => {
     const res = findDormant(index, { 100: 2 });
     expect(res.neverVisited.length).toBe(2);
     expect(findStaleBookmarks(index, { 100: Date.UTC(2020, 0, 1) }, Date.UTC(2025, 0, 1)).length).toBe(1);
+    const recent = Date.UTC(2024, 11, 20);
+    expect(findStaleBookmarks(index, { 100: recent }, Date.UTC(2025, 0, 1), 30).length).toBe(0);
+    expect(findStaleBookmarks(index, { 100: recent }, Date.UTC(2025, 0, 1), 7).length).toBe(1);
   });
 
   it('detects bar pollution', () => {

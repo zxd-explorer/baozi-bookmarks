@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ListChecks, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
 import { useUiStore } from '../store/ui';
@@ -8,25 +8,14 @@ import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops'
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classify';
 import { hostOf } from '../../core/url';
-import { computeTaskCounts } from '../../core/tasks';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
-import { Dialog } from '../components/Dialog';
 import { ProgressBar } from '../components/Progress';
 import type { FlatBookmark, MetaMap } from '../../core/types';
 
 type Group = 'dead' | 'redirected' | 'needs-review';
-
-const SCOPE_ITEMS = [
-  { key: 'dead', label: '失效链接', healthLabel: '还没扫描', field: 'unscanned' as const },
-  { key: 'dup', label: '重复书签', field: 'duplicates' as const },
-  { key: 'empty', label: '空文件夹', field: 'emptyFolders' as const },
-  { key: 'single', label: '单条书签文件夹', field: 'singleFolders' as const },
-  { key: 'deep', label: '层级太深的书签', field: 'deepBookmarks' as const },
-  { key: 'unclassified', label: '未归类', field: 'unclassified' as const },
-];
 
 export function ScanPage() {
   const index = useAppStore((s) => s.index);
@@ -46,13 +35,11 @@ export function ScanPage() {
   const acknowledge = useScanStore((s) => s.acknowledge);
   const [hasPerm, setHasPerm] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [scope, setScope] = useState<Set<string>>(new Set(['dead']));
-  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [marked, setMarked] = useState<Set<string>>(new Set());
+  const [expandedSites, setExpandedSites] = useState<Set<string>>(new Set());
+  const [otherOpen, setOtherOpen] = useState(false);
 
-  const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta]);
-
-  // 扫描进行中/暂停时把已返回的结果叠加到 meta，让下方统计和列表实时变化
+  // 扫描进行中/暂停时把已返回的结果叠加到 meta，让统计和列表实时更新
   const liveMeta = useMemo(() => {
     const entries = Object.entries(scan.results);
     if (entries.length === 0) return meta;
@@ -71,6 +58,10 @@ export function ScanPage() {
     void hasHostPermission().then(setHasPerm);
     void hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    if (scan.status === 'running') setMarked(new Set());
+  }, [scan.status]);
 
   useEffect(() => {
     const onOffline = () => {
@@ -104,26 +95,32 @@ export function ScanPage() {
     return groups;
   }, [index, liveMeta]);
 
+  const markedItems = useMemo(
+    () => index.bookmarks.filter((b) => marked.has(b.id) && liveMeta[b.urlKey]?.check?.status === 'ok'),
+    [index, marked, liveMeta],
+  );
+
+  const groupItems = (g: Group): FlatBookmark[] =>
+    g === 'needs-review' ? [...byStatus['needs-review'], ...markedItems] : byStatus[g];
+
   const siteDown = useMemo(() => {
     const totalByHost = new Map<string, number>();
-    const deadByHost = new Map<string, number>();
+    const forDead = new Map<string, number>();
     for (const b of index.bookmarks) {
       const h = hostOf(b.url);
       if (h) totalByHost.set(h, (totalByHost.get(h) ?? 0) + 1);
     }
     for (const b of byStatus.dead) {
       const h = hostOf(b.url);
-      if (h) deadByHost.set(h, (deadByHost.get(h) ?? 0) + 1);
+      if (h) forDead.set(h, (forDead.get(h) ?? 0) + 1);
     }
     const out: { host: string; dead: number; total: number }[] = [];
-    for (const [host, dead] of deadByHost) {
+    for (const [host, dead] of forDead) {
       const total = totalByHost.get(host) ?? 0;
       if (dead >= 3 || (dead >= 2 && dead / Math.max(1, total) >= 0.5)) out.push({ host, dead, total });
     }
     return out;
   }, [index, byStatus.dead]);
-
-  const visible = (g: Group) => byStatus[g];
 
   const config = {
     concurrency: settings.scan.concurrency,
@@ -140,10 +137,6 @@ export function ScanPage() {
   };
 
   const beginScan = async () => {
-    if (!scope.has('dead')) {
-      pushToast('请勾选「失效链接」；其他项目已在上方检查概览里');
-      return;
-    }
     const ok = hasPerm || (await requestHostPermission());
     setHasPerm(ok);
     if (!ok) {
@@ -152,7 +145,6 @@ export function ScanPage() {
     }
     const items = index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored && (!meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending'));
     scanItems(items.length > 0 ? items : index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored));
-    setDialogOpen(false);
   };
 
   const toggle = (id: string) => {
@@ -162,17 +154,25 @@ export function ScanPage() {
     setSelected(next);
   };
 
-  const toggleAll = (ids: string[]) => {
-    const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
+  const toggleMany = (ids: string[], deselect: boolean) => {
     const next = new Set(selected);
     for (const id of ids) {
-      if (allSelected) next.delete(id);
+      if (deselect) next.delete(id);
       else next.add(id);
     }
     setSelected(next);
   };
 
-  const selectedBookmarks = (g: Group) => visible(g).filter((b) => selected.has(b.id));
+  const toggleSite = (key: string) => {
+    setExpandedSites((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const selectedBookmarks = (g: Group) => groupItems(g).filter((b) => selected.has(b.id));
 
   const removeSelected = () => {
     const targets = selectedBookmarks('dead');
@@ -217,6 +217,7 @@ export function ScanPage() {
     void (async () => {
       const nextCheck = { status: 'ok' as const, checkedAt: Date.now() };
       await updateMetaEntry(b.urlKey, { check: nextCheck });
+      setMarked((prev) => new Set(prev).add(b.id));
       await pushOp({
         id: newOpId(),
         at: Date.now(),
@@ -255,6 +256,13 @@ export function ScanPage() {
     setSelected(new Set());
   };
 
+  const scrollToGroup = (target: Group | 'other') => {
+    if (target === 'other') setOtherOpen(true);
+    requestAnimationFrame(() => {
+      document.getElementById(`scan-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
   const running = scan.status === 'running';
   const paused = scan.status === 'paused';
   const pct = scan.total > 0 ? Math.round((scan.done / scan.total) * 100) : 0;
@@ -266,142 +274,207 @@ export function ScanPage() {
     tone: st === 'dead' ? 'var(--danger)' : st === 'ok' ? 'var(--ok)' : 'var(--text)',
   }));
 
-  const renderGroupFilter = (g: Group): boolean => groupFilter === 'all' || groupFilter === g;
+  const normalItems = byStatus.ok.filter((b) => !marked.has(b.id));
+  const problemTotal =
+    byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length + markedItems.length;
+
+  const jumps = [
+    { key: 'dead' as const, label: '打不开', count: byStatus.dead.length },
+    { key: 'redirected' as const, label: '网址已搬家', count: byStatus.redirected.length },
+    { key: 'needs-review' as const, label: '待确认', count: groupItems('needs-review').length },
+    { key: 'other' as const, label: '正常 / 已跳过', count: normalItems.length + byStatus.skipped.length },
+  ].filter((j) => j.count > 0);
+
+  const renderRow = (g: Group, b: FlatBookmark) => {
+    const result = liveMeta[b.urlKey]?.check;
+    const confirmed = g === 'needs-review' && (marked.has(b.id) || result?.status === 'ok');
+    return (
+      <div key={b.id} className="row !items-start">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-1.5 accent-[var(--accent)]"
+            checked={selected.has(b.id)}
+            onChange={() => toggle(b.id)}
+            aria-label={`选择 ${b.title || b.url}`}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <a
+                href={b.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="在新标签页打开看看"
+                className="inline-flex h-7 min-w-0 items-center truncate text-sm font-medium leading-7 hover:text-[var(--accent-ink)] hover:underline"
+              >
+                {b.title || b.url}
+              </a>
+              {g === 'redirected' && result?.finalUrl && (
+                <button
+                  type="button"
+                  className="btn btn-sm !h-7 !min-h-0 !py-0"
+                  onClick={() => {
+                    askConfirm(`把「${b.title || b.url}」的地址改成 ${result.finalUrl}？`, () => {
+                      void (async () => {
+                        const rec = await updateBookmarkWithRecord(b, { url: result.finalUrl! });
+                        await pushOp(rec);
+                        await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+                        await reload();
+                        pushToast('已更新为新地址');
+                      })();
+                    });
+                  }}
+                >
+                  更新
+                </button>
+              )}
+              {g === 'needs-review' &&
+                (confirmed ? (
+                  <span className="btn btn-ok btn-sm !h-7 !min-h-0 !py-0" role="status">
+                    <Check size={13} aria-hidden />
+                    已标记能用
+                  </span>
+                ) : (
+                  <button type="button" className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
+                    其实能用
+                  </button>
+                ))}
+            </span>
+            <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
+              <span>{g === 'redirected' ? '网址已搬家' : result?.reasonCode ? reasonLabel(result.reasonCode) : b.url}</span>
+              {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>可能需要 VPN</span> : null}
+              {result?.code ? <span>HTTP {result.code}</span> : null}
+              {g === 'redirected' && result?.finalUrl ? <span>新地址：{result.finalUrl}</span> : null}
+            </span>
+            {g !== 'redirected' && reasonHint(result?.reasonCode) && (
+              <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   const renderGroup = (g: Group, title: string) => {
-    if (!renderGroupFilter(g)) return null;
-    const items = visible(g);
+    const items = groupItems(g);
     if (items.length === 0) return null;
     const ids = items.map((b) => b.id);
     const allSelected = ids.every((id) => selected.has(id));
     const count = selectedBookmarks(g).length;
+
+    const sites = new Map<string, FlatBookmark[]>();
+    for (const b of items) {
+      const host = hostOf(b.url) || '其他网站';
+      const list = sites.get(host) ?? [];
+      list.push(b);
+      sites.set(host, list);
+    }
+    const siteEntries = [...sites.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+
     return (
-      <Section
-        title={`${title} ${items.length} 条`}
-        action={
-          <>
-            <button type="button" className="btn btn-sm" onClick={() => toggleAll(ids)}>
-              {allSelected ? '取消全选' : '全选'}
-            </button>
-            {g === 'dead' && (
-              <>
-                <button type="button" className="btn btn-sm btn-danger" disabled={count === 0} onClick={removeSelected}>
-                  <Trash2 size={13} aria-hidden />
-                  删除所选{count > 0 ? ` ${count}` : ''}
-                </button>
-                <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
-                  重新检测
-                </button>
-                <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                  忽略
-                </button>
-              </>
-            )}
-            {g === 'redirected' && (
-              <>
-                <button type="button" className="btn btn-sm btn-primary" disabled={count === 0} onClick={updateSelected}>
-                  <RefreshCw size={13} aria-hidden />
-                  更新所选{count > 0 ? ` ${count}` : ''}
-                </button>
-                <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                  忽略
-                </button>
-              </>
-            )}
-            {g === 'needs-review' && (
-              <>
-                <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
-                  重新检测
-                </button>
-                <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                  忽略
-                </button>
-              </>
-            )}
-          </>
-        }
-      >
-        <div className="panel">
-          {items.map((b) => {
-            const result = liveMeta[b.urlKey]?.check;
-            return (
-              <div key={b.id} className="row !items-start">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <input
-                    type="checkbox"
-                    className="mt-1 accent-[var(--accent)]"
-                    checked={selected.has(b.id)}
-                    onChange={() => toggle(b.id)}
-                    aria-label={`选择 ${b.title || b.url}`}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={b.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="在新标签页打开看看"
-                        className="min-w-0 truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
-                      >
-                        {b.title || b.url}
-                      </a>
-                      {g === 'redirected' && result?.finalUrl && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            askConfirm(`把「${b.title || b.url}」的地址改成 ${result.finalUrl}？`, () => {
-                              void (async () => {
-                                const rec = await updateBookmarkWithRecord(b, { url: result.finalUrl! });
-                                await pushOp(rec);
-                                await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
-                                await reload();
-                                pushToast('已更新为新地址');
-                              })();
-                            });
-                          }}
-                        >
-                          更新
-                        </button>
+      <div key={g} id={`scan-${g}`} className="scroll-mt-4">
+        <Section
+          title={`${title} ${items.length} 条`}
+          action={
+            <>
+              <button type="button" className="btn btn-sm" onClick={() => toggleMany(ids, allSelected)}>
+                {allSelected ? '取消全选' : '全选'}
+              </button>
+              {g === 'dead' && (
+                <>
+                  <button type="button" className="btn btn-sm btn-danger" disabled={count === 0} onClick={removeSelected}>
+                    <Trash2 size={13} aria-hidden />
+                    删除所选{count > 0 ? ` ${count}` : ''}
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
+                    重新检测
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
+                    忽略
+                  </button>
+                </>
+              )}
+              {g === 'redirected' && (
+                <>
+                  <button type="button" className="btn btn-sm btn-primary" disabled={count === 0} onClick={updateSelected}>
+                    <RefreshCw size={13} aria-hidden />
+                    更新所选{count > 0 ? ` ${count}` : ''}
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
+                    忽略
+                  </button>
+                </>
+              )}
+              {g === 'needs-review' && (
+                <>
+                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
+                    重新检测
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
+                    忽略
+                  </button>
+                </>
+              )}
+            </>
+          }
+        >
+          <div className="flex flex-col gap-2">
+            {siteEntries.map(([host, list]) => {
+              const key = `${g}:${host}`;
+              const open = expandedSites.has(key);
+              const siteIds = list.map((b) => b.id);
+              const allSiteSelected = siteIds.every((id) => selected.has(id));
+              const siteSelected = siteIds.filter((id) => selected.has(id)).length;
+              return (
+                <div key={host} className="panel overflow-hidden">
+                  <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      aria-expanded={open}
+                      onClick={() => toggleSite(key)}
+                    >
+                      {open ? (
+                        <ChevronDown size={15} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
+                      ) : (
+                        <ChevronRight size={15} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
                       )}
-                      {g === 'needs-review' && (
-                        <button type="button" className="btn btn-sm" onClick={() => markUsable(b)}>
-                          其实能用
-                        </button>
-                      )}
-                    </span>
-                    <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
-                      <span>{g === 'redirected' ? '网址已搬家' : result?.reasonCode ? reasonLabel(result.reasonCode) : b.url}</span>
-                      {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>可能需要 VPN</span> : null}
-                      {result?.code ? <span>HTTP {result.code}</span> : null}
-                      {g === 'redirected' && result?.finalUrl ? <span>新地址：{result.finalUrl}</span> : null}
-                    </span>
-                    {g !== 'redirected' && reasonHint(result?.reasonCode) && (
-                      <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
-                    )}
-                  </span>
+                      <span className="truncate text-sm font-medium">{host}</span>
+                      <span className="badge shrink-0">{list.length} 条</span>
+                      {siteSelected > 0 && <span className="badge badge-accent shrink-0">已选 {siteSelected}</span>}
+                    </button>
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-[var(--text-2)]">
+                      <input
+                        type="checkbox"
+                        className="accent-[var(--accent)]"
+                        checked={allSiteSelected}
+                        onChange={() => toggleMany(siteIds, allSiteSelected)}
+                      />
+                      全选该网站
+                    </label>
+                  </div>
+                  {open && (
+                    <div className="border-t" style={{ borderColor: 'var(--border)' }}>
+                      {list.map((b) => renderRow(g, b))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </Section>
+              );
+            })}
+          </div>
+        </Section>
+      </div>
     );
   };
 
   return (
     <div className="page">
-      <PageHeader title="失效链接" subtitle="统一检查：扫描、分类、批量处理">
+      <PageHeader title="链接检查" subtitle="扫描书签网址，结果实时更新">
         {(scan.status === 'idle' || scan.status === 'done') && (
-          <>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialogOpen(true)} disabled={index.bookmarks.length === 0}>
-              选择范围
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => void beginScan()} disabled={index.bookmarks.length === 0}>
-              <Play size={14} strokeWidth={1.75} aria-hidden />
-              开始扫描
-            </button>
-          </>
+          <button type="button" className="btn btn-primary" onClick={() => void beginScan()} disabled={index.bookmarks.length === 0}>
+            <Play size={14} strokeWidth={1.75} aria-hidden />
+            开始扫描
+          </button>
         )}
         {running && (
           <button type="button" className="btn" onClick={scan.pause}>
@@ -450,10 +523,8 @@ export function ScanPage() {
               <button
                 key={c.st}
                 type="button"
-                onClick={() => setGroupFilter(groupFilter === c.st ? 'all' : c.st)}
+                onClick={() => scrollToGroup(c.st === 'ok' || c.st === 'skipped' ? 'other' : c.st)}
                 className="stat-tile !p-4 text-left"
-                style={groupFilter === c.st ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px var(--accent-soft)' } : undefined}
-                aria-pressed={groupFilter === c.st}
               >
                 <div className="label">{c.label}</div>
                 <div className="value !text-2xl" style={{ color: c.count > 0 ? c.tone : 'var(--text-3)' }}>
@@ -462,6 +533,20 @@ export function ScanPage() {
               </button>
             ))}
           </div>
+
+          {jumps.length > 0 && (
+            <div
+              className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-[var(--radius)] px-2 py-2"
+              style={{ background: 'var(--bg)' }}
+            >
+              <span className="text-xs text-[var(--text-3)]">跳到</span>
+              {jumps.map((j) => (
+                <button key={j.key} type="button" className="btn btn-sm" onClick={() => scrollToGroup(j.key)}>
+                  {j.label} {j.count}
+                </button>
+              ))}
+            </div>
+          )}
 
           {siteDown.length > 0 && (
             <div className="notice !border-[var(--danger)] text-xs">
@@ -476,87 +561,39 @@ export function ScanPage() {
           {renderGroup('redirected', '网址已搬家')}
           {renderGroup('needs-review', '需要你确认是否可用')}
 
-          {byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length === 0 && (
-            <div className="empty-state">还没有需要处理的链接</div>
-          )}
-
-          {(byStatus.ok.length > 0 || byStatus.skipped.length > 0) && (
-            <Section title="其他结果">
-              <details>
-                <summary className="cursor-pointer text-sm text-[var(--text-2)]">
-                  正常 {byStatus.ok.length} 条，已跳过 {byStatus.skipped.length} 条
-                </summary>
-                <div className="panel mt-3 max-h-64 overflow-auto">
-                  {byStatus.ok.slice(0, 100).map((b) => (
-                    <div key={b.id} className="row !py-1.5 text-xs">
-                      <span className="truncate">{b.title || b.url}</span>
-                      <span className="shrink-0 text-[var(--text-3)]">正常</span>
-                    </div>
-                  ))}
-                  {byStatus.skipped.slice(0, 100).map((b) => (
-                    <div key={b.id} className="row !py-1.5 text-xs">
-                      <span className="truncate">{b.title || b.url}</span>
-                      <span className="shrink-0 text-[var(--text-3)]">{reasonLabel(liveMeta[b.urlKey]?.check?.reasonCode)}</span>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            </Section>
-          )}
-
-          <Section title="检查概览">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {SCOPE_ITEMS.map((it) => (
-                <div key={it.key} className="panel flex items-center justify-between px-4 py-3">
-                  <span className="text-sm">{'healthLabel' in it ? it.healthLabel : it.label}</span>
-                  <span className="text-sm font-semibold tabular-nums">{counts[it.field]}</span>
-                </div>
-              ))}
+          {problemTotal === 0 && (
+            <div className="empty-state">
+              {running || paused ? '正在检查，结果会实时显示在这里' : '还没有需要处理的链接'}
             </div>
-          </Section>
+          )}
+
+          {(normalItems.length > 0 || byStatus.skipped.length > 0) && (
+            <div id="scan-other" className="scroll-mt-4">
+              <Section title="其他结果">
+                <details open={otherOpen} onToggle={(e) => setOtherOpen(e.currentTarget.open)}>
+                  <summary className="cursor-pointer text-sm text-[var(--text-2)]">
+                    正常 {normalItems.length} 条，已跳过 {byStatus.skipped.length} 条
+                  </summary>
+                  <div className="panel mt-3 max-h-64 overflow-auto">
+                    {normalItems.slice(0, 100).map((b) => (
+                      <div key={b.id} className="row !py-1.5 text-xs">
+                        <span className="truncate">{b.title || b.url}</span>
+                        <span className="shrink-0 text-[var(--text-3)]">正常</span>
+                      </div>
+                    ))}
+                    {byStatus.skipped.slice(0, 100).map((b) => (
+                      <div key={b.id} className="row !py-1.5 text-xs">
+                        <span className="truncate">{b.title || b.url}</span>
+                        <span className="shrink-0 text-[var(--text-3)]">{reasonLabel(liveMeta[b.urlKey]?.check?.reasonCode)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              </Section>
+            </div>
+          )}
         </>
       </ThreeState>
-
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} label="选择扫描范围">
-        <div className="p-6">
-          <h2 className="flex items-center gap-2 text-base font-bold">
-            <ListChecks size={18} strokeWidth={1.75} aria-hidden />
-            选择检查范围
-          </h2>
-          <div className="mt-4 space-y-2">
-            {SCOPE_ITEMS.map((it) => (
-              <label key={it.key} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-[var(--sub)]">
-                <span className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="accent-[var(--accent)]"
-                    checked={scope.has(it.key)}
-                    onChange={() => {
-                      const next = new Set(scope);
-                      if (next.has(it.key)) next.delete(it.key);
-                      else next.add(it.key);
-                      setScope(next);
-                    }}
-                  />
-                  {it.label}
-                </span>
-                <span className="text-xs text-[var(--text-3)]">{counts[it.field]} 条</span>
-              </label>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-[var(--text-3)]">
-            只有「失效链接」需要联网扫描；其余项目会直接显示在上面的检查概览里，点进去处理即可。
-          </p>
-          <div className="mt-5 flex justify-end gap-2">
-            <button type="button" className="btn" onClick={() => setDialogOpen(false)}>
-              取消
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => void beginScan()}>
-              开始扫描
-            </button>
-          </div>
-        </div>
-      </Dialog>
     </div>
   );
 }

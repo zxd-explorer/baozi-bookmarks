@@ -18,8 +18,9 @@ export function findStaleBookmarks(
   index: BookmarkIndex,
   lastVisitByBookmarkId: Record<string, number>,
   now = Date.now(),
+  days = DORMANT_DAYS,
 ): FlatBookmark[] {
-  const cutoff = now - DORMANT_DAYS * 24 * 60 * 60 * 1000;
+  const cutoff = now - days * 24 * 60 * 60 * 1000;
   return index.bookmarks.filter((b) => {
     const t = lastVisitByBookmarkId[b.id];
     return t !== undefined && t < cutoff;

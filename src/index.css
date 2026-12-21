@@ -270,6 +270,12 @@ p {
   background: var(--sub);
   border-color: transparent;
 }
+.btn-ok {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  font-weight: 600;
+}
 .btn-sm {
   min-height: 30px;
   padding: 3px 10px;

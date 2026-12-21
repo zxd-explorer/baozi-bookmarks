@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FolderSearch, Tag, Trash2 } from 'lucide-react';
+import { Download, FolderSearch, Info, Tag, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { createSmartFolder, evaluateSmartFolder } from '../../core/smart-folders';
@@ -105,6 +105,14 @@ export function SmartFolders() {
   return (
     <div className="page">
       <PageHeader title="智能文件夹" subtitle="保存搜索条件，随时查看结果" />
+      <div className="notice text-sm">
+        <span className="flex items-start gap-2 leading-6">
+          <Info size={16} strokeWidth={1.75} className="mt-1 shrink-0" aria-hidden />
+          <span>
+            智能文件夹是一组保存下来的搜索条件，比如「GitHub 收藏」就是网址包含 github.com。建好后会实时列出符合条件的书签，可以导出、批量移动、打标签或删除这些书签；删除这个集合本身不会删除书签。
+          </span>
+        </span>
+      </div>
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <Section title="新建智能文件夹">
           <div className="space-y-3">
