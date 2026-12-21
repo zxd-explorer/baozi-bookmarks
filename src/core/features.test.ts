@@ -177,8 +177,12 @@ describe('ai providers', () => {
     );
     expect(text).toBe('你好');
     expect(deltas).toEqual(['你', '好']);
-    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string) as { stream?: boolean };
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string) as {
+      stream?: boolean;
+      reasoning_effort?: string;
+    };
     expect(body.stream).toBe(true);
+    expect(body.reasoning_effort).toBeUndefined();
 
     vi.stubGlobal(
       'fetch',
@@ -393,5 +397,22 @@ describe('dormant, pollute, flatten', () => {
     expect(moves.length).toBe(1);
     expect(moves[0].bookmark.id).toBe('200');
     expect(moves[0].tag).toBe('前端');
+  });
+});
+
+describe('reasoning effort', () => {
+  it('sends reasoning_effort and retries without it when gateway rejects', async () => {
+    const ok = () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 });
+    const rejected = () =>
+      new Response(JSON.stringify({ error: { message: 'unknown field reasoning_effort' } }), { status: 400 });
+    const fetchMock = vi.fn().mockResolvedValueOnce(rejected()).mockResolvedValueOnce(ok());
+    vi.stubGlobal('fetch', fetchMock);
+    const cfg = { baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true, reasoningEffort: 'low' as const };
+    await expect(callChat(cfg, 'hi')).resolves.toBe('ok');
+    const first = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string) as { reasoning_effort?: string };
+    const second = JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string) as { reasoning_effort?: string };
+    expect(first.reasoning_effort).toBe('low');
+    expect(second.reasoning_effort).toBeUndefined();
   });
 });

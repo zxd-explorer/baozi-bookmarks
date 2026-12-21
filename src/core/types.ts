@@ -22,7 +22,7 @@ export interface MetaEntry {
 export type MetaMap = Record<string, MetaEntry>;
 
 export interface Settings {
-  ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean };
+  ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean; reasoningEffort?: 'low' | 'medium' | 'high' };
   scan: { concurrency: number; timeout: number; checkIntranet: boolean; followRedirects: boolean };
   ui: { onboarded: boolean; theme: 'system' | 'light' | 'dark'; displayMode: 'title' | 'title_domain' | 'title_url'; perfect100?: boolean };
   sync: boolean;
@@ -30,7 +30,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true },
+  ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true, reasoningEffort: 'low' },
   scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true },
   ui: { onboarded: false, theme: 'system', displayMode: 'title_domain', perfect100: false },
   sync: false,

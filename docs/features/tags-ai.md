@@ -2,6 +2,7 @@
 
 ## AI 接口（BYOK）
 - 预设见 `AI_PRESETS`（含 OpenCode Go）；协议 OpenAI 兼容 `POST {baseUrl}/chat/completions`。
+- 思考强度：`settings.ai.reasoningEffort`（low/medium/high，默认 low），请求体带 `reasoning_effort`；网关返回 400/422 时去掉该字段重试一次；AI 页与智能整理页可切换。
 - 必填 baseUrl、apiKey、model（判空统一走 `isAiConfigured`，忽略首尾空白）；AI 页「测试连接」先校验配置再申请权限；其它 AI 入口统一走 `ensureAiReady`（校验配置 + 申请 `<all_urls>`）。
 - 请求头：`opencode.ai` 的 `/inference/go/` 端点自动带 `x-opencode-session`（否则网关报 `400 MissingSessionID`）。
 - 超时 120s（不依赖 `AbortSignal.any`，兼容旧版 Chrome/Firefox）；外部取消保留 AbortError；HTTP 错误按状态码映射中文提示并优先提取服务端 `error.message`（截断 120 字）。
@@ -19,7 +20,7 @@
 - 本地编辑：子类行悬停显示重命名/合并/删除图标按钮（`renamePlanPath` / `mergePlanPath` / `removePlanPath`），不消耗请求；「让 AI 调整」只发方案与路径，不带书签清单。
 - 目录策略：预览底部选择「新建 `AI 整理`（已存在则自动编号）」或「合并到已有 `AI 整理`」；确认框写明目录策略与将移空的源目录数。
 - 空目录清理：整理后不自动删源目录，弹出 toast 与「清理空目录」卡片，确认后单独记 op（可撤销）。
-- **AI 对话过程**：保存在 ui store（切换页面不丢，刷新丢失）；调用带 `onDelta` 时请求 `stream:true`，按 SSE `delta.content` 逐块追加到当前轮返回（服务端忽略 stream 或返回普通 JSON 时自动回退并一次性填充）；默认折叠，标题行含隐私状态条（已脱敏/未脱敏）、仅本机显示、复制与导出；展开后提示词默认摘要、可展开完整，返回 max-h-28 内部滚动并显示字数。
+- **AI 对话过程与方案状态**：`organizeDraft`（范围/层级/方案/目录策略/待清理）与 `organizeTurns` 都保存在 ui store（切换标签页不丢，刷新丢失）；调用带 `onDelta` 时请求 `stream:true`，按 SSE `delta.content` 逐块追加到当前轮返回（服务端忽略 stream 或返回普通 JSON 时自动回退并一次性填充）；默认折叠，标题行含隐私状态条（已脱敏/未脱敏）、仅本机显示、复制与导出；展开后提示词默认摘要、可展开完整，返回 max-h-28 内部滚动并显示字数。
 - **先预览**：确认后自动建恢复点、按路径建子目录移动书签，写 op（可撤销）+ audit。
 
 ## AI 打标签

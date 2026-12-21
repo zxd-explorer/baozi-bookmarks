@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore, type OrganizeTurn } from '../store/ui';
-import { callChat } from '../../core/ai/providers';
+import { REASONING_EFFORTS, callChat, type ReasoningEffort } from '../../core/ai/providers';
 import {
   allFolderPaths,
   buildAssignPrompt,
@@ -68,14 +68,28 @@ export function OrganizePage() {
   const clearTurns = useUiStore((s) => s.clearOrganizeTurns);
   const appendTurnRef = useRef(appendOrganizeTurn);
   appendTurnRef.current = appendOrganizeTurn;
-  const [scopeId, setScopeId] = useState<string>('all');
-  const [generatedDepth, setGeneratedDepth] = useState<1 | 2 | 3>(2);
-  const [viewDepth, setViewDepth] = useState<1 | 2 | 3>(2);
+  const draft = useUiStore((s) => s.organizeDraft);
+  const setDraft = useUiStore((s) => s.setOrganizeDraft);
+  const resetDraft = useUiStore((s) => s.resetOrganizeDraft);
+  const scopeId = draft.scopeId;
+  const setScopeId = (v: string) => setDraft({ scopeId: v });
+  const generatedDepth = draft.generatedDepth;
+  const setGeneratedDepth = (d: 1 | 2 | 3) => setDraft({ generatedDepth: d });
+  const viewDepth = draft.viewDepth;
+  const setViewDepth = (d: 1 | 2 | 3) => setDraft({ viewDepth: d });
+  const taxonomy = draft.taxonomy as TaxonomyNode[] | null;
+  const setTaxonomy = (v: TaxonomyNode[] | null) => setDraft({ taxonomy: v });
+  const rows = draft.rows;
+  const setRows = (v: PlanRow[] | null | ((prev: PlanRow[] | null) => PlanRow[] | null)) =>
+    setDraft({ rows: typeof v === 'function' ? v(draft.rows) : v });
+  const depthNote = draft.depthNote;
+  const setDepthNote = (v: string | null) => setDraft({ depthNote: v });
+  const aiRootAction = draft.aiRootAction;
+  const setAiRootAction = (v: 'new' | 'merge') => setDraft({ aiRootAction: v });
+  const pendingDeletes = draft.pendingDeletes;
+  const setPendingDeletes = (v: string[] | null) => setDraft({ pendingDeletes: v });
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
-  const [taxonomy, setTaxonomy] = useState<TaxonomyNode[] | null>(null);
-  const [rows, setRows] = useState<PlanRow[] | null>(null);
-  const [depthNote, setDepthNote] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [showUncovered, setShowUncovered] = useState(false);
   const [showFullPrompt, setShowFullPrompt] = useState(false);
@@ -84,8 +98,6 @@ export function OrganizePage() {
   const [editName, setEditName] = useState('');
   const [mergeFrom, setMergeFrom] = useState<string | null>(null);
   const [mergeTarget, setMergeTarget] = useState('');
-  const [aiRootAction, setAiRootAction] = useState<'new' | 'merge'>('merge');
-  const [pendingDeletes, setPendingDeletes] = useState<string[] | null>(null);
   const aiReady = isAiReady(settings);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -127,9 +139,7 @@ export function OrganizePage() {
   }, [viewRows]);
 
   const resetPlan = () => {
-    setTaxonomy(null);
-    setRows(null);
-    setDepthNote(null);
+    resetDraft();
     setShowAll(false);
     setShowUncovered(false);
     setEditingPath(null);
@@ -475,6 +485,27 @@ export function OrganizePage() {
             ? `提示词约 ${fullTokens.toLocaleString()} tokens，超过预算，将先抽样设计分类树再分 ${batches} 批分配`
             : `提示词约 ${fullTokens.toLocaleString()} tokens，一次发送`}
         </span>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-[var(--text-3)]">思考强度</span>
+        <div className="tab-strip" role="tablist" aria-label="思考强度">
+          {REASONING_EFFORTS.map((e) => (
+            <button
+              key={e}
+              type="button"
+              role="tab"
+              aria-selected={(settings.ai.reasoningEffort ?? 'low') === e}
+              disabled={busy}
+              onClick={() =>
+                void useAppStore
+                  .getState()
+                  .setSettings({ ...settings, ai: { ...settings.ai, reasoningEffort: e as ReasoningEffort } })
+              }
+            >
+              {e === 'low' ? '低' : e === 'medium' ? '中' : '高'}
+            </button>
+          ))}
+        </div>
       </div>
     </Section>
   );

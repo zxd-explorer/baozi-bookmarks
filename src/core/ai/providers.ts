@@ -1,12 +1,17 @@
 import type { MetaEntry } from '../types';
 import { isIntranet } from '../url';
 
+export type ReasoningEffort = 'low' | 'medium' | 'high';
+
 export interface AiConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
   privacy: boolean;
+  reasoningEffort?: ReasoningEffort;
 }
+
+export const REASONING_EFFORTS: ReasoningEffort[] = ['low', 'medium', 'high'];
 
 export interface AiPreset {
   id: string;
@@ -254,19 +259,34 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
   if (!model) throw new Error('请填写模型名');
   const base = baseUrl.replace(/\/+$/, '');
   const { signal: requestSignal, cleanup } = chatSignal(AI_TIMEOUT_MS, signal);
-  try {
-    const res = await fetch(`${base}/chat/completions`, {
+  const post = (effort?: string) =>
+    fetch(`${base}/chat/completions`, {
       method: 'POST',
       headers: aiRequestHeaders(baseUrl, apiKey),
       body: JSON.stringify({
         model,
         temperature: 0.2,
         stream: Boolean(onDelta),
+        ...(effort ? { reasoning_effort: effort } : {}),
         messages: [{ role: 'user', content: prompt }],
       }),
       signal: requestSignal,
     });
-    if (!res.ok) {
+  try {
+    let res = await post(cfg.reasoningEffort);
+    if (!res.ok && cfg.reasoningEffort) {
+      const firstBody = await res.text().catch(() => '');
+      // 部分兼容网关不认识 reasoning_effort：退回不带该参数重试一次
+      if (res.status === 400 || res.status === 422) {
+        res = await post(undefined);
+        if (!res.ok) {
+          const body = await res.text().catch(() => '');
+          throw aiHttpError(res.status, body || firstBody);
+        }
+      } else {
+        throw aiHttpError(res.status, firstBody);
+      }
+    } else if (!res.ok) {
       const body = await res.text().catch(() => '');
       throw aiHttpError(res.status, body);
     }

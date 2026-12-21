@@ -63,6 +63,22 @@ export interface OrganizeTurn {
   summary?: string;
 }
 
+export interface OrganizePlanRow {
+  path: string;
+  bookmarkIds: string[];
+}
+
+export interface OrganizeDraft {
+  scopeId: string;
+  generatedDepth: 1 | 2 | 3;
+  viewDepth: 1 | 2 | 3;
+  rows: OrganizePlanRow[] | null;
+  taxonomy: unknown | null;
+  depthNote: string | null;
+  aiRootAction: 'new' | 'merge';
+  pendingDeletes: string[] | null;
+}
+
 export interface ToastItem {
   id: number;
   text: string;
@@ -95,6 +111,7 @@ export interface UiState {
   setBookmarkFilter: (f: BookmarkFilter | null) => void;
   toasts: ToastItem[];
   organizeTurns: OrganizeTurn[];
+  organizeDraft: OrganizeDraft;
   confirm: ConfirmState | null;
   paletteOpen: boolean;
   setRoute: (r: Route) => void;
@@ -104,6 +121,8 @@ export interface UiState {
   patchOrganizeTurn: (index: number, patch: Partial<OrganizeTurn>) => void;
   appendOrganizeTurn: (index: number, chunk: string) => void;
   clearOrganizeTurns: () => void;
+  setOrganizeDraft: (patch: Partial<OrganizeDraft>) => void;
+  resetOrganizeDraft: () => void;
   askConfirm: (text: string, onOk: () => void, danger?: boolean) => void;
   closeConfirm: () => void;
   setPaletteOpen: (open: boolean) => void;
@@ -126,6 +145,16 @@ export const useUiStore = create<UiState>((set, get) => ({
   setBookmarkFilter: (bookmarkFilter) => set({ bookmarkFilter }),
   toasts: [],
   organizeTurns: [],
+  organizeDraft: {
+    scopeId: 'all',
+    generatedDepth: 2,
+    viewDepth: 2,
+    rows: null,
+    taxonomy: null,
+    depthNote: null,
+    aiRootAction: 'merge',
+    pendingDeletes: null,
+  },
   confirm: null,
   paletteOpen: false,
   setRoute: (route) => {
@@ -153,6 +182,21 @@ export const useUiStore = create<UiState>((set, get) => ({
       organizeTurns: get().organizeTurns.map((t, i) => (i === index ? { ...t, reply: (t.reply ?? '') + chunk } : t)),
     }),
   clearOrganizeTurns: () => set({ organizeTurns: [] }),
+  setOrganizeDraft: (patch) => set({ organizeDraft: { ...get().organizeDraft, ...patch } }),
+  resetOrganizeDraft: () =>
+    set({
+      organizeDraft: {
+        scopeId: 'all',
+        generatedDepth: 2,
+        viewDepth: 2,
+        rows: null,
+        taxonomy: null,
+        depthNote: null,
+        aiRootAction: 'merge',
+        pendingDeletes: null,
+      },
+      organizeTurns: [],
+    }),
   askConfirm: (text, onOk, danger = false) => set({ confirm: { text, onOk, danger } }),
   closeConfirm: () => set({ confirm: null }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),

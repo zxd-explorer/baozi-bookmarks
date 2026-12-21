@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { AI_PRESETS, callChat, isAiConfigured } from '../../core/ai/providers';
+import { AI_PRESETS, REASONING_EFFORTS, callChat, isAiConfigured, type ReasoningEffort } from '../../core/ai/providers';
 import { requestHostPermission } from '../lib/permissions';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
@@ -115,6 +115,23 @@ export function AiPage() {
                 </button>
               </div>
             </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+            <span className="text-xs text-[var(--text-3)]">思考强度</span>
+            <div className="tab-strip" role="tablist" aria-label="思考强度">
+              {REASONING_EFFORTS.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  role="tab"
+                  aria-selected={(settings.ai.reasoningEffort ?? 'low') === e}
+                  onClick={() => patchAi({ reasoningEffort: e as ReasoningEffort })}
+                >
+                  {e === 'low' ? '低' : e === 'medium' ? '中' : '高'}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs text-[var(--text-3)]">默认低；不支持该参数的服务商会自动忽略</span>
           </div>
           <div
             className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
