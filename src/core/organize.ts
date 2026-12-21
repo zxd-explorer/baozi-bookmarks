@@ -332,3 +332,22 @@ export function mergePlanPath(rows: PlanRow[], from: string, into: string): Plan
 export function removePlanPath(rows: PlanRow[], path: string): PlanRow[] {
   return rows.filter((r) => r.path !== path && !r.path.startsWith(`${path}/`));
 }
+
+/** 把一条书签移到另一个分类路径（目标必须已存在于方案里）。 */
+export function movePlanBookmark(rows: PlanRow[], bookmarkId: string, toPath: string): PlanRow[] {
+  if (!rows.some((r) => r.path === toPath)) return rows;
+  const out: PlanRow[] = [];
+  let moved = false;
+  for (const r of rows) {
+    const ids = r.bookmarkIds.filter((id) => !(id === bookmarkId && r.path !== toPath));
+    if (r.path === toPath && !ids.includes(bookmarkId)) {
+      ids.push(bookmarkId);
+      moved = true;
+    } else if (ids.length !== r.bookmarkIds.length) {
+      moved = true;
+    }
+    out.push({ path: r.path, bookmarkIds: ids });
+  }
+  if (!moved) return rows;
+  return out.filter((r) => r.bookmarkIds.length > 0 || r.path === toPath);
+}

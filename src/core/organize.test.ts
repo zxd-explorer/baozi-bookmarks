@@ -13,6 +13,7 @@ import {
   parseTaxonomy,
   planFromAssignments,
   projectPlan,
+  movePlanBookmark,
   removePlanPath,
   renamePlanPath,
   sampleForTaxonomy,
@@ -125,5 +126,10 @@ describe('organize core', () => {
       { path: '工具', bookmarkIds: ['2', '3'] },
     ]);
     expect(removePlanPath(rows, '编程')).toEqual([{ path: '工具', bookmarkIds: ['3'] }]);
+    expect(movePlanBookmark(rows, '2', '工具')).toEqual([
+      { path: '编程', bookmarkIds: ['1'] },
+      { path: '工具', bookmarkIds: ['3', '2'] },
+    ]);
+    expect(movePlanBookmark(rows, '2', '不存在')).toBe(rows);
   });
 });
