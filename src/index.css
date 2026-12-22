@@ -603,6 +603,8 @@ select.input {
 }
 .dialog-onboarding .dialog-body {
   background: var(--card);
+  max-height: 92vh;
+  overflow-y: auto;
 }
 .onboard-shell {
   display: grid;
@@ -668,6 +670,7 @@ select.input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 7px 11px;
   border-radius: 999px;
   background: var(--card);
@@ -675,29 +678,31 @@ select.input {
   box-shadow: 0 10px 24px -16px rgba(2, 6, 23, 0.45);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text-2);
-  white-space: nowrap;
+  white-space: normal;
   animation: onboardFloat 4s ease-in-out infinite alternate;
 }
 .onboard-float-a {
-  top: 34px;
-  left: 4px;
+  top: 22px;
+  left: 0;
   animation-delay: 0.2s;
 }
 .onboard-float-b {
-  right: -2px;
-  top: 150px;
+  right: 0;
+  top: auto;
+  bottom: 48px;
   animation-delay: 0.8s;
 }
 .onboard-float-c {
-  left: 22px;
-  bottom: 30px;
+  left: 0;
+  bottom: 10px;
   animation-delay: 1.3s;
 }
 .onboard-art-scan .onboard-float-b {
   top: auto;
-  right: 4px;
-  bottom: 8px;
+  right: 0;
+  bottom: 6px;
 }
 .onboard-mock {
   position: relative;
@@ -711,17 +716,16 @@ select.input {
 }
 .onboard-mock-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
   font-size: 11px;
+  line-height: 1.35;
   color: var(--text-3);
 }
 .onboard-mock-head span:first-child {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .onboard-pill {
   flex: none;
@@ -763,16 +767,17 @@ select.input {
   animation: onboardScan 2.4s ease-in-out infinite alternate;
 }
 .onboard-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 12px;
 }
 .onboard-stats div {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 4px;
-  padding: 6px;
+  padding: 5px 7px;
   border-radius: 8px;
   background: var(--sub);
   font-size: 10px;
@@ -944,7 +949,10 @@ select.input {
     padding: 14px;
   }
   .onboard-art {
-    height: 190px;
+    height: 200px;
+  }
+  .onboard-float {
+    display: none;
   }
   .onboard-content {
     padding: 20px;

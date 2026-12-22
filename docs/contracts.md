@@ -150,7 +150,7 @@
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
 - 命令面板：过滤页面与前 20 条书签；Enter 跳页/打开书签；Esc 关闭。
 - 三态组件：loading / error（可重试）/ empty / 正常。
-- 首次引导 3 步（宽弹窗双栏，移动端堆叠），写 `settings.ui.onboarded=true`；设置页可重置；步骤文案与 aria-label 均走 i18n。
+- 首次引导 3 步（宽弹窗双栏，移动端堆叠），写 `settings.ui.onboarded=true`；设置页可重置；步骤文案与 aria-label 均走 i18n；示意卡统计胶囊 flex 换行、头部换行、浮动标签允许折行且不压 logo，弹窗内容 `max-height: 92vh` 可滚动，≤700px 隐藏装饰浮动标签。
 - 主题：`html.dark` 类；切换带 0.35s 颜色过渡（reduced-motion 关闭）。
 - 界面语言：`settings.ui.lang` 为 `auto | zh | en | es | ja`，默认 `auto` 跟随 `navigator.language`（zh*→中，es*→西，ja*→日，其余→英文；拿不到语言回退中文）；设置页「界面语言」可覆盖并持久化；切换后 `html lang` 与 `toLocale*` 同步更新；日期/数字用 `localeTag()`。
 - 响应式：<1024px 侧栏变左侧抽屉（汉堡开关、路由切换自动关闭、带遮罩）；<640px 主区左右 12px；触屏下悬停才出现的按钮常显（`.hover-reveal` 与 `.group .opacity-0`）。
