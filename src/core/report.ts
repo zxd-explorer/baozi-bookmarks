@@ -35,7 +35,7 @@ export function buildMarkdownReport(input: ReportInput): string {
   if (dups.length === 0) lines.push(t('无重复书签。'));
   for (const g of dups) {
     lines.push(t('### {v0}（{v1} 条）', { v0: g.key, v1: g.bookmarks.length }));
-    for (const b of g.bookmarks) lines.push(`- ${b.title} — ${b.url}（${b.folderPath}）`);
+    for (const b of g.bookmarks) lines.push(t('- {v0} — {v1}（{v2}）', { v0: b.title, v1: b.url, v2: b.folderPath }));
     lines.push('');
   }
   return lines.join('\n');

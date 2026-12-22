@@ -1127,4 +1127,6 @@ export const EN: Record<string, string> = {
   "Rust 官网": "Rust Website",
   "Safari：文件 → 导出 → 书签。": "Safari: File → Export → Bookmarks.",
   "Vite 文档": "Vite Docs",
+  "(无标题)": "(untitled)",
+  "- {v0} — {v1}（{v2}）": "- {v0} — {v1} ({v2})",
 };

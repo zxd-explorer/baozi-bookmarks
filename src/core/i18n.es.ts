@@ -1127,4 +1127,6 @@ export const ES: Record<string, string> = {
   "Rust 官网": "Sitio oficial de Rust",
   "Safari：文件 → 导出 → 书签。": "Safari: Archivo → Exportar → Marcadores.",
   "Vite 文档": "Documentación de Vite",
+  "(无标题)": "(sin título)",
+  "- {v0} — {v1}（{v2}）": "- {v0} — {v1} ({v2})",
 };

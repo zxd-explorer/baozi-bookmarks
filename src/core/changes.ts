@@ -61,7 +61,7 @@ export function buildChangeListMarkdown(summary: ChangeSummary, index: BookmarkI
   ];
   if (summary.deletedBookmarks.length === 0) lines.push(t('无'));
   for (const d of summary.deletedBookmarks) {
-    lines.push(t('- {v0} — {v1}', { v0: d.title || '(无标题)', v1: d.url }));
+    lines.push(t('- {v0} — {v1}', { v0: d.title || t('(无标题)'), v1: d.url }));
   }
   return lines.join('\n');
 }

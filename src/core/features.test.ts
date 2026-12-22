@@ -12,7 +12,7 @@ import { buildMarkdownReport } from './report';
 import { findDormant, findStaleBookmarks } from './dormant';
 import { barTopLevelCount, isBarPolluted } from './pollute';
 import { planFlatten } from './flatten';
-import { summarizeChanges } from './changes';
+import { buildChangeListMarkdown, summarizeChanges } from './changes';
 import { flattenTree } from './tree';
 import { setLang } from './i18n';
 import type { Rule, Snapshot, TreeNode } from './types';
@@ -376,11 +376,34 @@ describe('timeline and habits', () => {
 });
 
 describe('report', () => {
-  it('builds markdown report', () => {
+  it('builds markdown report with localized fallback text', () => {
     const index = flattenTree(tree);
     const md = buildMarkdownReport({ index, meta: {}, broken: 1 });
     expect(md).toContain('# 包子书签整理报告');
     expect(md).toContain('重复书签');
+    setLang('en');
+    const mdEn = buildMarkdownReport({ index, meta: {}, broken: 1 });
+    expect(mdEn).not.toContain('（');
+    expect(mdEn).toContain('(');
+  });
+});
+
+describe('change list markdown', () => {
+  it('localizes untitled deleted bookmarks', () => {
+    const index = flattenTree(tree);
+    const summary = {
+      deletedBookmarks: [{ title: '', url: 'https://x.com' }],
+      movedBookmarks: 0,
+      updatedBookmarks: 0,
+      taggedBookmarks: 0,
+      emptyFoldersDeleted: 0,
+      imports: 0,
+      totalOps: 1,
+    };
+    setLang('en');
+    expect(buildChangeListMarkdown(summary, index, {}, 1)).toContain('(untitled)');
+    setLang('zh');
+    expect(buildChangeListMarkdown(summary, index, {}, 1)).toContain('(无标题)');
   });
 });
 

@@ -1127,4 +1127,6 @@ export const JA: Record<string, string> = {
   "Rust 官网": "Rust 公式サイト",
   "Safari：文件 → 导出 → 书签。": "Safari：ファイル → 書き出す → ブックマーク。",
   "Vite 文档": "Vite ドキュメント",
+  "(无标题)": "（無題）",
+  "- {v0} — {v1}（{v2}）": "- {v0} — {v1}（{v2}）",
 };
