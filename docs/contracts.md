@@ -8,10 +8,10 @@
 - 统一统计入口：`computeOverviewData(index, meta)`；总览页、顶栏整理度、报告共用。`deriveOverview` 可传入覆盖项。
 - 整理度：`100 - 3*broken - 2*dup - 1*emptyFolders - 1*unclassified`，下限 0（`core/stats.ts`）。
 - 未归类：`folderDepth <= 0` 且无标签且未 `ignored`（`core/tree.ts`）。
-- `ignored` 书签不计入失效/待确认/未归类等统计；`is:*` 搜索也跳过 ignored。
+- `ignored` 书签不计入失效/待确认/未归类、重复分组/重复计数等统计；`is:*` 搜索也跳过 ignored；`安全清理` 同样跳过 ignored 书签。
 - 书签栏顶层计数 = 书签栏直属书签 + 直属子文件夹；`> 50` 提示偏多（`core/pollute.ts`）。
 - 整理度首次达到 100：写 `settings.ui.perfect100=true`，弹一次 toast，卡片持续显示「完美出笼」徽章；空索引显示 `--`，不出现 NaN。
-- 页面：顶部步骤条只显示未完成待办；「扣分明细」独立折叠卡；待处理项跳转对应页面；「安全清理」删重复、清空文件夹、更新搬家网址，跳过疑似失效与 ignored。
+- 页面：顶部步骤条只显示未完成待办；「扣分明细」独立折叠卡；待处理项跳转对应页面；「安全清理」删重复（重复分组已排除 ignored）、清空文件夹、更新搬家网址，跳过疑似失效与 ignored。
 - 开发环境空状态可加载示例数据；生产环境不出现。
 
 ### 搜索
@@ -33,15 +33,15 @@
 - 断点：暂停/异常存 `{ pending, done, total, results }` 到 `baozi.scanState`；下次打开扫描页 `hydrate()` 恢复 paused。
 - 结果写 `meta[urlKey].check`；完成后清空 `baozi.scanState`；Worker 结果按 50ms 批量写入 store。
 - 页面：实时统计与分组（打不开/网址已搬家/待确认/其他结果）；左侧黏性跳转；按网站分组默认折叠、可全选该网站；每条显示标题与完整网址；死链聚合提示整站异常。
-- 操作：删除/更新地址先确认；「其实能用」标 ok 并写 op+audit，可取消恢复为待确认；忽略写 `ignored`，设置页可取消；均记 op/audit。
+- 操作：删除/更新地址先确认；「其实能用」标 ok 并写 op+audit，可取消恢复为待确认；忽略写 `ignored` 并以 `meta` op + audit 记录（toast 可撤销）；设置页取消忽略同样写 `meta` op + audit；均记 op/audit。
+- 扫描完成的结果统一由 App 全局 effect 写回 `meta[urlKey].check`（不再依赖 ScanPage 是否挂载），避免后台完成后新开扫描覆盖旧结果。
 
 ## 重复与文件夹
 
 ### 重复书签
-- 分组：`urlKey` 相同且非空（`core/dedupe.ts`）。
+- 分组：`urlKey` 相同且非空（`core/dedupe.ts`）；`meta[urlKey].ignored` 的书签排除在分组和重复计数之外（`groupDuplicates/countDuplicateExtras` 传 meta）。
 - 默认保留：访问最多（有 history 时），否则最早创建；页面可切换保留访问最多/最早/最新，并可单选。
-- 单组删除、一键清理全部重复：确认 + 自动恢复点 + delete op（可撤销）+ audit + toast 撤销。
-- 清理后可把同组最长标题应用到保留项（记 update op）。
+- 单组删除、一键清理全部重复：确认 + 自动恢复点 + delete op（可撤销）+ audit + toast 撤销；单组和一键清理都会把同组最长标题应用到保留项（记 update op），toast 撤销会按逆序同时撤销删除与改名。
 
 ### 文件夹
 - 空文件夹：子树书签数为 0 且 depth ≥ 1；批量删除只删最上层选中节点，delete op 记录完整子树，撤销可还原嵌套目录。
@@ -54,12 +54,12 @@
 ## 标签与 AI
 
 ### AI 接口（BYOK）
-- 预设见 `AI_PRESETS`（含 OpenCode Go）；协议 OpenAI 兼容 `POST {baseUrl}/chat/completions`。
+- 预设见 `AI_PRESETS`（含 OpenCode Go）；预设显示名走 `t(p.name)`，中英西日词典均覆盖；协议 OpenAI 兼容 `POST {baseUrl}/chat/completions`；切换服务商预设会清空旧 `apiKey`（同一预设不变）。
 - 必填 baseUrl/apiKey/model（`isAiConfigured`，忽略首尾空白）；AI 页测试连接先校验配置再申请权限；其他入口统一 `ensureAiReady`（校验 + 申请 `<all_urls>`）。
 - 思考强度 `settings.ai.reasoningEffort`（low/medium/high，默认 low），请求体带 `reasoning_effort`；网关返回 400/422 时去掉该字段重试一次。
 - 请求头：`opencode.ai` 的 `/inference/go/` 端点自动带 `x-opencode-session`。
 - 超时 120s；外部取消保留 AbortError；HTTP 错误按状态码映射中文提示并优先取服务端 `error.message`（截断 120 字）。
-- 脱敏：`settings.ai.privacy` 默认开，发送前 `redactUrl`（去用户名密码、query、hash）；内网地址永不上送；打标签、改标题、智能整理、一句话指令均遵守。
+- 脱敏：`settings.ai.privacy` 默认开，发送前 `redactUrl`（去用户名密码、query、hash）；内网地址永不上送（`bookmarkLine` 返回空、`formatItems` 过滤内网且不再回落 `redactUrl`）；打标签、改标题、智能整理、一句话指令均遵守。
 - 流式：带 `onDelta` 时请求 `stream:true`，按 SSE `delta.content` 逐块追加；服务端忽略 stream 返回普通 JSON 时回退并一次性填充；处理无尾换行尾行。
 - API Key 只存 `baozi.settings.ai.apiKey`，不进导出、不进日志、不同步。
 
@@ -68,8 +68,8 @@
 - 提示词 `buildOrganizePrompt`：隐私开只发 `id | 标题 | 域名`，关发完整网址。
 - Token：`breakdownPromptTokens` 前 4 行为指令、其余为书签内容；中文 1 字≈1 token、其余 4 字符≈1 token；显示「指令 + 书签 = 总 token」。
 - 超过 `ORGANIZE_TOKEN_BUDGET=30000` 走两阶段：抽样 100 条设计分类树（`buildTaxonomyPrompt/parseTaxonomy`），再按每批 200 条分配（`buildAssignPrompt/parseAssignments`），路径限制在已有路径。
-- 解析：`parseTaxonomy` 只保留已知 bookmarkId、去重、一级最多 6 个、深度不超过所选层数；`parseAssignments` 丢弃未知 id 与不存在路径。
-- 兜底：`fillUnassigned` 按标题/网址匹配已有分类名，不匹配归入「其他」；预览显示覆盖率，已归类为 0 时禁用确认。
+- 解析：`parseTaxonomy` 只保留已知 bookmarkId、去重、一级最多 6 个、总分类数最多 30、深度不超过所选层数；`parseAssignments` 丢弃未知 id 与不存在路径。
+- 兜底：`fillUnassigned` 按标题/网址匹配已有分类名，不匹配归入当前语言的「其他」（如 `t('其他')` → Other）；预览按本地化后的路径判断并显示覆盖率，已归类为 0 时禁用确认。
 - 预览：左右双栏；左栏分类树（最多 20 个大类可展开全部），大类/子类悬停可上移/下移；右栏书签明细（favicon+标题+域名），悬停可上下移或改分类。
 - 本地编辑：子类重命名/合并/删除；「让 AI 调整」只发方案结构与路径，不带书签清单；层级只在范围处设置。
 - 目录策略：新建 `AI 整理`（已存在则编号）或合并到已有 `AI 整理`。
@@ -78,21 +78,21 @@
 - 执行：确认 → 自动恢复点 → 建目录移动书签 → 写 move op + audit；清理空目录单独确认。
 
 ### AI 打标签 / 改标题
-- 打标签：未打标签书签过滤内网后每批 10 条；解析容错 ```json，每条最多 5 个标签；预览勾选后写入 `meta[urlKey].tags`（合并，最多 12 个，`mergeTags`）。
+- 打标签：未打标签书签过滤内网后每批 10 条；解析容错 ```json，每条最多 5 个标签；预览勾选后写入 `meta[urlKey].tags`（合并，最多 12 个，`mergeTags`），有变更时写 tag op 可撤销。
 - 改标题：`buildRenamePrompt/parseRenameResponse`；确认后逐条更新书签，记 rename op + audit。
 - 按规则打标签：应用带 tag 动作的规则，写 tag op + audit。
 
 ### 标签管理
 - 列表按数量排序，合并 `settings.customTags` 中 0 条的新建标签；点击筛选书签。
 - 默认 3 行，列数按容器宽度自适应（≥900px 4 列、≥560px 3 列、其余 2 列）；最后两格为「新建标签」与「还有 N 个」；可原位展开/收起。
-- 改名/删除：站内弹窗 + 确认；批量改 `meta[].tags`，写 tag op（可撤销）+ audit，同步 `customTags`。
+- 改名/删除：站内弹窗 + 确认；批量改 `meta[].tags`，写 tag op（可撤销）+ audit，同步 `customTags`；op 同时记录 `customTagsBefore/After`，撤销时若当前 customTags 仍等于 After 则恢复 Before（改过则跳过）。
 - 互拖合并：A 拖到 B 弹合并弹窗可改合并名；确认后合并并写 op + audit。
 - 标签↔书签互拖打标签；页面滚动时「全部标签」吸顶放大（scale 1.02），松手/回顶恢复。
 - 备注/别名写 `meta[urlKey].note/alias`，列表别名优先。
 
 ### 自然语言指令
 - `buildNlCommandPrompt/parseNlCommand`；仅 move/tag/delete；解析后展示匹配数并确认才执行；匹配复用搜索语法。
-- 保存为规则：仅 site/text 条件 + move/tag 动作可保存；按 tag 筛选或删除动作不保存。
+- 保存为规则：仅 site/text 条件 + move/tag 动作可保存；`ruleMatchFromFilter` 同时保留 domain + keyword，遇到 folder/tag/is 条件明确拒绝（不静默丢弃）；删除动作不保存。
 
 ## 规则 / 智能文件夹 / 导入导出 / 恢复与设置
 
@@ -101,7 +101,7 @@
 - 匹配：domain 按 host 相等或子域；keyword 按标题+URL 包含；urlContains 按 URL 包含（均大小写不敏感）。
 - 目标文件夹：完整路径按 `/` 分段 `findOrCreateFolder`，首段匹配顶层根目录时从该根开始。
 - 应用：`planRule/planAllRules` 先算计划，确认 + 恢复点后执行打标签/移动，写 op + audit。
-- 列表支持启用/禁用、上移/下移、拖动排序、复制、编辑、删除；导出/导入 JSON；命中数预计算。
+- 列表支持启用/禁用、上移/下移、拖动排序、复制、编辑、删除；导出/导入 JSON（导入经 `sanitizeRules` 校验/裁剪，丢弃格式错误与重复 id）；命中数预计算。
 
 ### 智能文件夹
 - `{ id, name, query }` 存 `baozi.smartFolders`；实时 `filterBookmarks` 求值；页面列表最多显示 50 条。
@@ -110,7 +110,7 @@
 ### 导入导出
 - AI 上下文包 `core/ai-context.ts`：`collectAiContext` 按 `urlKey` 去重（合并标签、保留更长标题）、去跟踪参数（`stripTracking`）、跳过 ignored / 内网 / 含凭据 URL；`buildAiContextMarkdown` 输出摘要 + 按目录分组（可含别名/备注）；`buildAiContextJson` 输出 `{format:'baozi-ai-context', version:1, generatedAt, summary, bookmarks}`；导入导出页「导出前差异预览」下提供 .md / .json 导出按钮。
 - HTML Netscape 格式：`serializeBookmarksHtml/parseBookmarksHtml`（容错 `<DT>`、实体）；`serializeBookmarkListHtml` 导出集合。
-- 导入：预览总数/已存在/新增（`urlKey` 判重，含文件内重复）；导入到书签栏下「导入的书签」，按路径惰性建目录；可选「只导入没有的」；记 import op（可撤销）+ audit；进度按时间节流。
+- 导入：预览总数/已存在/新增（`urlKey` 判重，含文件内重复）；导入到书签栏下「导入的书签」，按路径惰性建目录；可选「只导入没有的」；记 import op（可撤销）+ audit；进度按时间节流。import op 同时记录本次新建的文件夹（含新建的根目录），撤销时先删导入书签再按逆序删除新建文件夹；`summarizeChanges` 只把带 `bookmarkId` 的条目计为导入书签数。
 - 来源检测：`detectImportSource` 识别 Chrome/Edge、Firefox、Safari、未知，统计书签/文件夹/重复/最早/最新时间。
 - JSON：`exportJson` 含 meta + checksum；导入合并标签/备注。
 - Markdown：`buildMarkdownReport`（统计+重复分组）；`buildChangeListMarkdown`（整理记录）；导出前差异 `buildExportDiff`。
@@ -118,16 +118,16 @@
 ### 恢复点与撤销
 - 快照 `{ id, createdAt, bookmarkCount, summary?, changes?, tree, meta }`，保留最近 10 份（`addSnapshot`）；启动时若当天无快照且有书签，自动建「每日自动恢复点」。
 - 破坏性操作前 `snapshotBeforeChange` 自动建恢复点。
-- 恢复：先为当前状态自动备份 → 清空当前根文件夹子节点 → 按快照重建 → `mergeMetaOnRestore` 合并 meta（标签并集）；恢复前确认；记 audit（restore），不进入撤销栈（靠自动快照回退）。
+- 恢复：先为当前状态自动备份 → 对每个匹配的根目录按快照校准：删除快照外的当前节点，仍存在的节点按 id 移动/修改（保留 Chrome 分配的 id 与 `dateAdded`），缺失节点按快照重建（Chrome 无法自定义新建节点的 `dateAdded`）→ `mergeMetaOnRestore` 合并 meta（标签并集）；恢复前确认；记 audit（restore），不进入撤销栈（靠自动快照回退）。
 - `OpRecord` 存 `baozi.ops`，最多 200 条，最新在前；可撤销 delete/move/update/rename/tag/meta/import/create；撤销后标 `undone`；后续手动改过的项跳过。
 - 审计日志 `baozi.audit` 最多 500 条，仅内部记录不在 UI 展示。
 
 ### 设置
-- AI：预设、baseUrl、apiKey、model、privacy、reasoningEffort、测试连接、清除 AI 配置。
+- AI：预设（名称本地化；切换预设清空 apiKey）、baseUrl、apiKey、model、privacy、reasoningEffort、测试连接、清除 AI 配置。
 - 扫描：并发 1–16、超时 ≥1000ms、检查内网、跟随重定向；高级设置说明 `webRequest` 为可选权限（不授权也能扫描，只是不显示跳转链）。
 - 外观：主题（system/light/dark）、书签显示方式（title/title_domain/title_url）、重新看引导。
-- 多设备同步：同步 settings（不含 apiKey）、meta、rules、smartFolders 到 `chrome.storage.sync`。
-- 已忽略链接：列出 `ignored` meta，可取消忽略。
+- 多设备同步：同步 settings（不含 apiKey）、meta、rules、smartFolders 到 `chrome.storage.sync`；首次从关→开时先把当前本地 meta/rules/smartFolders/设置上传到 sync，避免旧同步数据覆盖本地。
+- 已忽略链接：列出 `ignored` meta，取消忽略写 `meta` op + audit（可撤销）。
 - 恢复出厂：`await useScanStore.cancel()` → `clearAllStored()` 清空 local/sync/session 中所有 `baozi.*` 键（书签不动）→ 重置内存 store → 回总览并整页重载。
 - 清除操作记录：清空 `baozi.ops` 与 `baozi.audit`。
 - 存储键统一 `baozi.` 前缀；settings 加载时与 `DEFAULT_SETTINGS` 深合并。
@@ -135,10 +135,10 @@
 ## 洞察（分布 / 时间线 / 习惯 / 沉睡 / 报告）
 
 - 分布：维度域名（`hostOf`）、目录（`folderPath` 第一段）、标签（每个标签各计一次，无标签归「无标签」）；取前 20；列表比例条/方块两视图；右侧 HTTPS/未贴标签/失效占比与按年份柱状图。
-- 时间线：按 `dateAdded` 年月分组最新在前，无日期归「未知时间」；每组最多展示 20 条并显示余数。
+- 时间线：按 `dateAdded` 年月分组最新在前，无日期归「未知时间」；分组标题用 `Intl.DateTimeFormat(localeTag(), { year:'numeric', month:'long' })` 生成当前语言月份标签（如 `June 2025` / `2025年6月`）；每组最多展示 20 条并显示余数。
 - 习惯：需 optional `history` 权限，按需申请；`collectVisits` 并发 6 读取 `chrome.history.getVisits`（进度节流 100ms），映射回 bookmarkId；指标为每月新增、Top 10 域名、从未打开、打开比例。
 - 很久没打开：从未打开 + 上次打开超过 1 个月/3 个月/半年/1 年/3 年 共 6 个桶（`findDormant/findStaleBookmarks`）；列表最多 100 条；支持单条/整桶删除（确认 + 恢复点 + op + audit）。
-- 报告：`buildMarkdownReport` 生成统计 + 重复分组 Markdown，导入导出页下载。
+- 报告：`buildMarkdownReport` 生成统计 + 重复分组 Markdown（重复分组排除 ignored；书签行使用本地化模板），导入导出页下载；变更清单的 `(无标题)` 也走 i18n。
 
 ## 外壳 / 导航 / 移动端
 
@@ -147,7 +147,7 @@
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
 - 命令面板：过滤页面与前 20 条书签；Enter 跳页/打开书签；Esc 关闭。
 - 三态组件：loading / error（可重试）/ empty / 正常。
-- 首次引导 3 步（宽弹窗双栏，移动端堆叠），写 `settings.ui.onboarded=true`；设置页可重置。
+- 首次引导 3 步（宽弹窗双栏，移动端堆叠），写 `settings.ui.onboarded=true`；设置页可重置；步骤文案与 aria-label 均走 i18n。
 - 主题：`html.dark` 类；切换带 0.35s 颜色过渡（reduced-motion 关闭）。
 - 界面语言：`settings.ui.lang` 为 `auto | zh | en | es | ja`，默认 `auto` 跟随 `navigator.language`（zh*→中，es*→西，ja*→日，其余→英文；拿不到语言回退中文）；设置页「界面语言」可覆盖并持久化；切换后 `html lang` 与 `toLocale*` 同步更新；日期/数字用 `localeTag()`。
 - 响应式：<1024px 侧栏变左侧抽屉（汉堡开关、路由切换自动关闭、带遮罩）；<640px 主区左右 12px；触屏下悬停才出现的按钮常显（`.hover-reveal` 与 `.group .opacity-0`）。
@@ -170,5 +170,10 @@
 | `src/core/ai-context.test.ts` | AI 上下文包去重/隐私过滤/Markdown/JSON |
 | `src/core/core.test.ts` | 另含拼音首字母匹配 |
 | `src/dashboard/store/ui.test.ts` | 路由解析、toast 上限与去重 |
+| `src/dashboard/store/app.test.ts` | 首次开启同步时从本地数据 seed sync |
+| `src/dashboard/lib/ops.test.ts` | meta op 撤销（ignored/check）、import op 撤销书签与新建文件夹 |
+| `src/dashboard/lib/snapshot-ops.test.ts` | 恢复点按 id 校准、保留 dateAdded、跨根目录移动 |
+| `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见 |
+| `src/core/parity.test.ts` | 另含书签状态筛选（稳定代码） |
 | `src/smoke.test.ts` | 构建产物冒烟、manifest 权限（history/webRequest 仅 optional） |
 | `bench/core.perf.ts` | 1k–50k 核心性能基准（`npm run bench`） |

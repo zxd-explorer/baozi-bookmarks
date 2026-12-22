@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.2
+
+### Bug 修复
+- **书签状态筛选**：`BookmarksPage` 改用稳定筛选码 + `core/bookmarks-view.ts` 的 `matchesStatusFilter`，非中文界面不再失效
+- **使用指南 / 引导 / AI 服务商 / 时间线国际修复**：GuidePage 的步骤与 FAQ 走 `t()`；AI 预设名称补齐三语词典并走 `t()`；时间线月份标题改用 `Intl.DateTimeFormat(localeTag())`；Onboarding 步骤 aria-label、变更清单 `(无标题)`、报告书签模板走 i18n；组织整理「其他」兜底标记按当前语言判断
+- **ignored 一致性**：重复分组/重复计数/任务统计/报告/安全清理全部排除 `ignored` 书签；扫描忽略与设置页取消忽略写 `meta` op + audit 可撤销；`undoRecord` meta 分支支持 ignored 与 check
+- **后台扫描结果**：完成结果改由 App 全局 effect 写回 meta，ScanPage 未挂载或从顶栏重新开扫不会丢结果
+- **选择态**：全部书签切换文件夹/搜索/域名/标签/状态筛选时清空已选与单条移动面板
+- **重复书签**：单组与一键清理都把同组最长标题应用到保留项，toast 撤销按逆序同时撤销删除与改名
+- **导入撤销**：import op 记录新建目录（含新建根目录），撤销时删书签并逆序删新建文件夹；`summarizeChanges` 导入计数只算书签
+- **标签**：标签改名/删除/合并的 tag op 记录 customTags 前后值并按当前值校验后撤销；AI 打标签预览写入生成可撤销 tag op
+- **AI**：切换服务商预设清空旧 API Key；提示词构造器对初始内网 URL 不再回落到 `redactUrl`
+- **规则**：自然语言指令保存为规则时同时保留 site+text 条件，遇到 folder/tag/is 明确拒绝；导入规则经 `sanitizeRules` 校验裁剪
+- **恢复点**：`restoreSnapshot` 改为按 id 校准当前书签树（保留仍存在节点的 id/dateAdded，仅重建缺失节点），并清理快照外节点
+- **重定向链**：同一 requestId 重入不覆盖原始链，`onBeforeRedirect` 时即写入链避免与 Worker 结果竞态；`parseTaxonomy` 强制总分类数 ≤30
+- **同步**：首次开启多设备同步时把当前本地 meta/rules/smartFolders/settings 上传 sync，避免旧同步数据覆盖本地
+
+### 测试与文档
+- 新增 `store/app.test.ts`、`lib/ops.test.ts`、`lib/snapshot-ops.test.ts`、`lib/redirect-chain.test.ts`；扩展 core/features/parity/organize/i18n 单测；15 文件 134 项通过
+- 包体 JS 约 182.75KB gzip + CSS 约 10.46KB gzip；同步 contracts/architecture/handoff
+
 ## 0.5.1
 
 ### 修复与优化（移动端优先，桌面不变）

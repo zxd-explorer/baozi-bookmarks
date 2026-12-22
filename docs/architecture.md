@@ -53,4 +53,5 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 - **>20k 性能与拼音搜索**：搜索 `>20k` 走字符倒排索引候选（`core/search.ts`），≤20k 线性；标题拼音首字母匹配由 `core/pinyin.ts` 用 `Intl.Collator` 声母边界字实现，无新增依赖；书签监听 `>20k` 增量 patch 索引/树，失败回落全量。
 - **重定向链与权限**：`webRequest` 加入 `optional_permissions`（`history` 同级，用时申请）；仅旁路观察扫描 URL 的 `onBeforeRequest/onBeforeRedirect`，不读 body/Cookie，拒绝不影响扫描；结果写入 `CheckResult.redirectChain`（`core/redirects.ts` 规范化）。
 - **AI 上下文包**：`core/ai-context.ts` 生成去重、去跟踪参数且过滤 ignored/内网/含凭据的 Markdown/JSON 文本，纯本地导出，不新增权限与依赖。
+- **恢复点校准**：`lib/snapshot-ops.ts` 恢复时按 `id` 对当前书签树做增量校准（删除快照外节点、移动/更新仍存在节点、创建缺失节点），复用现存 Chrome 节点以保留 `id` 与 `dateAdded`；被删除后重建的节点由 Chrome 分配新 id/当前时间。
 - **文档收敛**：只保留 `docs/handoff.md`、`docs/architecture.md`、`docs/contracts.md` 和 `docs/store/`；不新增零散文档，行为变更同步 `contracts.md` 与 `handoff.md`。
