@@ -3,7 +3,9 @@
 > 唯一 handoff：当前状态、未完成、发布清单、坑、最近 10 条记录。已完成版本变更归档在 `../CHANGELOG.md`；功能契约见 `contracts.md`；模块与决策见 `architecture.md`。
 
 ## 当前状态（2026-12-22）
-- 版本 `0.5.2`；`dist/` 可加载到 Edge 开发者模式测试。
+- 版本 `0.5.2`；`dist/` 可加载到 Edge 开发者模式测试；主仓库与 `baozi-privacy` 均已提交并推送（`main`）。
+- 本轮 bug 修复全部完成（P0/P1/P2 + 低风险 + 修复中记录的问题），详见 `../CHANGELOG.md` 的 `0.5.2` 与下方「最近 10 条记录」。
+- **接续先看**：`docs/handoff.md`（本文件）→ `docs/contracts.md`（唯一行为契约）→ `docs/architecture.md`；改动前先跑 `npm test`，改行为同步 contracts/handoff/CHANGELOG 与版本号。
 - 版本号规则（`AGENTS.md`）：`0.0.0`，加功能第二个数字 +1，修 bug 第三个数字 +1。
 - 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1129 条词典）。
 - `npm test` 15 文件 / 134 项通过，`npm run typecheck`、`npm run build` 通过；构建产物 JS 约 182.75KB gzip + CSS 约 10.46KB gzip（预算 < 300KB）。
@@ -13,7 +15,7 @@
 - `0.5.1` 移动端/样式优化：顶栏移动端改两行 grid（143→101px，桌面保持 65px）；`page-actions` 移动端整行均分；`Section` 标题/操作区可折行；修复重复书签卡片头 badge 与删除按钮重叠、条目元信息折行、恢复与撤销快照书签数截断；移动端卡片内边距/间距收紧；扫描统计末项跨列；侧栏底部按钮加大触控高度；390px 18 页走查无溢出（320/360/768/1280 同步通过）。
 - 核心基准 0.5.0 重跑 10k：`flattenTree` 103ms、`computeTaskCounts` 7.5ms、`computeOverviewData` 3.2ms、`searchText` 8.1ms（20k 走倒排 6.3ms / 50k 13.2ms）、`planUrlCleanup` 49.1ms、`groupTimeline` 4.8ms、`computeHabits` 15.6ms、`buildReport` 7.0ms；20k flatten 188ms；UI 10k 历史基准切页 66–173ms、堆 6–7MB（最近未重跑）。
 - 文档收敛为 `handoff.md`（本文件）、`architecture.md`、`contracts.md` + `store/` 上架素材；不再保留 specs/plans/ADR/features 零散文档。
-- 真实扩展无头冒烟已通过；商店素材已按最终 UI 重拍：6 张 1280×800 截图 + 440×280 / 1400×560 宣传图。
+- 真实扩展无头冒烟（0.3/0.5 历史）已通过；0.5.1/0.5.2 验证了 `tsc`、`vitest` 15 文件 134 项、`vite build`、390/320/360/768/1280 宽 dev 页面走查、桌面 1280 截图回归与真实扩展手工验收未重跑（待真机）。商店素材已按最终 UI 重拍：6 张 1280×800 截图 + 440×280 / 1400×560 宣传图。
 - 上架素材统一在 `docs/store/`（`listing.md`、`partner-center-copy.md`、`privacy-policy.html`、`logo-300.png`、宣传图与 6 张截图）；`release/` 只放临时打包与隐私站嵌套仓库（已 gitignore），不再重复存放素材。
 
 ## 后续构想（仅记录，未开工）
@@ -23,8 +25,8 @@
 ### 1. 多语言（已落地）
 
 - 支持：中文、英文、西班牙语、日语；默认跟随浏览器语言，设置页「界面语言」可覆盖。
-- 实现：`src/core/i18n.ts` + `i18n.{en,es,ja}.ts` 词典（1090 条），无第三方 i18n 库；单测守护词典覆盖与占位符。
-- 后续：新增文案时补三语词条（当前 1116 条）；商店文案（`docs/store/listing.md`）与隐私政策后续可出多语言版本。
+- 实现：`src/core/i18n.ts` + `i18n.{en,es,ja}.ts` 词典（1129 条），无第三方 i18n 库；单测守护词典覆盖/占位符/预设名；新增文案时补三语词条。
+- 后续：商店文案（`docs/store/listing.md`）与隐私政策后续可出多语言版本。
 
 ### 2. Chrome / Firefox 扩展
 
@@ -92,16 +94,17 @@
 ### 6. 建议排期（版本号规则下）
 
 - `0.5.0`（已完成）：AI 上下文包导出、拼音/增量索引、跳转链、移动端走查修复。
+- `0.5.1`（已完成）：移动端布局/交互优化，桌面回归。
+- `0.5.2`（已完成）：状态筛选/i18n/ignored/恢复点/导入撤销/规则/AI 提示与同步等 bug 修复。
 - `0.6.0`：分享码（离线压缩，MVP）+ 设置/文档同步；Firefox 构建与真机验证。
 - `0.6.x`：触屏拖拽替代、云端短码（可选）、商店多语言素材。
 
-## 未完成（集中）
-- **真机手工验收**（用户进行）：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML、拖拽移动、撤销/恢复。
-- **正式发版**：验收后打 `v0.5.2` tag 并提交商店审核；隐私政策 URL 已写入 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），商店后台填写同一 URL。
-- **低优先级 backlog**：
-  - Firefox 构建（先不做，只专注 Edge）
-  - 手机端触屏拖拽替代（当前移动端以按钮操作为主）
-  - Firefox / 商店多语言素材；分享码（见后续构想第 4 节）
+## 未完成（集中，给下一个 session）
+- **用户手工验收**：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML、拖拽移动、撤销/恢复；未验收前不要打 tag。
+- **正式发版**：验收后打 `v0.5.2` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；隐私政策 URL 已写入 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），商店后台还需手动填写同一 URL。
+- **下一功能优先（0.6.0）**：离线分享码 MVP（见第 4 节方案 A，`BZ1-` + `deflate-raw` + base64url，过滤内网/凭据，导入前预览/撤销；先写 `src/core/*.test.ts`）。
+- **其他 backlog**：Firefox 构建与真机验证（`npm run build:firefox`，先专注 Edge）；手机端触屏拖拽替代（当前以按钮操作为主）；云端短码（可选）；商店/隐私政策多语言素材。
+- **开发约束**：不新增零散 md（只维护本文件、`contracts.md`、`architecture.md`、`docs/store/`）；版本号 `0.0.0` 加功能第二位 +1、修 bug 第三位 +1（同步 package/manifest/config/CHANGELOG/商店文案/隐私页 chip）；权限保持最小化（`history`/`webRequest`/`<all_urls>` 仅 optional）；破坏性操作必须有确认 + 恢复点 + op + audit；用户要求修复 bug 时先记录新发现的问题、整体完成后再统一处理。
 
 ## 发布清单（Edge / Chrome）
 ### 技术与验证
@@ -111,7 +114,8 @@
 - [ ] 真实扩展手工验收（扫描权限与结果、AI 测试连接、导入 HTML、拖拽、撤销/恢复）
 - [x] `src/dev/mockChrome.ts` 不进入生产构建；`manifest.json` 无 `key`/`update_url`，`history`/`<all_urls>` 为 optional
 - [x] 提交改动并打 `v0.3.0-rc1` tag
-- [ ] 0.5.2 改动已提交并推送；待验收后打 `v0.5.2` tag
+- [x] 0.5.2 改动已提交并推送（`main` 远端同步，含 `baozi-privacy`）
+- [ ] 待用户手工验收后打 `v0.5.2` tag
 
 ### 视觉与资产
 - [x] 左上角为带边框的「包子」文字框（`BaoziLogo.tsx`）；扩展图标为橙底圆角框 +「包子」PNG（`npm run icons`）
@@ -138,6 +142,12 @@
 - `npm run bench` 跑核心性能基准；`npm run icons` 重新生成图标。
 - 文档只维护 3 个文件 + `docs/store/`；改行为同步 `docs/contracts.md`，改状态/坑/待办同步本文件，不新增零散 md。
 - `webRequest` 仅 optional（扫描时与 host 一起申请，拒绝仍可扫描但无跳转链）；拼音首字母依赖 `Intl.Collator`（Edge/Node 正常，无 ICU 时仅 ASCII 首字母）；>20k 增量索引某事件失败自动回落全量 `reload`。
+- `ignored` 书签现在全局排除在重复分组/重复计数/任务/报告/安全清理之外；扫描忽略与设置页取消忽略都会写 `meta` op + audit（可撤销）。新增任何统计/清理逻辑必须先过滤 `meta[urlKey].ignored`。
+- 扫描完成结果由 App 全局 effect 统一写回 `meta.check`（不依赖 ScanPage 挂载）；扫描起点在 TopbarScan 与 ScanPage，两处都走 `requestScanPermissions()`（host + optional webRequest）。
+- 恢复点 `restoreSnapshot` 现在按 id 校准当前树：现存节点保留 id/dateAdded，缺失节点重建（Chrome API 无法设置 `dateAdded`，重建节点时间为当前）；新增恢复/书签操作须经 `lib/snapshot-ops.ts`。
+- 多设备同步首次开启会把本地 meta/rules/smartFolders/settings 上传 sync；已开启时 `load()` 读 sync 值覆盖本地；改同步逻辑先看 `store/app.ts` 与 `store/app.test.ts`。
+- AI 预设切换会清空旧 `apiKey`；AI 提示词构造器（`core/organize.ts:bookmarkLine`、`core/ai/providers.ts:formatItems`）对内网地址硬返回空/过滤，不要回退 `redactUrl`；`webRequest` 跳转链 `onBeforeRequest` 重入不覆盖原 requestId 链。
+- 规则导入走 `sanitizeRules`；自然语言保存规则走 `ruleMatchFromFilter`（site+text 同时保留，folder/tag/is 拒绝）；标签改名/删除/合并撤销依赖 op 的 `customTagsBefore/After` + `restoreCustomTags`。
 
 ## 最近 10 条记录
 
