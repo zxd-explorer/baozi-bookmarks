@@ -17,6 +17,8 @@ export const ORGANIZE_TOKEN_BUDGET = 30_000;
 export const ORGANIZE_BATCH_SIZE = 200;
 export const ORGANIZE_SAMPLE_SIZE = 100;
 const MAX_DEPTH = 3;
+const MAX_TAXONOMY_ROOTS = 6;
+const MAX_TAXONOMY_FOLDERS = 30;
 
 function clampDepth(depth: number): number {
   return Math.min(MAX_DEPTH, Math.max(1, Math.trunc(depth) || 1));
@@ -184,10 +186,12 @@ export function parseTaxonomy(text: string, allowedIds: Set<string>, maxDepth = 
     };
     if (!Array.isArray(obj.folders)) return [];
     const seen = new Set<string>();
+    let folderCount = 0;
     const parseNode = (node: { name?: unknown; children?: unknown; bookmarkIds?: unknown }, depth: number): TaxonomyNode | null => {
       if (typeof node.name !== 'string') return null;
       const name = normalizeName(node.name);
-      if (!name || depth > depthLimit) return null;
+      if (!name || depth > depthLimit || folderCount >= MAX_TAXONOMY_FOLDERS) return null;
+      folderCount++;
       const ids = Array.isArray(node.bookmarkIds)
         ? node.bookmarkIds.filter((id): id is string => typeof id === 'string' && allowedIds.has(id) && !seen.has(id))
         : [];
@@ -199,10 +203,12 @@ export function parseTaxonomy(text: string, allowedIds: Set<string>, maxDepth = 
         : [];
       return { name, children, bookmarkIds: ids };
     };
-    const roots = obj.folders
-      .map((f) => parseNode(f, 1))
-      .filter((f): f is TaxonomyNode => f !== null);
-    if (roots.length > 6) return roots.slice(0, 6);
+    const roots: TaxonomyNode[] = [];
+    for (const folder of obj.folders) {
+      if (roots.length >= MAX_TAXONOMY_ROOTS) break;
+      const parsed = parseNode(folder, 1);
+      if (parsed) roots.push(parsed);
+    }
     return roots;
   } catch {
     return [];

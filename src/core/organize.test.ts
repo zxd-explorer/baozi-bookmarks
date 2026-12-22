@@ -7,6 +7,7 @@ import {
   buildOrganizePrompt,
   buildTaxonomyPrompt,
   coverageOf,
+  countTaxonomy,
   breakdownPromptTokens,
   estimateTokens,
   fillUnassigned,
@@ -119,6 +120,22 @@ describe('organize core', () => {
       { path: '开发/前端', bookmarkIds: ['1', '2'] },
       { path: '其他', bookmarkIds: ['3'] },
     ]);
+  });
+
+  it('caps total taxonomy folders at 30 and roots at 6', () => {
+    const flatRoots = JSON.stringify({
+      folders: Array.from({ length: 8 }, (_, i) => ({ name: `R${i}`, children: [], bookmarkIds: [] })),
+    });
+    expect(parseTaxonomy(flatRoots, new Set(), 3).length).toBe(6);
+    const raw = JSON.stringify({
+      folders: Array.from({ length: 8 }, (_, i) => ({
+        name: `F${i}`,
+        children: Array.from({ length: 6 }, (_, j) => ({ name: `C${i}-${j}`, children: [], bookmarkIds: [] })),
+        bookmarkIds: [],
+      })),
+    });
+    const nodes = parseTaxonomy(raw, new Set(), 3);
+    expect(countTaxonomy(nodes).folders).toBe(30);
   });
 
   it('uses the current language for the fallback bucket', () => {
