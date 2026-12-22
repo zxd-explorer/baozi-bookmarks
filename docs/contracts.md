@@ -115,7 +115,7 @@
 - 来源检测：`detectImportSource` 识别 Chrome/Edge、Firefox、Safari、未知，统计书签/文件夹/重复/最早/最新时间。
 - JSON：`exportJson` 含 meta + checksum；导入合并标签/备注。
 - Markdown：`buildMarkdownReport`（统计+重复分组）；`buildChangeListMarkdown`（整理记录）；导出前差异 `buildExportDiff`。
-- 离线分享码 `core/share-code.ts`：`collectShareItems` 收集 `{title,url,tags}`（跳过 ignored / 内网 / 含凭据，`stripTracking` 去跟踪参数，按 `urlKey` 合并重复并合并标签）；`encodeShareCode` 输出 `BZ1-z<base64url>`（`deflate-raw` 压缩，无 `CompressionStream` 时 `BZ1-r<base64url>` 原文）；`decodeShareCode` 校验前缀/版本/结构（`v:1`，最多 50000 条），丢弃非 http(s) 地址，格式错误抛错。独立页面「离线分享」（`SharePage`，工具组，路由 `#/share`）：生成/复制/解析预览（总数/已存在/新增，可「只导入没有的」）→ 确认导入到「导入的书签」（新建或复用根目录）→ 恢复点 + import op + 有标签时 tag op + audit，可撤销。纯本地，不上传任何数据。
+- 离线分享 `core/share-code.ts`：`collectShareItems(index, meta, scope)` 按 `ShareScope`（`all` / `folder`（含子文件夹）/ `tag`）过滤后收集 `{title,url,tags}`（跳过 ignored / 内网 / 含凭据，`stripTracking` 去跟踪参数，按 `urlKey` 合并重复并合并标签）；`encodeShareCode` 输出 `BZ1-z<base64url>`（`deflate-raw` 压缩，无 `CompressionStream` 时 `BZ1-r<base64url>` 原文）；`decodeShareCode` 校验前缀/版本/结构（`v:1`，最多 50000 条），丢弃非 http(s) 地址，格式错误抛错；`buildShareText`/`parseShareText` 纯文本清单（每行「标题 网址」，解析宽松：项目符号/裸网址/尾部标点/去重）；`decodeShareInput` 自动识别 `BZ1-` 码或文本清单。独立页面「离线分享」（`SharePage`，工具组，路由 `#/share`）：顶部「分享范围」下拉（全部 / 文件夹 / 标签）与「本范围共 N 条」；同一范围三种输出：生成分享码、复制文本清单、导出书签文件（`.html`，`serializeBookmarkListHtml`）；导入框接受分享码或文本清单 → 解析预览（总数/已存在/新增，可「只导入没有的」）→ 确认导入到「导入的书签」（新建或复用根目录）→ 恢复点 + import op + 有标签时 tag op + audit，可撤销。纯本地，不上传任何数据。
 
 ### 恢复点与撤销
 - 快照 `{ id, createdAt, bookmarkCount, summary?, changes?, tree, meta }`，保留最近 10 份（`addSnapshot`）；启动时若当天无快照且有书签，自动建「每日自动恢复点」；`summary`/`changes` 存中文源 key，显示时经 `t()` 翻译（切换语言后旧快照也跟随当前语言）。
@@ -167,7 +167,7 @@
 | `src/core/organize.test.ts` | 智能整理提示词、两阶段、层数投影、覆盖率、本地编辑 |
 | `src/core/parity.test.ts` | 分类原因、展示模式、文件夹过滤、taxonomy、同义文件夹、标签颜色 |
 | `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |
-| `src/core/share-code.test.ts` | 分享码收集过滤/编码往返/100 条码长/损坏码/非 http 过滤 |
+| `src/core/share-code.test.ts` | 分享码收集过滤/编码往返/100 条码长/损坏码/非 http 过滤/范围过滤/文本清单往返与宽松解析 |
 | `src/core/i18n.test.ts` | 四语词典覆盖/占位符/预设名/无残留中文 |
 | `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致 |
 | `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |

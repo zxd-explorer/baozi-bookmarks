@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+### 新功能
+- **离线分享支持范围选择 + 三种输出**：离线分享页顶部新增「分享范围」下拉（全部书签 / 某个文件夹含子文件夹 / 某个标签），显示「本范围共 N 条」与跳过统计；同一范围可生成分享码（`BZ1-`）、复制纯文本清单（每行「标题 网址」）、导出书签文件（`.html`，可被导入导出页或浏览器导入）
+- `core/share-code.ts`：`collectShareItems(index, meta, scope)` 支持 `ShareScope`（all / folder / tag）；新增 `buildShareText` / `parseShareText`（宽松解析：项目符号、裸网址、尾部标点、去重）/ `decodeShareInput`（`BZ1-` 码或纯文本清单自动识别）；导入框同时接受分享码与文本清单；新增 12 条四语词条
+- 新增测试：按文件夹/标签过滤、文本清单往返与宽松解析、`decodeShareInput` 识别
+
 ## 0.6.4
 
 ### 修复

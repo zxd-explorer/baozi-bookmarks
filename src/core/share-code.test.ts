@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flattenTree } from './tree';
-import { collectShareItems, decodeShareCode, encodeShareCode, type ShareItem } from './share-code';
+import { buildShareText, collectShareItems, decodeShareCode, decodeShareInput, encodeShareCode, parseShareText, type ShareItem } from './share-code';
 import type { TreeNode } from './types';
 
 const tree: TreeNode[] = [
@@ -83,5 +83,76 @@ describe('share code roundtrip', () => {
     const code = 'BZ1-r' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const decoded = await decodeShareCode(code);
     expect(decoded).toEqual([{ title: 'ok', url: 'https://ok.example/', tags: [] }]);
+  });
+});
+
+describe('share scope and text list', () => {
+  const tree: TreeNode[] = [
+    {
+      id: '0',
+      title: '',
+      children: [
+        {
+          id: '1',
+          title: '书签栏',
+          parentId: '0',
+          children: [
+            {
+              id: 'f1',
+              title: '开发',
+              parentId: '1',
+              children: [
+                { id: 'b1', title: 'React', url: 'https://react.dev/', parentId: 'f1' },
+                {
+                  id: 'f2',
+                  title: '前端',
+                  parentId: 'f1',
+                  children: [{ id: 'b2', title: 'Vite', url: 'https://vite.dev/', parentId: 'f2' }],
+                },
+              ],
+            },
+            { id: 'b3', title: '新闻', url: 'https://news.example.com/', parentId: '1' },
+          ],
+        },
+      ],
+    },
+  ];
+  const index = flattenTree(tree);
+  const meta = { 'vite.dev': { tags: ['开发'] }, 'react.dev': { tags: ['开发'] } };
+
+  it('filters by folder including subfolders', () => {
+    const res = collectShareItems(index, meta, { type: 'folder', folderId: 'f1' });
+    expect(res.items.map((i) => i.title).sort()).toEqual(['React', 'Vite']);
+  });
+
+  it('filters by tag', () => {
+    const res = collectShareItems(index, meta, { type: 'tag', tag: '开发' });
+    expect(res.items.map((i) => i.title).sort()).toEqual(['React', 'Vite']);
+  });
+
+  it('builds and parses a plain text list roundtrip', () => {
+    const items: ShareItem[] = [
+      { title: '中文标题', url: 'https://example.com/a', tags: [] },
+      { title: 'Two words', url: 'https://example.org/b?x=1', tags: [] },
+    ];
+    const text = buildShareText(items);
+    expect(text.split('\n')).toHaveLength(2);
+    const parsed = parseShareText(text);
+    expect(parsed).toEqual(items);
+  });
+
+  it('parses loose text (bullets, bare urls, trailing punctuation) and dedupes', () => {
+    const parsed = parseShareText('- 标题A https://a.example/x).\nhttps://b.example/\n重复 https://a.example/x\n无链接的行');
+    expect(parsed.map((i) => i.url)).toEqual(['https://a.example/x', 'https://b.example/']);
+    expect(parsed[0].title).toBe('标题A');
+    expect(parsed[1].title).toBe('https://b.example/');
+  });
+
+  it('decodeShareInput accepts code or text and rejects junk', async () => {
+    const items: ShareItem[] = [{ title: 'A', url: 'https://a.example/', tags: [] }];
+    const code = await encodeShareCode(items);
+    expect(await decodeShareInput(code)).toEqual(items);
+    expect(await decodeShareInput('A https://a.example/')).toEqual(items);
+    await expect(decodeShareInput('没有网址')).rejects.toThrow();
   });
 });

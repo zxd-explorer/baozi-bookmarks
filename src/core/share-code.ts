@@ -17,14 +17,25 @@ export interface ShareCollectResult {
 const PREFIX = 'BZ1-';
 const MAX_ITEMS = 50_000;
 
-/** 收集可分享条目：跳过内网/含凭据/已忽略书签，去跟踪参数，按 urlKey 合并重复并合并标签。 */
-export function collectShareItems(index: BookmarkIndex, meta: MetaMap): ShareCollectResult {
+export type ShareScope = { type: 'all' } | { type: 'folder'; folderId: string } | { type: 'tag'; tag: string };
+
+function inScope(index: BookmarkIndex, meta: MetaMap, b: BookmarkIndex['bookmarks'][number], scope: ShareScope): boolean {
+  if (scope.type === 'all') return true;
+  if (scope.type === 'tag') return (meta[b.urlKey]?.tags ?? []).includes(scope.tag);
+  const folder = index.foldersById.get(scope.folderId);
+  if (!folder) return false;
+  return b.folderId === folder.id || b.folderPath === folder.path || b.folderPath.startsWith(folder.path + '/');
+}
+
+/** 收集可分享条目：按范围过滤（全部/文件夹含子文件夹/标签），跳过内网/含凭据/已忽略书签，去跟踪参数，按 urlKey 合并重复并合并标签。 */
+export function collectShareItems(index: BookmarkIndex, meta: MetaMap, scope: ShareScope = { type: 'all' }): ShareCollectResult {
   const items: ShareItem[] = [];
   const byKey = new Map<string, ShareItem>();
   let skippedPrivate = 0;
   let skippedIgnored = 0;
   let collapsedDuplicates = 0;
   for (const b of index.bookmarks) {
+    if (!inScope(index, meta, b, scope)) continue;
     const entry = meta[b.urlKey];
     if (entry?.ignored) {
       skippedIgnored++;
@@ -93,6 +104,40 @@ export async function encodeShareCode(items: ShareItem[]): Promise<string> {
   if (typeof CompressionStream === 'undefined') return PREFIX + 'r' + toBase64Url(bytes);
   const packed = await transformBytes(bytes, new CompressionStream('deflate-raw'));
   return PREFIX + 'z' + toBase64Url(packed);
+}
+
+/** 纯文本清单：每条一行「标题 网址」。 */
+export function buildShareText(items: ShareItem[]): string {
+  return items.map((it) => (it.title ? `${it.title} ${it.url}` : it.url)).join('\n');
+}
+
+/** 解析纯文本清单（每行一个 http(s) 网址，网址前的内容当作标题）；没有有效网址抛 Error。 */
+export function parseShareText(text: string): ShareItem[] {
+  const items: ShareItem[] = [];
+  const seen = new Set<string>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const m = line.match(/https?:\/\/[^\s<>"']+/i);
+    if (!m) continue;
+    const url = m[0].replace(/[),.;\]]+$/, '');
+    if (!parseHttpUrl(url)) continue;
+    const key = urlKey(url) ?? url;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const title = line.slice(0, m.index ?? 0).replace(/^[-*•\d.、)\s]+/, '').trim();
+    items.push({ title: title || url, url, tags: [] });
+  }
+  if (items.length === 0) throw new Error('invalid share text');
+  if (items.length > MAX_ITEMS) throw new Error('invalid share text');
+  return items;
+}
+
+/** 解析导入框内容：BZ1- 分享码或纯文本清单。 */
+export async function decodeShareInput(input: string): Promise<ShareItem[]> {
+  const trimmed = input.trim();
+  if (trimmed.startsWith(PREFIX)) return decodeShareCode(trimmed);
+  return parseShareText(trimmed);
 }
 
 /** 解码分享码；格式错误抛 Error，条目里的非 http(s) 地址会被丢弃。 */

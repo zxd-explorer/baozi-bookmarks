@@ -2,7 +2,7 @@
 
 ## 基本信息
 - 名称：包子书签整理
-- 版本：0.6.4
+- 版本：0.7.0
 - 分类：生产工具 / 实用工具
 - 语言：简体中文 / English / Español / 日本語
 - 联系邮箱：785454339@qq.com
@@ -60,7 +60,7 @@
 
 ### Basic info
 - Name: 包子书签整理 (Baozi Bookmark Organizer)
-- Version: 0.6.4
+- Version: 0.7.0
 - Category: Productivity / Utilities
 - Languages: 简体中文 / English / Español / 日本語
 - Contact: 785454339@qq.com
@@ -108,7 +108,7 @@ Privacy & data:
 
 ### Información básica
 - Nombre: 包子书签整理 (Baozi Bookmark Organizer)
-- Versión: 0.6.4
+- Versión: 0.7.0
 - Categoría: Productividad / Utilidades
 - Idiomas: 简体中文 / English / Español / 日本語
 - Contacto: 785454339@qq.com
@@ -156,7 +156,7 @@ Privacidad y datos:
 
 ### 基本情報
 - 名称：包子书签整理（Baozi Bookmark Organizer）
-- バージョン：0.6.4
+- バージョン：0.7.0
 - カテゴリ：生産性 / ユーティリティ
 - 言語：简体中文 / English / Español / 日本語
 - 連絡先：785454339@qq.com
