@@ -197,17 +197,32 @@ export function TagsPage() {
   const applyPreview = async () => {
     if (!preview) return;
     const nextMeta: MetaMap = { ...meta };
-    let applied = 0;
+    const affected: AffectedItem[] = [];
     for (const row of preview) {
       if (!row.checked) continue;
       const entry = nextMeta[row.urlKey] ?? {};
-      nextMeta[row.urlKey] = { ...entry, tags: mergeTags(entry.tags, row.tags) };
-      applied++;
+      const beforeTags = entry.tags ?? [];
+      const tags = mergeTags(beforeTags, row.tags);
+      if (JSON.stringify(beforeTags) === JSON.stringify(tags)) continue;
+      nextMeta[row.urlKey] = { ...entry, tags };
+      affected.push({ before: { urlKey: row.urlKey, tags: beforeTags }, after: { urlKey: row.urlKey, tags } });
     }
+    const applied = affected.length;
     await setMeta(nextMeta);
-    await pushAudit({ at: Date.now(), action: 'tag', count: applied, summary: t('AI 打标签 {v0} 条', { v0: applied }) });
+    const rec = {
+      id: newOpId(),
+      at: Date.now(),
+      action: 'tag' as const,
+      summary: t('AI 打标签 {v0} 条', { v0: applied }),
+      affected,
+    };
+    if (affected.length > 0) await pushOp(rec);
+    await pushAudit({ at: Date.now(), action: 'tag', count: applied, summary: rec.summary });
     setPreview(null);
-    pushToast(t('已为 {v0} 个书签写入标签', { v0: applied }));
+    pushToast(
+      t('已为 {v0} 个书签写入标签', { v0: applied }),
+      affected.length > 0 ? { label: t('撤销'), run: () => void undo(rec.id) } : undefined,
+    );
   };
 
   const aiRename = async (targets: FlatBookmark[]) => {
