@@ -218,7 +218,7 @@ export function OrganizePage() {
         const counts = countRows(filled);
         patchTurn(turn, {
           reply: content,
-          summary: t('解析出 {v0} 个分类，覆盖 {v1} 条书签；未归类已按分类名兜底，归入「其他」{v2}', { v0: counts.folders, v1: counts.bookmarks, v2: filled.some((r) => r.path === '其他') ? '（有）' : '' }),
+          summary: t('解析出 {v0} 个分类，覆盖 {v1} 条书签；未归类已按分类名兜底，归入「其他」{v2}', { v0: counts.folders, v1: counts.bookmarks, v2: filled.some((r) => r.path === t('其他')) ? t('（有）') : '' }),
         });
         setTaxonomy(nodes);
         setRows(filled);

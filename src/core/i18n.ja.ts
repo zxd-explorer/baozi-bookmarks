@@ -32,6 +32,7 @@ export const JA: Record<string, string> = {
   "（{v0} 条）": "（{v0} 件）",
   "（空）": "（空）",
   "（已取消）": "（キャンセル済み）",
+  "（有）": "（あり）",
   "（直接放在大类）": "（大分類に直接配置）",
   "{\"action\":\"move\",\"filter\":{\"site\":\"github.com\",\"folder\":\"开发\"},\"to\":\"目标文件夹\"}": "{\"action\":\"move\",\"filter\":{\"site\":\"github.com\",\"folder\":\"開発\"},\"to\":\"移動先フォルダ\"}",
   "{\"action\":\"tag\",\"filter\":{\"site\":\"github.com\"},\"tag\":\"代码\"}": "{\"action\":\"tag\",\"filter\":{\"site\":\"github.com\"},\"tag\":\"コード\"}",

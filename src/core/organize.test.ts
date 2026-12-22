@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLang } from './i18n';
 import {
   allFolderPaths,
   bookmarkLine,
@@ -37,6 +38,8 @@ const taxRaw = JSON.stringify({
     },
   ],
 });
+
+afterEach(() => setLang('zh'));
 
 describe('organize core', () => {
   it('estimates tokens and builds compact / full bookmark lines', () => {
@@ -116,6 +119,13 @@ describe('organize core', () => {
       { path: '开发/前端', bookmarkIds: ['1', '2'] },
       { path: '其他', bookmarkIds: ['3'] },
     ]);
+  });
+
+  it('uses the current language for the fallback bucket', () => {
+    setLang('en');
+    const rows = fillUnassigned([], [bm('1', 'https://unknown.com')]);
+    expect(rows).toEqual([{ path: 'Other', bookmarkIds: ['1'] }]);
+    expect(rows.some((r) => r.path === 'Other')).toBe(true);
   });
 
   it('renames, merges and removes plan paths', () => {

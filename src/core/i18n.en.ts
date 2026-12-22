@@ -32,6 +32,7 @@ export const EN: Record<string, string> = {
   "（{v0} 条）": "({v0})",
   "（空）": "(Empty)",
   "（已取消）": "(Cancelled)",
+  "（有）": "(yes)",
   "（直接放在大类）": "(Place directly in top category)",
   "{\"action\":\"move\",\"filter\":{\"site\":\"github.com\",\"folder\":\"开发\"},\"to\":\"目标文件夹\"}": "{\"action\":\"move\",\"filter\":{\"site\":\"github.com\",\"folder\":\"Development\"},\"to\":\"Target folder\"}",
   "{\"action\":\"tag\",\"filter\":{\"site\":\"github.com\"},\"tag\":\"代码\"}": "{\"action\":\"tag\",\"filter\":{\"site\":\"github.com\"},\"tag\":\"Code\"}",
