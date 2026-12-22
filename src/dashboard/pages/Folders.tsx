@@ -45,7 +45,7 @@ export function Folders() {
       .map((id) => index.foldersById.get(id)?.path ?? id)
       .slice(0, 3)
       .join('、') + (ids.length > 3 ? t('等 {v0} 个', { v0: ids.length }) : '');
-    askConfirm(t('删除空文件夹：{v0}？删除前会自动创建恢复点，可在「恢复与撤销」里撤销。', { v0: names }), () => {
+    askConfirm(t('删除空文件夹：{v0}？删除前会自动创建恢复点，可在「备份与恢复」里撤销。', { v0: names }), () => {
       void (async () => {
         await snapshotBeforeChange();
         const result = await deleteFolderTreesWithRecord(index, ids);

@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['bench/**/*.perf.ts'],
+    include: ['**/*.perf.ts'],
     environment: 'node',
     testTimeout: 180_000,
   },

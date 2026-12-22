@@ -119,7 +119,7 @@
 
 ### 恢复点与撤销
 - 快照 `{ id, createdAt, bookmarkCount, summary?, changes?, tree, meta }`，保留最近 10 份（`addSnapshot`）；启动时若当天无快照且有书签，自动建「每日自动恢复点」；`summary`/`changes` 存中文源 key，显示时经 `t()` 翻译（切换语言后旧快照也跟随当前语言）。
-- 手动创建恢复点：恢复与撤销页与导入导出页页头均有「创建恢复点」按钮（`takeSnapshotNow`，summary「手动创建」）。
+- 手动创建恢复点：备份与恢复页页头有「创建恢复点」按钮（`takeSnapshotNow`，summary「手动创建」）；恢复点与可撤销记录列表各自限高滚动（`max-h-72`）。
 - 破坏性操作前 `snapshotBeforeChange` 自动建恢复点。
 - 恢复：先为当前状态自动备份 → 对每个匹配的根目录按快照校准：删除快照外的当前节点，仍存在的节点按 id 移动/修改（保留 Chrome 分配的 id 与 `dateAdded`），缺失节点按快照重建（Chrome 无法自定义新建节点的 `dateAdded`）→ `mergeMetaOnRestore` 合并 meta（标签并集）；恢复前确认；记 audit（restore），不进入撤销栈（靠自动快照回退）。
 - `OpRecord` 存 `baozi.ops`，最多 200 条，最新在前；可撤销 delete/move/update/rename/tag/meta/import/create；撤销后标 `undone`；后续手动改过的项跳过。
@@ -145,7 +145,7 @@
 
 ## 外壳 / 导航 / 移动端
 
-- 单页 dashboard，hash 路由 `#/<route>`，未知路由回落 `overview`；共 19 个页面（新增「离线分享」）。
+- 单页 dashboard，hash 路由 `#/<route>`，未知路由回落 `overview`；共 18 个页面；「导入导出」与「恢复与撤销」已合并为「备份与恢复」（`#/transfer`，旧 `#/safety` 映射到 `transfer`），内含导入、导出与差异预览、恢复点、可撤销操作记录、回写步骤。
 - 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
 - 命令面板：过滤页面与前 20 条书签；Enter 跳页/打开书签；Esc 关闭。

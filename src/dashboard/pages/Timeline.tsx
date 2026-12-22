@@ -72,7 +72,7 @@ export function Timeline() {
     const idSet = new Set(ids);
     const targets = index.bookmarks.filter((b) => idSet.has(b.id));
     if (targets.length === 0) return;
-    askConfirm(t('删除 {v0} 条很久没打开的书签？删除后可以在「恢复与撤销」里撤销。', { v0: targets.length }), () => {
+    askConfirm(t('删除 {v0} 条很久没打开的书签？删除后可以在「备份与恢复」里撤销。', { v0: targets.length }), () => {
       void (async () => {
         await snapshotBeforeChange();
         const rec = await deleteBookmarksWithRecord(targets);

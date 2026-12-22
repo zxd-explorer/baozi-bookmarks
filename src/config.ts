@@ -1,3 +1,3 @@
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';
 
 export const FEEDBACK_EMAIL = '785454339@qq.com';

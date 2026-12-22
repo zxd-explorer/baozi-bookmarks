@@ -11,7 +11,7 @@ export async function snapshotBeforeChange(summary = '操作前自动备份'): P
 }
 
 
-/** 手动创建恢复点（恢复与撤销 / 导入导出页共用）。 */
+/** 手动创建恢复点（备份与恢复 / 导入导出页共用）。 */
 export async function takeSnapshotNow(summary = '手动创建'): Promise<boolean> {
   const { index, meta, tree, snapshots, ops, setSnapshots } = useAppStore.getState();
   if (index.bookmarks.length === 0) return false;

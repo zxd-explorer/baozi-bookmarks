@@ -29,3 +29,10 @@ describe('toasts', () => {
     expect(list.at(-1)?.id).toBe(9);
   });
 });
+
+describe('merged restore route', () => {
+  it('maps legacy #/safety to transfer', () => {
+    expect(parseRoute('#/safety')).toBe('transfer');
+    expect(parseRoute('#/transfer')).toBe('transfer');
+  });
+});

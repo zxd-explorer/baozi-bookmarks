@@ -25,7 +25,7 @@ src/
     store/            app.ts（主状态）/ scan.ts（扫描 Worker）/ ui.ts（路由/弹窗/toast/整理草稿）
     lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain
     components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice
-    pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、导入导出、恢复与撤销、AI 助手、设置、使用指南）
+    pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、备份与恢复、离线分享、AI 助手、设置、使用指南）
   dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建
   index.css            全站样式与响应式
 bench/core.perf.ts     核心性能基准（npm run bench）

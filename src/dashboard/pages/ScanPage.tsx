@@ -177,7 +177,7 @@ export function ScanPage() {
     const targets = selectedBookmarks('dead');
     if (targets.length === 0) return;
     const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? t('等 {v0} 条', { v0: targets.length }) : '');
-    askConfirm(t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。', { v0: names }), () => {
+    askConfirm(t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: names }), () => {
       void (async () => {
         await snapshotBeforeChange('删除失效书签前');
         const rec = await deleteBookmarksWithRecord(targets);

@@ -3,7 +3,20 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'dev-dashboard-entry',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          const r = req as { url?: string };
+          if (r.url === '/') r.url = '/dashboard.html';
+          next();
+        });
+      },
+    },
+  ],
   resolve: {
     alias: {
       react: 'preact/compat',

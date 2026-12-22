@@ -1,13 +1,13 @@
 {
   "name": "baozi-bookmark-organizer",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "bench": "vitest run --config vitest.bench.config.ts --reporter=verbose --disable-console-intercept",
+    "bench": "vitest run --config bench/vitest.config.ts --reporter=verbose --disable-console-intercept",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/gen-icons.mjs",
     "build:firefox": "node scripts/build-firefox.mjs"

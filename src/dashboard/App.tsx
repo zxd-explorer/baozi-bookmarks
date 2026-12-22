@@ -29,7 +29,6 @@ import { SettingsPage } from './pages/SettingsPage';
 import { GuidePage } from './pages/GuidePage';
 import { AiPage } from './pages/AiPage';
 import { UrlCleanPage } from './pages/UrlCleanPage';
-import { SafetyPage } from './pages/SafetyPage';
 import { THEMES } from './lib/theme';
 import type { BookmarkChangeEvent } from '../core/incremental';
 
@@ -375,7 +374,6 @@ export function App() {
           {route === 'share' && <SharePage />}
           {route === 'settings' && <SettingsPage />}
           {route === 'ai' && <AiPage />}
-          {route === 'safety' && <SafetyPage />}
           {route === 'guide' && <GuidePage />}
         </main>
       </div>

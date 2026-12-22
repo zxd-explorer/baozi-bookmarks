@@ -17,7 +17,6 @@ export type Route =
   | 'smartfolders'
   | 'transfer'
   | 'share'
-  | 'safety'
   | 'ai'
   | 'settings'
   | 'guide';
@@ -36,9 +35,8 @@ export const NAV: { id: Route; label: string; group: string }[] = [
   { id: 'timeline', label: '时间线', group: '分析' },
   { id: 'rules', label: '规则', group: '工具' },
   { id: 'smartfolders', label: '智能文件夹', group: '工具' },
-  { id: 'transfer', label: '导入导出', group: '工具' },
+  { id: 'transfer', label: '备份与恢复', group: '工具' },
   { id: 'share', label: '离线分享', group: '工具' },
-  { id: 'safety', label: '恢复与撤销', group: '工具' },
   { id: 'ai', label: 'AI 助手', group: 'bottom' },
   { id: 'settings', label: '设置', group: 'bottom' },
   { id: 'guide', label: '使用指南', group: 'bottom' },
@@ -50,7 +48,8 @@ export function navLabel(id: Route): string {
 }
 
 export function parseRoute(hash: string): Route {
-  const id = hash.replace(/^#\/?/, '');
+  const raw = hash.replace(/^#\/?/, '');
+  const id = raw === 'safety' ? 'transfer' : raw;
   const found = NAV.find((n) => n.id === id);
   return found ? found.id : 'overview';
 }
