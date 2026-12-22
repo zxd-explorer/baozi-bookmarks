@@ -64,10 +64,14 @@ export function AiPage() {
                 value={preset?.id ?? 'custom'}
                 onChange={(e) => {
                   const p = AI_PRESETS.find((x) => x.id === e.target.value);
-                  if (p) {
-                    setTestResult(null);
-                    patchAi({ baseUrl: p.baseUrl, model: p.model || settings.ai.model });
-                  }
+                  if (!p) return;
+                  setTestResult(null);
+                  const switched = p.baseUrl !== settings.ai.baseUrl.trim();
+                  patchAi({
+                    baseUrl: p.baseUrl,
+                    model: p.model || settings.ai.model,
+                    ...(switched ? { apiKey: '' } : {}),
+                  });
                 }}
               >
                 {AI_PRESETS.map((p) => (
