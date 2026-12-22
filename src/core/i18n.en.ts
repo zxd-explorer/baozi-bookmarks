@@ -720,7 +720,7 @@ export const EN: Record<string, string> = {
   "搜索和跳转": "Search & jump",
   "搜索结果": "Search results",
   "搜索书签，回车搜网页": "Search bookmarks; press Enter to search the web",
-  "搜索书签、页面或动作": "Search bookmarks, pages, or actions",
+  "搜索书签、页面或动作": "Search bookmarks or actions",
   "搜索书签、页面或动作…": "Search bookmarks, pages, or actions…",
   "随时可撤销": "Undo anytime",
   "添加规则": "Add rule",
@@ -1143,4 +1143,9 @@ export const EN: Record<string, string> = {
   "导入分享码 {v0} 个书签到「导入的书签」？导入前会自动创建恢复点。": "Import {v0} bookmarks from the share code into “Imported bookmarks”? A restore point is created first.",
   "导入分享码 {v0} 个书签": "Import {v0} bookmarks from share code",
   "已导入分享码 {v0} 个书签": "Imported {v0} bookmarks from share code",
+  "离线分享": "Offline sharing",
+  "把书签压成一串文本发给别人，纯本地不上传": "Compress bookmarks into one string to share; purely local, nothing uploaded",
+  "网址无效，需要以 http:// 或 https:// 开头": "Invalid URL: must start with http:// or https://",
+  "已保存修改": "Changes saved",
+  "清除已更新链接的检查结果": "Cleared check result for updated link",
 };

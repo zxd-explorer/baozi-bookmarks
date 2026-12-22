@@ -24,6 +24,7 @@ import { Timeline } from './pages/Timeline';
 import { RulesPage } from './pages/RulesPage';
 import { SmartFolders } from './pages/SmartFolders';
 import { Transfer } from './pages/Transfer';
+import { SharePage } from './pages/SharePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { GuidePage } from './pages/GuidePage';
 import { AiPage } from './pages/AiPage';
@@ -274,7 +275,7 @@ function TopbarLastScan() {
     return max;
   }, [meta]);
   return (
-    <div className="topbar-lastscan min-w-0 truncate text-xs text-[var(--text-3)]">
+    <div className="topbar-lastscan min-w-0 truncate text-xs text-[var(--text-3)]" title={lastScan > 0 ? new Date(lastScan).toLocaleString(localeTag()) : t('还没扫描过')}>
       {lastScan > 0
         ? t('上次扫描 {v0}', { v0: new Date(lastScan).toLocaleString(localeTag(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })
         : t('还没扫描过')}
@@ -371,6 +372,7 @@ export function App() {
           {route === 'rules' && <RulesPage />}
           {route === 'smartfolders' && <SmartFolders />}
           {route === 'transfer' && <Transfer />}
+          {route === 'share' && <SharePage />}
           {route === 'settings' && <SettingsPage />}
           {route === 'ai' && <AiPage />}
           {route === 'safety' && <SafetyPage />}

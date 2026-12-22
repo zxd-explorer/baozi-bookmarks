@@ -33,7 +33,8 @@
 - 断点：暂停/异常存 `{ pending, done, total, results }` 到 `baozi.scanState`；下次打开扫描页 `hydrate()` 恢复 paused。
 - 结果写 `meta[urlKey].check`；完成后清空 `baozi.scanState`；Worker 结果按 50ms 批量写入 store。
 - 页面：实时统计与分组（打不开/网址已搬家/待确认/其他结果）；左侧黏性跳转；按网站分组默认折叠、可全选该网站；每条显示标题与完整网址；死链聚合提示整站异常。
-- 操作：删除/更新地址先确认；「其实能用」标 ok 并写 op+audit，可取消恢复为待确认；忽略写 `ignored` 并以 `meta` op + audit 记录（toast 可撤销）；设置页取消忽略同样写 `meta` op + audit；均记 op/audit。
+- 操作：删除/更新地址先确认；每条问题书签都有「编辑」（行内改标题/网址，网址需 http(s)，保存写 update op + audit）；「其实能用」标 ok 并写 op+audit，可取消恢复为待确认；忽略写 `ignored` 并以 `meta` op + audit 记录（toast 可撤销）；设置页取消忽略同样写 `meta` op + audit；均记 op/audit。
+- 更新/编辑网址后清理旧检查结果：`applyUpdate` 在 `urlKey` 变化时删旧 key 的 `check`，更新为新地址（跳转更新）时给新 key 写 ok、旧 key 清空，并记 `meta` op（可撤销）；同一 `urlKey` 的更新不再残留在「网址已搬家」列表。
 - 扫描完成的结果统一由 App 全局 effect 写回 `meta[urlKey].check`（不再依赖 ScanPage 是否挂载），避免后台完成后新开扫描覆盖旧结果。
 
 ## 重复与文件夹
@@ -114,10 +115,11 @@
 - 来源检测：`detectImportSource` 识别 Chrome/Edge、Firefox、Safari、未知，统计书签/文件夹/重复/最早/最新时间。
 - JSON：`exportJson` 含 meta + checksum；导入合并标签/备注。
 - Markdown：`buildMarkdownReport`（统计+重复分组）；`buildChangeListMarkdown`（整理记录）；导出前差异 `buildExportDiff`。
-- 离线分享码 `core/share-code.ts`：`collectShareItems` 收集 `{title,url,tags}`（跳过 ignored / 内网 / 含凭据，`stripTracking` 去跟踪参数，按 `urlKey` 合并重复并合并标签）；`encodeShareCode` 输出 `BZ1-z<base64url>`（`deflate-raw` 压缩，无 `CompressionStream` 时 `BZ1-r<base64url>` 原文）；`decodeShareCode` 校验前缀/版本/结构（`v:1`，最多 50000 条），丢弃非 http(s) 地址，格式错误抛错。导入导出页「离线分享码」区：生成/复制/解析预览（总数/已存在/新增，可「只导入没有的」）→ 确认导入到「导入的书签」（新建或复用根目录）→ 恢复点 + import op + 有标签时 tag op + audit，可撤销。纯本地，不上传任何数据。
+- 离线分享码 `core/share-code.ts`：`collectShareItems` 收集 `{title,url,tags}`（跳过 ignored / 内网 / 含凭据，`stripTracking` 去跟踪参数，按 `urlKey` 合并重复并合并标签）；`encodeShareCode` 输出 `BZ1-z<base64url>`（`deflate-raw` 压缩，无 `CompressionStream` 时 `BZ1-r<base64url>` 原文）；`decodeShareCode` 校验前缀/版本/结构（`v:1`，最多 50000 条），丢弃非 http(s) 地址，格式错误抛错。独立页面「离线分享」（`SharePage`，工具组，路由 `#/share`）：生成/复制/解析预览（总数/已存在/新增，可「只导入没有的」）→ 确认导入到「导入的书签」（新建或复用根目录）→ 恢复点 + import op + 有标签时 tag op + audit，可撤销。纯本地，不上传任何数据。
 
 ### 恢复点与撤销
-- 快照 `{ id, createdAt, bookmarkCount, summary?, changes?, tree, meta }`，保留最近 10 份（`addSnapshot`）；启动时若当天无快照且有书签，自动建「每日自动恢复点」。
+- 快照 `{ id, createdAt, bookmarkCount, summary?, changes?, tree, meta }`，保留最近 10 份（`addSnapshot`）；启动时若当天无快照且有书签，自动建「每日自动恢复点」；`summary`/`changes` 存中文源 key，显示时经 `t()` 翻译（切换语言后旧快照也跟随当前语言）。
+- 手动创建恢复点：恢复与撤销页与导入导出页页头均有「创建恢复点」按钮（`takeSnapshotNow`，summary「手动创建」）。
 - 破坏性操作前 `snapshotBeforeChange` 自动建恢复点。
 - 恢复：先为当前状态自动备份 → 对每个匹配的根目录按快照校准：删除快照外的当前节点，仍存在的节点按 id 移动/修改（保留 Chrome 分配的 id 与 `dateAdded`），缺失节点按快照重建（Chrome 无法自定义新建节点的 `dateAdded`）→ `mergeMetaOnRestore` 合并 meta（标签并集）；恢复前确认；记 audit（restore），不进入撤销栈（靠自动快照回退）。
 - `OpRecord` 存 `baozi.ops`，最多 200 条，最新在前；可撤销 delete/move/update/rename/tag/meta/import/create；撤销后标 `undone`；后续手动改过的项跳过。
@@ -143,7 +145,7 @@
 
 ## 外壳 / 导航 / 移动端
 
-- 单页 dashboard，hash 路由 `#/<route>`，未知路由回落 `overview`；共 18 个页面。
+- 单页 dashboard，hash 路由 `#/<route>`，未知路由回落 `overview`；共 19 个页面（新增「离线分享」）。
 - 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
 - 命令面板：过滤页面与前 20 条书签；Enter 跳页/打开书签；Esc 关闭。
@@ -166,6 +168,7 @@
 | `src/core/parity.test.ts` | 分类原因、展示模式、文件夹过滤、taxonomy、同义文件夹、标签颜色 |
 | `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |
 | `src/core/share-code.test.ts` | 分享码收集过滤/编码往返/100 条码长/损坏码/非 http 过滤 |
+| `src/core/i18n.test.ts` | 四语词典覆盖/占位符/预设名/无残留中文 |
 | `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致 |
 | `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |
 | `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落） |

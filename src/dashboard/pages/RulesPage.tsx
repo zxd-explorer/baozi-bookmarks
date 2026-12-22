@@ -197,7 +197,7 @@ export function RulesPage() {
     if (plans.length === 0) return;
     askConfirm(t('按规则处理 {v0} 条书签？执行前会自动创建恢复点。', { v0: plans.length }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('应用规则前'));
+        await snapshotBeforeChange('应用规则前');
         let nextMeta = { ...meta };
         let moved = 0;
         let tagged = 0;
@@ -272,7 +272,7 @@ export function RulesPage() {
           : t('删除 {v0} 条书签', { v0: targets.length });
     askConfirm(t('将{v0}？执行前会自动创建恢复点。', { v0: text }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('自然语言指令前'));
+        await snapshotBeforeChange('自然语言指令前');
         if (cmd.action === 'move' && cmd.to) {
           const folderId = await resolveRuleFolder(cmd.to);
           const rec = await moveBookmarksWithRecord(targets, folderId);

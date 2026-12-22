@@ -370,6 +370,8 @@ select.input {
   font-family: inherit;
   font-size: 11px;
   color: var(--text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* ---------- layout ---------- */

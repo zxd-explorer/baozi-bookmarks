@@ -5,6 +5,7 @@ import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { addSnapshot, snapshotFromIndex } from '../../core/snapshots';
 import { restoreSnapshot } from '../lib/snapshot-ops';
+import { takeSnapshotNow } from '../lib/autoSnapshot';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { EmptyState } from '../components/EmptyState';
@@ -26,9 +27,7 @@ export function SafetyPage() {
   const [busy, setBusy] = useState(false);
 
   const takeSnapshot = async () => {
-    const recent = ops.filter((o) => !o.undone).slice(0, 10).map((o) => o.summary);
-    const snap = snapshotFromIndex(index, meta, tree, t('手动创建'), [t('手动创建'), ...recent]);
-    await setSnapshots(addSnapshot(snapshots, snap));
+    await takeSnapshotNow();
     pushToast(t('已创建恢复点'));
   };
 
@@ -37,7 +36,7 @@ export function SafetyPage() {
       void (async () => {
         setBusy(true);
         try {
-          const current = snapshotFromIndex(index, meta, tree, t('恢复前自动备份'), [t('恢复前自动备份')]);
+          const current = snapshotFromIndex(index, meta, tree, '恢复前自动备份', ['恢复前自动备份']);
           await setSnapshots(addSnapshot(snapshots, current));
           const nextMeta = await restoreSnapshot(snap, meta);
           await setMeta(nextMeta);
@@ -109,15 +108,15 @@ export function SafetyPage() {
             {snapshots.map((s) => (
               <div key={s.id} className="row">
                 <span className="min-w-0 flex-1 text-sm">
-                  <span className="block sm:truncate">
+                  <span className="block break-words">
                     {new Date(s.createdAt).toLocaleString(localeTag())}{t('，{v0} 个书签', { v0: s.bookmarkCount })}</span>
-                  {s.summary && <span className="block text-xs text-[var(--text-3)]">{s.summary}</span>}
+                  {s.summary && <span className="block text-xs text-[var(--text-3)]">{t(s.summary)}</span>}
                   {s.changes && s.changes.length > 0 && (
                     <details className="mt-1 text-xs text-[var(--text-3)]">
                       <summary className="cursor-pointer">{t('变更明细 {v0} 条', { v0: s.changes.length })}</summary>
                       <ul className="mt-1 list-disc pl-4">
                         {s.changes.map((c, i) => (
-                          <li key={i}>{c}</li>
+                          <li key={i}>{t(c)}</li>
                         ))}
                       </ul>
                     </details>

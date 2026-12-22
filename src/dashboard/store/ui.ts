@@ -16,6 +16,7 @@ export type Route =
   | 'rules'
   | 'smartfolders'
   | 'transfer'
+  | 'share'
   | 'safety'
   | 'ai'
   | 'settings'
@@ -36,6 +37,7 @@ export const NAV: { id: Route; label: string; group: string }[] = [
   { id: 'rules', label: '规则', group: '工具' },
   { id: 'smartfolders', label: '智能文件夹', group: '工具' },
   { id: 'transfer', label: '导入导出', group: '工具' },
+  { id: 'share', label: '离线分享', group: '工具' },
   { id: 'safety', label: '恢复与撤销', group: '工具' },
   { id: 'ai', label: 'AI 助手', group: 'bottom' },
   { id: 'settings', label: '设置', group: 'bottom' },

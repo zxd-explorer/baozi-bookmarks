@@ -82,7 +82,7 @@ export function Duplicates() {
     const names = toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (toDelete.length > 3 ? t('等 {v0} 条', { v0: toDelete.length }) : '');
     askConfirm(t('保留「{v0}」，删除 {v1}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。', { v0: keep.title || keep.url, v1: names }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('清理重复书签前'));
+        await snapshotBeforeChange('清理重复书签前');
         const rec = await deleteBookmarksWithRecord(toDelete);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('清理重复：{v0}', { v0: rec.summary }) });
@@ -113,7 +113,7 @@ export function Duplicates() {
       (toDelete.length > 3 ? t('等 {v0} 条', { v0: toDelete.length }) : '');
     askConfirm(t('每组保留 1 条推荐书签，删除其余 {v0} 条重复（{v1}）？执行前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。', { v0: toDelete.length, v1: names }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('清理重复书签前'));
+        await snapshotBeforeChange('清理重复书签前');
         const rec = await deleteBookmarksWithRecord(toDelete);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('一键清理重复书签：{v0}', { v0: rec.summary }) });

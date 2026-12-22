@@ -95,7 +95,7 @@ export function Folders() {
     if (!keep) return;
     askConfirm(t('把「{v0}」合并到「{v1}」？执行前会自动创建恢复点。', { v0: group.folders.map((f) => f.title).join('、'), v1: keep.title }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('合并同义文件夹前'));
+        await snapshotBeforeChange('合并同义文件夹前');
         let moved = 0;
         for (const f of group.folders) {
           if (f.id === keep.id) continue;
@@ -339,7 +339,7 @@ export function Folders() {
                           <span className="block truncate text-xs text-[var(--text-3)]" title={mv.bookmark.url}>
                             {mv.bookmark.url}
                           </span>
-                          <span className="block truncate text-xs text-[var(--text-3)]">
+                          <span className="block truncate text-xs text-[var(--text-3)]" title={`${mv.bookmark.folderPath} → ${target?.path ?? t('最外层')}${t('，将记标签：')}${mv.tag}`}>
                             {mv.bookmark.folderPath} → {target?.path ?? t('最外层')}{t('，将记标签：')}{mv.tag}
                           </span>
                         </span>

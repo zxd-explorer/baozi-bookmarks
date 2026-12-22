@@ -86,7 +86,7 @@ export function Overview() {
       t('安全清理：删除 {v0} 条重复书签、{v1} 个空文件夹，更新 {v2} 条搬家网址（疑似失效不动）。执行前自动创建恢复点。', { v0: dupToDelete.length, v1: empty.length, v2: redirected.length }),
       () => {
         void (async () => {
-          await snapshotBeforeChange(t('安全清理前'));
+          await snapshotBeforeChange('安全清理前');
           let deleted = 0;
           let updated = 0;
           let folders = 0;

@@ -337,8 +337,8 @@ function installMock(): void {
     changed: new Set<() => void>(),
     moved: new Set<() => void>(),
   };
-  const emitBookmark = (name: keyof typeof bookmarkEvents) => {
-    for (const listener of bookmarkEvents[name]) listener();
+  const emitBookmark = (name: keyof typeof bookmarkEvents, ...args: unknown[]) => {
+    for (const listener of bookmarkEvents[name]) (listener as (...a: unknown[]) => void)(...args);
   };
 
   const mockChrome = {
@@ -407,15 +407,16 @@ function installMock(): void {
         };
         const idx = obj.index ?? parent.children.length;
         parent.children.splice(Math.max(0, Math.min(idx, parent.children.length)), 0, node);
-        emitBookmark('created');
+        emitBookmark('created', node.id, clone(node));
         return clone(node);
       },
       update: async (id: string, changes: { title?: string; url?: string }) => {
         const n = findNode(root, id);
         if (!n) throw new Error('not found');
-        if (changes.title !== undefined) n.title = changes.title;
-        if (changes.url !== undefined) n.url = changes.url;
-        emitBookmark('changed');
+        const changeInfo: { title?: string; url?: string } = {};
+        if (changes.title !== undefined) { n.title = changes.title; changeInfo.title = changes.title; }
+        if (changes.url !== undefined) { n.url = changes.url; changeInfo.url = changes.url; }
+        emitBookmark('changed', id, changeInfo);
         return clone(n);
       },
       move: async (id: string, dest: { parentId: string; index?: number }) => {
@@ -431,7 +432,7 @@ function installMock(): void {
         const idx = dest.index ?? newParent.children.length;
         node.parentId = dest.parentId;
         newParent.children.splice(Math.max(0, Math.min(idx, newParent.children.length)), 0, node);
-        emitBookmark('moved');
+        emitBookmark('moved', id, { parentId: dest.parentId, index: idx });
         return clone(node);
       },
       remove: async (id: string) => {
@@ -439,7 +440,7 @@ function installMock(): void {
         const node = findNode(root, id);
         if (!parent?.children || !node) throw new Error('not found');
         parent.children = parent.children.filter((c) => c.id !== id);
-        emitBookmark('removed');
+        emitBookmark('removed', id);
       },
       removeTree: async (id: string) => {
         const parent = findParent(root, id);

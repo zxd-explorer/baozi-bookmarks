@@ -93,7 +93,7 @@ export function SmartFolders() {
     if (targets.length === 0) return;
     askConfirm(t('删除「{v0}」里的 {v1} 条书签？删除前会自动创建恢复点。', { v0: folderName, v1: targets.length }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('智能文件夹批量删除前'));
+        await snapshotBeforeChange('智能文件夹批量删除前');
         const rec = await deleteBookmarksWithRecord(targets);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });

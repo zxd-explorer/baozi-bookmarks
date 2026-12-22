@@ -54,7 +54,7 @@ export function UrlCleanPage() {
     const names = selected.slice(0, 3).map((item) => `「${item.bookmark.title || item.bookmark.url}」`).join('、') + (selected.length > 3 ? t('等 {v0} 条', { v0: selected.length }) : '');
     askConfirm(t('优化 {v0}（去掉跟踪参数）？执行前会自动创建恢复点，可在「恢复与撤销」里撤销。', { v0: names }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('优化网址前'));
+        await snapshotBeforeChange('优化网址前');
         const opIds: string[] = [];
         for (const item of selected) {
           const rec = await updateBookmarkWithRecord(item.bookmark, { url: item.cleaned });

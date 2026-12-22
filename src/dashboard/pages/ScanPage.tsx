@@ -1,6 +1,6 @@
 import { t } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
 import { useUiStore } from '../store/ui';
@@ -8,13 +8,13 @@ import { requestScanPermissions } from '../lib/permissions';
 import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classify';
-import { hostOf } from '../../core/url';
+import { hostOf, parseHttpUrl, urlKey } from '../../core/url';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
-import type { FlatBookmark, MetaMap } from '../../core/types';
+import type { CheckResult, FlatBookmark, MetaMap } from '../../core/types';
 
 type Group = 'dead' | 'redirected' | 'needs-review';
 
@@ -38,6 +38,7 @@ export function ScanPage() {
   const [markedOps, setMarkedOps] = useState<Record<string, string>>({});
   const [expandedSites, setExpandedSites] = useState<Set<string>>(new Set());
   const [otherOpen, setOtherOpen] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
 
   const idToKey = useMemo(() => new Map(index.bookmarks.map((b) => [b.id, b.urlKey])), [index]);
 
@@ -178,7 +179,7 @@ export function ScanPage() {
     const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? t('等 {v0} 条', { v0: targets.length }) : '');
     askConfirm(t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「恢复与撤销」点撤销。', { v0: names }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('删除失效书签前'));
+        await snapshotBeforeChange('删除失效书签前');
         const rec = await deleteBookmarksWithRecord(targets);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
@@ -187,6 +188,68 @@ export function ScanPage() {
         pushToast(t('已删除 {v0} 个书签', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     }, true);
+  };
+
+  /** 更新书签标题/网址；网址变了就清理旧 urlKey 的检查结果（否则同一 urlKey 会一直留在问题列表）。 */
+  const applyUpdate = async (b: FlatBookmark, changes: { title?: string; url?: string }, verifiedOk: boolean) => {
+    const rec = await updateBookmarkWithRecord(b, changes);
+    if (changes.url !== undefined && changes.url !== b.url) {
+      const oldKey = b.urlKey;
+      const newKey = urlKey(changes.url) ?? oldKey;
+      const prevOld = meta[oldKey]?.check ?? null;
+      const prevNew = meta[newKey]?.check ?? null;
+      const nextCheck: CheckResult | null = verifiedOk ? { status: 'ok', checkedAt: Date.now() } : null;
+      const affected: { before: { urlKey: string; check: CheckResult | null }; after: { urlKey: string; check: CheckResult | null } }[] = [];
+      if (oldKey === newKey) {
+        if (JSON.stringify(prevOld) !== JSON.stringify(nextCheck)) {
+          affected.push({ before: { urlKey: oldKey, check: prevOld }, after: { urlKey: oldKey, check: nextCheck } });
+        }
+      } else {
+        if (prevOld) affected.push({ before: { urlKey: oldKey, check: prevOld }, after: { urlKey: oldKey, check: null } });
+        if (JSON.stringify(prevNew) !== JSON.stringify(nextCheck)) {
+          affected.push({ before: { urlKey: newKey, check: prevNew }, after: { urlKey: newKey, check: nextCheck } });
+        }
+      }
+      if (affected.length > 0) {
+        const nextMeta = { ...meta };
+        for (const item of affected) {
+          const entry = { ...(nextMeta[item.after.urlKey] ?? {}) };
+          if (item.after.check) entry.check = item.after.check;
+          else delete entry.check;
+          if (Object.keys(entry).length === 0) delete nextMeta[item.after.urlKey];
+          else nextMeta[item.after.urlKey] = entry;
+        }
+        await setMeta(nextMeta);
+        await pushOp({
+          id: newOpId(),
+          at: Date.now(),
+          action: 'meta',
+          summary: t('清除已更新链接的检查结果'),
+          affected,
+        });
+      }
+    }
+    await pushOp(rec);
+    await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+    return rec;
+  };
+
+  const saveEdit = async (b: FlatBookmark) => {
+    if (!editing) return;
+    const title = editing.title.trim();
+    const url = editing.url.trim();
+    if (!parseHttpUrl(url)) {
+      pushToast(t('网址无效，需要以 http:// 或 https:// 开头'));
+      return;
+    }
+    if (title === b.title && url === b.url) {
+      setEditing(null);
+      return;
+    }
+    await applyUpdate(b, { title, url }, false);
+    setEditing(null);
+    await reload();
+    pushToast(t('已保存修改'));
   };
 
   const updateSelected = () => {
@@ -198,8 +261,7 @@ export function ScanPage() {
         for (const b of targets) {
           const finalUrl = liveMeta[b.urlKey]?.check?.finalUrl;
           if (!finalUrl) continue;
-          const rec = await updateBookmarkWithRecord(b, { url: finalUrl });
-          await pushOp(rec);
+          await applyUpdate(b, { url: finalUrl }, true);
           count++;
         }
         await pushAudit({ at: Date.now(), action: 'update', count, summary: t('更新重定向网址 {v0} 条', { v0: count }) });
@@ -325,6 +387,34 @@ export function ScanPage() {
   const renderRow = (g: Group, b: FlatBookmark) => {
     const result = liveMeta[b.urlKey]?.check;
     const confirmed = g === 'needs-review' && (marked.has(b.id) || result?.status === 'ok');
+    if (editing?.id === b.id) {
+      return (
+        <div key={b.id} className="row !items-start">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <input
+              className="input w-full text-sm"
+              value={editing.title}
+              placeholder={t('标题')}
+              aria-label={t('标题')}
+              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+            />
+            <input
+              className="input w-full text-sm"
+              value={editing.url}
+              placeholder={t('网址')}
+              aria-label={t('网址')}
+              onChange={(e) => setEditing({ ...editing, url: e.target.value })}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveEdit(b)}>
+                {t('保存')}</button>
+              <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
+                {t('取消')}</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div key={b.id} className="row !items-start">
         <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -353,9 +443,7 @@ export function ScanPage() {
                   onClick={() => {
                     askConfirm(t('把「{v0}」的地址改成 {v1}？', { v0: b.title || b.url, v1: result.finalUrl ?? '' }), () => {
                       void (async () => {
-                        const rec = await updateBookmarkWithRecord(b, { url: result.finalUrl! });
-                        await pushOp(rec);
-                        await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+                        await applyUpdate(b, { url: result.finalUrl! }, true);
                         await reload();
                         pushToast(t('已更新为新地址'));
                       })();
@@ -378,6 +466,13 @@ export function ScanPage() {
                   <button type="button" className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
                     {t('其实能用')}</button>
                 ))}
+              <button
+                type="button"
+                className="btn btn-sm !h-7 !min-h-0 !py-0"
+                onClick={() => setEditing({ id: b.id, title: b.title, url: b.url })}
+              >
+                <Pencil size={13} aria-hidden />
+                {t('编辑')}</button>
             </span>
             <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
               <span title={b.url}>{b.url}</span>
@@ -569,7 +664,7 @@ export function ScanPage() {
             ))}
           </div>
 
-          <div className={jumps.length > 0 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[132px_minmax(0,1fr)]' : undefined}>
+          <div className={jumps.length > 0 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[168px_minmax(0,1fr)]' : undefined}>
             {jumps.length > 0 && (
               <nav className="card flex flex-wrap gap-1 p-2 lg:sticky lg:top-0 lg:flex-col" aria-label={t('跳到分组')}>
                 {jumps.map((j) => (
@@ -579,7 +674,7 @@ export function ScanPage() {
                     className="nav-item !min-h-8 !py-1.5 text-xs"
                     onClick={() => scrollToGroup(j.key)}
                   >
-                    <span className="min-w-0 flex-1 truncate text-left">{j.label}</span>
+                    <span className="min-w-0 flex-1 text-left">{j.label}</span>
                     <span className="shrink-0 tabular-nums text-[var(--text-3)]">{j.count}</span>
                   </button>
                 ))}

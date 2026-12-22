@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Sparkles,
   Scissors,
+  Share2,
   Tags,
 } from 'lucide-react';
 import { NAV, navLabel, useUiStore, type Route } from '../store/ui';
@@ -46,6 +47,7 @@ const ICONS: Record<Route, typeof LayoutDashboard> = {
   rules: Filter,
   smartfolders: Bookmark,
   transfer: ArrowLeftRight,
+  share: Share2,
   safety: ShieldCheck,
   ai: Bot,
   settings: Settings,

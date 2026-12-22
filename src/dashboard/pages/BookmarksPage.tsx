@@ -254,7 +254,7 @@ export function BookmarksPage() {
   const doDelete = (b: FlatBookmark) => {
     askConfirm(t('删除「{v0}」？删除前会自动创建恢复点，可在操作记录里撤销。', { v0: b.title || b.url }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('删除书签前'));
+        await snapshotBeforeChange('删除书签前');
         const rec = await deleteBookmarksWithRecord([b]);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: 1, summary: rec.summary });
@@ -302,7 +302,7 @@ export function BookmarksPage() {
     if (targets.length === 0) return;
     askConfirm(t('删除 {v0} 条书签？删除前会自动创建恢复点。', { v0: targets.length }), () => {
       void (async () => {
-        await snapshotBeforeChange(t('批量删除书签前'));
+        await snapshotBeforeChange('批量删除书签前');
         const rec = await deleteBookmarksWithRecord(targets);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
@@ -416,7 +416,7 @@ export function BookmarksPage() {
                 onClick={() => setFolderId(null)}
               >
                 <Folder size={14} strokeWidth={1.75} className="shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{t('全部书签')}</span>
+                <span className="min-w-0 flex-1 truncate" title={t('全部书签')}>{t('全部书签')}</span>
                 <span className="shrink-0 text-xs tabular-nums text-[var(--text-3)]">{index.bookmarks.length}</span>
               </button>
               {folders.map((f) => (
@@ -542,7 +542,7 @@ export function BookmarksPage() {
               ) : (
                 <>
                   <div
-                    className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b bg-[var(--sub)] px-4 py-2 text-xs text-[var(--text-3)] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_100px]"
+                    className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b bg-[var(--sub)] px-4 py-2 text-xs text-[var(--text-3)] md:grid-cols-[minmax(0,1fr)_112px_104px_72px_100px]"
                     style={{ borderColor: 'var(--border)' }}
                   >
                     <label className="flex items-center gap-2">
@@ -576,7 +576,7 @@ export function BookmarksPage() {
                             className={`bookmark-row grid items-start gap-3 px-4 py-2.5 ${
                               isEditing
                                 ? 'grid-cols-1'
-                                : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_140px_130px_72px_100px]'
+                                : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_112px_104px_72px_100px]'
                             }`}
                             style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vi.start}px)` }}
                           >
