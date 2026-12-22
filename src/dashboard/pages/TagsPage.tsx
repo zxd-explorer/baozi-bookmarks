@@ -321,10 +321,17 @@ export function TagsPage() {
         const { nextMeta, affected } = rewriteTagEntries(meta, oldName, next);
         await setMeta(nextMeta);
         const custom = settings.customTags ?? [];
-        if (custom.includes(oldName)) {
-          await setSettings({ ...settings, customTags: [...new Set(custom.map((t) => (t === oldName ? next : t)))] });
-        }
-        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: t('标签改名：{v0} 改为 {v1}', { v0: oldName, v1: next }), affected };
+        const nextCustom = custom.includes(oldName) ? [...new Set(custom.map((t) => (t === oldName ? next : t)))] : custom;
+        const customChanged = JSON.stringify(custom) !== JSON.stringify(nextCustom);
+        if (customChanged) await setSettings({ ...settings, customTags: nextCustom });
+        const rec = {
+          id: newOpId(),
+          at: Date.now(),
+          action: 'tag' as const,
+          summary: t('标签改名：{v0} 改为 {v1}', { v0: oldName, v1: next }),
+          affected,
+          ...(customChanged ? { customTagsBefore: custom, customTagsAfter: nextCustom } : {}),
+        };
         await pushOp(rec);
         if (filterTag === oldName) setFilterTag(next);
         await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
@@ -340,8 +347,17 @@ export function TagsPage() {
         const { nextMeta, affected } = rewriteTagEntries(meta, name, null);
         await setMeta(nextMeta);
         const custom = settings.customTags ?? [];
-        if (custom.includes(name)) await setSettings({ ...settings, customTags: custom.filter((t) => t !== name) });
-        const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: t('删除标签「{v0}」', { v0: name }), affected };
+        const nextCustom = custom.includes(name) ? custom.filter((t) => t !== name) : custom;
+        const customChanged = JSON.stringify(custom) !== JSON.stringify(nextCustom);
+        if (customChanged) await setSettings({ ...settings, customTags: nextCustom });
+        const rec = {
+          id: newOpId(),
+          at: Date.now(),
+          action: 'tag' as const,
+          summary: t('删除标签「{v0}」', { v0: name }),
+          affected,
+          ...(customChanged ? { customTagsBefore: custom, customTagsAfter: nextCustom } : {}),
+        };
         await pushOp(rec);
         if (filterTag === name) setFilterTag(null);
         await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
@@ -357,10 +373,20 @@ export function TagsPage() {
       const { nextMeta, affected } = rewriteTagEntries(meta, from, target);
       await setMeta(nextMeta);
       const custom = settings.customTags ?? [];
-      if (custom.includes(from) || custom.includes(target)) {
-        await setSettings({ ...settings, customTags: [...new Set([...custom.filter((t) => t !== from), target])] });
-      }
-      const rec = { id: newOpId(), at: Date.now(), action: 'tag' as const, summary: t('合并标签：{v0} 到 {v1}', { v0: from, v1: target }), affected };
+      const nextCustom =
+        custom.includes(from) || custom.includes(target)
+          ? [...new Set([...custom.filter((t) => t !== from), target])]
+          : custom;
+      const customChanged = JSON.stringify(custom) !== JSON.stringify(nextCustom);
+      if (customChanged) await setSettings({ ...settings, customTags: nextCustom });
+      const rec = {
+        id: newOpId(),
+        at: Date.now(),
+        action: 'tag' as const,
+        summary: t('合并标签：{v0} 到 {v1}', { v0: from, v1: target }),
+        affected,
+        ...(customChanged ? { customTagsBefore: custom, customTagsAfter: nextCustom } : {}),
+      };
       await pushOp(rec);
       if (filterTag === from) setFilterTag(target);
       setMergeDialog(null);

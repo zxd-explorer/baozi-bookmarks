@@ -11,7 +11,7 @@ import type {
 } from '../../core/types';
 import { DEFAULT_SETTINGS } from '../../core/types';
 import type { OpRecord } from '../../core/undo';
-import { recordOp, markUndone, canUndo, remapFolderIds } from '../../core/undo';
+import { recordOp, markUndone, canUndo, remapFolderIds, restoreCustomTags } from '../../core/undo';
 import type { AuditEntry } from '../../core/audit';
 import { appendAudit } from '../../core/audit';
 import { STORAGE_KEYS, getStored, getSynced, setStored, setSynced } from '../../core/storage';
@@ -217,8 +217,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!op || !canUndo(op)) return;
     const { meta, folderIdMap } = await undoRecord(op, get().meta);
     const ops = markUndone(remapFolderIds(get().ops, folderIdMap), opId);
+    const nextCustomTags = restoreCustomTags(get().settings.customTags, op);
+    const nextSettings =
+      nextCustomTags !== undefined ? { ...get().settings, customTags: nextCustomTags } : null;
     set({ ops });
-    await Promise.all([setStored(STORAGE_KEYS.ops, ops), get().setMeta(meta)]);
+    await Promise.all([
+      setStored(STORAGE_KEYS.ops, ops),
+      get().setMeta(meta),
+      nextSettings ? get().setSettings(nextSettings) : Promise.resolve(),
+    ]);
     await get().reload();
   },
 

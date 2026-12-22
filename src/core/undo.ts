@@ -16,6 +16,9 @@ export interface OpRecord {
   summary: string;
   affected: AffectedItem[];
   undone?: boolean;
+  /** 标签改名/删除/合并时涉及的 customTags 变更，用于撤销恢复。 */
+  customTagsBefore?: string[];
+  customTagsAfter?: string[];
 }
 
 export const MAX_OPS = 200;
@@ -34,6 +37,12 @@ export function canUndo(rec: OpRecord): boolean {
 
 export function newOpId(): string {
   return `op-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function restoreCustomTags(current: string[] | undefined, rec: OpRecord): string[] | undefined {
+  if (rec.customTagsBefore === undefined) return undefined;
+  if (JSON.stringify(current ?? []) !== JSON.stringify(rec.customTagsAfter ?? [])) return undefined;
+  return rec.customTagsBefore;
 }
 
 export function remapFolderIds(ops: OpRecord[], idMap: Record<string, string>): OpRecord[] {

@@ -8,7 +8,7 @@ import { pinyinInitials } from './pinyin';
 import { computeOverviewData, deriveOverview } from './overview';
 import { computeTaskCounts } from './tasks';
 import { appendAudit } from './audit';
-import { markUndone, canUndo, recordOp, remapFolderIds, type OpRecord } from './undo';
+import { markUndone, canUndo, recordOp, remapFolderIds, restoreCustomTags, type OpRecord } from './undo';
 import type { TreeNode } from './types';
 
 function sampleTree(): TreeNode[] {
@@ -326,6 +326,22 @@ describe('undo', () => {
     const ops = [rec(1)];
     expect(canUndo(ops[0])).toBe(true);
     expect(canUndo(markUndone(ops, 'op-1')[0])).toBe(false);
+  });
+
+  it('restores custom tags only when settings were not changed afterwards', () => {
+    const op: OpRecord = {
+      id: 'op-tag',
+      at: 1,
+      action: 'tag',
+      summary: 'tag',
+      affected: [],
+      customTagsBefore: ['a', 'b'],
+      customTagsAfter: ['b'],
+    };
+    expect(restoreCustomTags(['b'], op)).toEqual(['a', 'b']);
+    expect(restoreCustomTags(['b', 'c'], op)).toBeUndefined();
+    expect(restoreCustomTags(undefined, op)).toBeUndefined();
+    expect(restoreCustomTags(['a'], { ...op, customTagsBefore: undefined })).toBeUndefined();
   });
 
   it('remaps folder ids in older ops after undo delete', () => {
