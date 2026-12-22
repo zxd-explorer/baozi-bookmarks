@@ -1,6 +1,6 @@
 import { localeTag, t } from '../../core/i18n';
 import { useMemo, useRef, useState } from 'react';
-import { Download, FileUp, History, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
+import { Download, FileUp, History, Pencil, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml, type ParsedNode } from '../../core/importexport';
@@ -8,7 +8,7 @@ import { urlKey } from '../../core/url';
 import { buildMarkdownReport } from '../../core/report';
 import { buildAiContextJson, buildAiContextMarkdown } from '../../core/ai-context';
 import { newOpId, type OpRecord } from '../../core/undo';
-import { addSnapshot, snapshotFromIndex } from '../../core/snapshots';
+import { addSnapshot, diffSnapshot, exportSnapshot, parseSnapshot, renameSnapshot, snapshotFromIndex } from '../../core/snapshots';
 import { buildChangeListMarkdown, buildExportDiff, detectImportSource, summarizeChanges, type ImportSourceInfo } from '../../core/changes';
 import { countDuplicateExtras } from '../../core/dedupe';
 import { findEmptyFolders } from '../../core/folder';
@@ -36,8 +36,11 @@ export function Transfer() {
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const setRoute = useUiStore((s) => s.setRoute);
   const fileRef = useRef<HTMLInputElement>(null);
   const jsonRef = useRef<HTMLInputElement>(null);
+  const snapFileRef = useRef<HTMLInputElement>(null);
+  const [renaming, setRenaming] = useState<{ id: string; summary: string } | null>(null);
   const [parsed, setParsed] = useState<ParsedNode[] | null>(null);
   const [source, setSource] = useState<ImportSourceInfo | null>(null);
   const [onlyNew, setOnlyNew] = useState(true);
@@ -60,33 +63,85 @@ export function Transfer() {
   };
 
   const restore = (snap: Snapshot) => {
-    askConfirm(t('用 {v0} 的恢复点替换当前书签树？会先自动备份当前状态。', { v0: new Date(snap.createdAt).toLocaleString(localeTag()) }), () => {
-      void (async () => {
-        setBusy(true);
-        try {
-          const current = snapshotFromIndex(index, meta, tree, '恢复前自动备份', ['恢复前自动备份']);
-          await setSnapshots(addSnapshot(snapshots, current));
-          const nextMeta = await restoreSnapshot(snap, meta);
-          await setMeta(nextMeta);
-          await reload();
-          await pushAudit({
-            at: Date.now(),
-            action: 'restore',
-            count: snap.bookmarkCount,
-            summary: t('从恢复点恢复（{v0}）', { v0: new Date(snap.createdAt).toLocaleString(localeTag()) }),
-          });
-          pushToast(t('已从恢复点恢复'));
-        } finally {
-          setBusy(false);
-        }
-      })();
-    }, true);
+    const d = diffSnapshot(snap, index, meta);
+    askConfirm(
+      t('用 {v0} 的恢复点替换当前书签树？会先自动备份当前状态。', { v0: new Date(snap.createdAt).toLocaleString(localeTag()) }),
+      () => {
+        void (async () => {
+          setBusy(true);
+          try {
+            const current = snapshotFromIndex(index, meta, tree, '恢复前自动备份', ['恢复前自动备份']);
+            await setSnapshots(addSnapshot(useAppStore.getState().snapshots, current));
+            const nextMeta = await restoreSnapshot(snap, meta);
+            await setMeta(nextMeta);
+            await reload();
+            await pushAudit({
+              at: Date.now(),
+              action: 'restore',
+              count: snap.bookmarkCount,
+              summary: t('从恢复点恢复（{v0}）', { v0: new Date(snap.createdAt).toLocaleString(localeTag()) }),
+            });
+            pushToast(t('已从恢复点恢复'));
+          } finally {
+            setBusy(false);
+          }
+        })();
+      },
+      true,
+      {
+        bullets: [
+          t('当前 {v0} 条 → 快照 {v1} 条', { v0: index.bookmarks.length, v1: snap.bookmarkCount }),
+          t('恢复后将新增 {v0} 条、删除 {v1} 条、修改 {v2} 条', { v0: d.added, v1: d.removed, v2: d.changed }),
+          ...(d.metaChanged > 0
+            ? [t('有 {v0} 个网址的标签/备注等元数据会合并更新', { v0: d.metaChanged })]
+            : []),
+          t('恢复前会自动备份当前状态'),
+        ],
+      },
+    );
   };
 
   const removeSnapshot = (snap: Snapshot) => {
     askConfirm(t('删除这份恢复点？'), () => {
-      void setSnapshots(snapshots.filter((s) => s.id !== snap.id));
+      void setSnapshots(useAppStore.getState().snapshots.filter((s) => s.id !== snap.id));
     }, true);
+  };
+
+  const saveRenameSnapshot = (id: string, raw: string) => {
+    const summary = raw.trim();
+    if (!summary) {
+      pushToast(t('名称不能为空'));
+      return;
+    }
+    void setSnapshots(renameSnapshot(useAppStore.getState().snapshots, id, summary)).then(() => {
+      setRenaming(null);
+      pushToast(t('已重命名恢复点'));
+    });
+  };
+
+  const exportOneSnapshot = (snap: Snapshot) => {
+    downloadText(t('包子书签恢复点.json'), exportSnapshot(snap), 'application/json');
+    pushToast(t('已导出恢复点'));
+  };
+
+  const onSnapshotFile = async (file: File) => {
+    try {
+      const parsed = parseSnapshot(await file.text());
+      const current = useAppStore.getState().snapshots;
+      const uniqueSnap = current.some((s) => s.id === parsed.id)
+        ? { ...parsed, id: `${parsed.id}-${Date.now()}` }
+        : parsed;
+      const next = addSnapshot(current, uniqueSnap);
+      const dropped = Math.max(0, current.length + 1 - next.length);
+      await setSnapshots(next);
+      pushToast(
+        dropped > 0
+          ? t('已导入恢复点（保留最近 {v0} 份，旧的已移除）', { v0: next.length })
+          : t('已导入恢复点'),
+      );
+    } catch {
+      pushToast(t('恢复点文件无效'));
+    }
   };
 
   const undoOp = (op: OpRecord) => {
@@ -220,6 +275,20 @@ export function Transfer() {
   return (
     <div className="page">
       <PageHeader title={t('备份与恢复')} subtitle={t('导入导出、差异预览、恢复点与撤销')}>
+        <input
+          ref={snapFileRef}
+          type="file"
+          accept=".json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void onSnapshotFile(f);
+            e.target.value = '';
+          }}
+        />
+        <button type="button" className="btn btn-sm" onClick={() => snapFileRef.current?.click()}>
+          <FileUp size={14} aria-hidden />
+          {t('导入恢复点')}</button>
         <button type="button" className="btn btn-sm btn-primary" onClick={() => void takeSnapshot()}>
           <Save size={14} aria-hidden />
           {t('创建恢复点')}</button>
@@ -377,27 +446,65 @@ export function Transfer() {
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Section title={t('恢复点 {v0} 份', { v0: snapshots.length })}>
           {snapshots.length === 0 ? (
-            <EmptyState icon={Save} title={t('还没有恢复点')} desc={t('大整理前建议先创建一份')} />
+            <EmptyState icon={Save} title={t('还没有恢复点')} desc={t('大整理前建议先创建一份')} action={{ label: t('创建恢复点'), onClick: () => void takeSnapshot() }} />
           ) : (
             <div className="panel max-h-72 overflow-y-auto">
               {snapshots.map((s) => (
                 <div key={s.id} className="row !py-2">
-                  <span className="min-w-0 flex-1 text-xs">
-                    <span className="block break-words">
-                      {new Date(s.createdAt).toLocaleString(localeTag())}{t('，{v0} 个书签', { v0: s.bookmarkCount })}</span>
-                    {s.summary && <span className="block text-[11px] text-[var(--text-3)]">{t(s.summary)}</span>}
-                    {s.changes && s.changes.length > 0 && (
-                      <details className="mt-0.5 text-[11px] text-[var(--text-3)]">
-                        <summary className="cursor-pointer">{t('变更明细 {v0} 条', { v0: s.changes.length })}</summary>
-                        <ul className="mt-1 list-disc pl-4">
-                          {s.changes.map((c, i) => (
-                            <li key={i}>{t(c)}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </span>
+                  {renaming?.id === s.id ? (
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                      <input
+                        className="input !min-h-7 !w-52 text-xs"
+                        value={renaming.summary}
+                        autoFocus
+                        aria-label={t('恢复点名称')}
+                        onChange={(e) => setRenaming({ ...renaming, summary: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveRenameSnapshot(s.id, renaming.summary);
+                          if (e.key === 'Escape') setRenaming(null);
+                        }}
+                      />
+                      <button type="button" className="btn btn-sm" onClick={() => saveRenameSnapshot(s.id, renaming.summary)}>
+                        {t('保存')}</button>
+                      <button type="button" className="btn btn-sm" onClick={() => setRenaming(null)}>
+                        {t('取消')}</button>
+                    </span>
+                  ) : (
+                    <span className="min-w-0 flex-1 text-xs">
+                      <span className="block break-words">
+                        {new Date(s.createdAt).toLocaleString(localeTag())}{t('，{v0} 个书签', { v0: s.bookmarkCount })}</span>
+                      {s.summary && <span className="block text-[11px] text-[var(--text-3)]">{t(s.summary)}</span>}
+                      {s.changes && s.changes.length > 0 && (
+                        <details className="mt-0.5 text-[11px] text-[var(--text-3)]">
+                          <summary className="cursor-pointer">{t('变更明细 {v0} 条', { v0: s.changes.length })}</summary>
+                          <ul className="mt-1 list-disc pl-4">
+                            {s.changes.map((c, i) => (
+                              <li key={i}>{t(c)}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </span>
+                  )}
                   <span className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={t('重命名恢复点')}
+                      title={t('重命名恢复点')}
+                      onClick={() => setRenaming({ id: s.id, summary: s.summary ?? '' })}
+                    >
+                      <Pencil size={14} strokeWidth={1.75} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={t('导出恢复点')}
+                      title={t('导出恢复点')}
+                      onClick={() => exportOneSnapshot(s)}
+                    >
+                      <Download size={14} strokeWidth={1.75} aria-hidden />
+                    </button>
                     <button type="button" className="btn btn-sm" disabled={busy} onClick={() => restore(s)}>
                       <RotateCcw size={13} aria-hidden />
                       {t('恢复')}</button>
@@ -413,7 +520,7 @@ export function Transfer() {
 
         <Section title={t('可撤销操作记录 {v0} 条', { v0: ops.length })}>
           {ops.length === 0 ? (
-            <EmptyState icon={History} title={t('还没有操作记录')} />
+            <EmptyState icon={History} title={t('还没有操作记录')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
           ) : (
             <div className="panel max-h-72 overflow-y-auto">
               {ops.map((op) => (

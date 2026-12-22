@@ -1,3 +1,23 @@
+## 0.11.0
+
+### 新功能（UX 规格阶段 2 + 阶段 3）
+- **B2 筛选状态进 URL**：新增 `core/bookmark-query.ts`（`parseBookmarkQuery` / `buildBookmarkHash`）与 `core/hash.ts`；全部书签页挂载读取文件夹/搜索/域名/标签/状态，变更用 `history.replaceState` 写回 `#/bookmarks?...`，前进后退与刷新保持状态，支持 `focus=<bookmarkId>`
+- **C2 统一批量悬浮栏**：新增 `components/BulkBar.tsx` 与 `core/bulk-actions.ts`；全部书签页与链接检查页接入，按选中分组显示删除/重扫/忽略/更新/编辑，无选中不渲染；全部书签批量编辑弹窗提供批量打标签与跳转批量替换网址
+- **C5 抽查最久未查 + 排除域名**：新增 `core/scan-select.ts`；设置页扫描区新增排除域名（一行一个，自动去重规范化）；链接检查页新增「抽查最久没查的 50 条」，全量扫描与抽查均跳过排除域名（含子域）并提示跳过域名数
+- **D3 确认框信息增强**：`askConfirm` 支持 `bullets / sample / select`；ConfirmDialog 渲染要点、前 3 条示例与可选下拉；接入文件夹批量收起目标根目录选择、同类文件夹合并、重复清理、扫描删除/更新、安全清理、批量替换网址
+- **D4 恢复点增强**：`core/snapshots.ts` 新增重命名/导出/导入校验与恢复前差异 `diffSnapshot`；备份与恢复页支持导入/导出/行内重命名恢复点，恢复确认显示当前与快照数量、将新增/删除/修改条数与元数据变化，超 10 份自动截断并提示
+- **E2 扫描剩余时间**：新增 `core/scan-eta.ts`；扫描 store 记录开始时间与累计耗时（暂停不清零），扫描进度卡显示预计剩余时间
+- **E3 批量任务进度与取消**：新增 `dashboard/lib/batch.ts`（`runBatch`，100ms 节流、可取消、保留已处理结果）与 `BatchProgress`；全部书签、链接检查、重复书签、文件夹、标签页、总览安全清理的批量循环接入进度与取消，取消后已处理项仍记 op 可撤销
+- **A2 整理向导**：`core/tasks.ts` 新增 `buildCleanupSteps`（扫描/重复/文件夹/顶层收起/深层扁平/打标签 6 步，含完成态与理由）；总览以向导列表替换 mini-steps，可内联处理重复/空文件夹/顶层收起，其余跳转并带焦点
+- **A3 建议理由**：下一步与整理向导理由均改为说明「为什么 + 不做的后果」，确认框补影响说明
+- **B3 面包屑 + 返回上一级 + 搜索历史**：全部书签选中文件夹显示面包屑与返回上一级；搜索提交写入 `settings.ui.recentSearches`（去重最多 10），搜索框下拉提供最近 6 条
+- **B4 命令面板最近项**：`settings.ui.recentRoutes`（最多 5），路由切换自动记录；空输入时先列「最近」再列全部页面
+- **C3 右键菜单 + 图标弹窗**：manifest 新增 `contextMenus` 权限、`action.default_popup: popup.html`；background 注册网页/链接右键菜单「在包子书签整理中查找当前页面 / 此链接」（Chromium 不支持书签管理器右键上下文，按网址搜索 `#/bookmarks?q=<url>`），用 `storage.session` 记录仪表盘 tabId 聚焦/打开；新增 `popup.html` + `src/popup/` 轻量弹窗（失效/重复/空文件夹/顶层超标四数字、打开整理/开始扫描/创建恢复点，遵守 sync 设置/meta），构建产出 `popup.html` 与 `popup-*.js`
+- **C4 统一行内编辑与批量编辑**：重复书签页与网址优化页每条支持行内编辑标题/网址（校验 http(s)、清旧检查结果、op + audit），全部书签页批量编辑入口支持批量标签与批量替换网址
+- **F1 本次整理摘要**：新增 `core/run-summary.ts` 与 `ui.lastRun`；安全清理后展示本次清理/更新/空文件夹/整理度变化，可导出报告或关闭摘要
+- **F2 空状态下一步**：`EmptyState` 支持操作按钮，接入扫描、重复、文件夹、标签、时间线、全部书签、网址优化与恢复点空状态
+- 新增测试：`bookmark-query`、`hash`、`recent`、`bulk-actions`、`scan-select`、`scan-eta`、`run-summary`、`snapshots`、`batch` 及 next-step/ui/app 补充（29 文件 208 项）；同步四语词典、权限说明与隐私政策
+
 # Changelog
 
 ## 0.10.0

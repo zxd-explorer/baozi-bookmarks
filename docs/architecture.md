@@ -1,8 +1,8 @@
 # 架构
 
 ## 总览
-- MV3 扩展，单页 dashboard（`dashboard.html` → `src/dashboard/main.tsx`），无 popup。
-- `src/background.ts`：点击扩展图标 → 打开 dashboard。
+- MV3 扩展，单页 dashboard（`dashboard.html` → `src/dashboard/main.tsx`）+ 轻量 popup（`popup.html` → `src/popup/main.tsx`，仅读 bookmarks/storage 显示统计与快捷动作）。
+- `src/background.ts`：注册网页/链接右键菜单（`contextMenus`，Chrome/Edge 不支持书签管理器右键上下文）→ 打开或聚焦 dashboard `#/bookmarks?q=<url>`（用 `storage.session` 记录 dashboard tabId 聚焦）；图标点击由 popup 承载。
 - 扫描在 Web Worker（`src/worker/scan.worker.ts`）执行，Vite 用 `new Worker(new URL(...))` 打包。
 - 书签读写 `chrome.bookmarks`；扩展只在本机保存索引与元数据（`chrome.storage.local`，键前缀 `baozi.`）。
 - 本地优先：只有失效扫描和主动使用 AI 时才联网；AI 为 BYOK（用户自填接口地址/密钥/模型）。
@@ -18,14 +18,16 @@ src/
     pollute.ts / similar-folders.ts / bookmarks-view.ts / organize.ts
     tags.ts / rules.ts / smart-folders.ts / timeline.ts / habits.ts / dormant.ts
     importexport.ts / changes.ts / snapshots.ts / report.ts / undo.ts / audit.ts
-    next-step.ts / scan-diff.ts / url-replace.ts
+    next-step.ts / scan-diff.ts / url-replace.ts / bookmark-query.ts / hash.ts / recent.ts
+    bulk-actions.ts / scan-select.ts / scan-eta.ts / run-summary.ts
     scanner/classify.ts / ai/providers.ts
   worker/scan.worker.ts
+  popup/                main.tsx / Popup.tsx（轻量弹窗，不加载 app store）
   dashboard/
     main.tsx / App.tsx
     store/            app.ts（主状态）/ scan.ts（扫描 Worker）/ ui.ts（路由/弹窗/toast/整理草稿）
-    lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain / scan-start / undo-many
-    components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice
+    lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain / scan-start / undo-many / batch
+    components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / BatchProgress / BulkBar / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice
     pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、备份与恢复、离线分享、AI 助手、设置、使用指南）
   dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建
   index.css            全站样式与响应式
@@ -43,10 +45,10 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 5. AI：`callChat` 直连用户配置的 OpenAI 兼容 `/chat/completions`，遵守脱敏与内网过滤；流式 SSE 增量追加到 ui store 的 `organizeTurns`。
 
 ## 存储键（全部 `baozi.` 前缀）
-`baozi.settings`、`baozi.meta`、`baozi.ops`、`baozi.audit`、`baozi.rules`、`baozi.smartFolders`、`baozi.snapshots`、`baozi.scanState`。
+`baozi.settings`、`baozi.meta`、`baozi.ops`、`baozi.audit`、`baozi.rules`、`baozi.smartFolders`、`baozi.snapshots`、`baozi.scanState`；`chrome.storage.session` 另存 `baozi.dashboardTabId` 用于聚焦已打开的 dashboard 标签。
 
 ## 关键决策
-- **技术栈**：Vite 8 多入口 + React 19 语法（`vite.config.ts` alias 到 `preact/compat` 运行时）+ TS strict + Tailwind v4 + zustand + `@tanstack/react-virtual` + lucide-react + vitest；`sharp` 仅 dev 生成图标。不用 CRXJS/WXT，manifest 手写；扫描放 Worker 避免卡 UI。包体预算 < 300KB gzip（当前 JS 约 99KB + CSS 约 10KB gzip）。
+- **技术栈**：Vite 8 多入口 + React 19 语法（`vite.config.ts` alias 到 `preact/compat` 运行时）+ TS strict + Tailwind v4 + zustand + `@tanstack/react-virtual` + lucide-react + vitest；`sharp` 仅 dev 生成图标。不用 CRXJS/WXT，manifest 手写；扫描放 Worker 避免卡 UI。包体预算 < 300KB gzip（当前 JS 合计约 222KB + CSS 约 10.8KB gzip）。
 - **meta 按 `urlKey` 存**（规范化 URL，见 `core/url.ts`），不按 bookmarkId：书签重建（撤销/导入/恢复点）不丢标签、备注、扫描结果；同 URL 多书签共享元数据；改 URL 后旧 key 不自动迁移；`urlKey` 为空的非 http 书签不参与标签/扫描。
 - **权限最小化**：必需 `bookmarks/storage/unlimitedStorage/favicon/search`；`history` 与 `<all_urls>` 仅 optional，用时再申请；manifest 禁止 `key`、`update_url`。
 - **破坏性操作**：`askConfirm` + 自动恢复点 + `ops`（可撤销）+ `audit`（内部记录）；恢复点走自动快照回退。
@@ -55,4 +57,7 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 - **重定向链与权限**：`webRequest` 加入 `optional_permissions`（`history` 同级，用时申请）；仅旁路观察扫描 URL 的 `onBeforeRequest/onBeforeRedirect`，不读 body/Cookie，拒绝不影响扫描；结果写入 `CheckResult.redirectChain`（`core/redirects.ts` 规范化）。
 - **AI 上下文包**：`core/ai-context.ts` 生成去重、去跟踪参数且过滤 ignored/内网/含凭据的 Markdown/JSON 文本，纯本地导出，不新增权限与依赖。
 - **恢复点校准**：`lib/snapshot-ops.ts` 恢复时按 `id` 对当前书签树做增量校准（删除快照外节点、移动/更新仍存在节点、创建缺失节点），复用现存 Chrome 节点以保留 `id` 与 `dateAdded`；被删除后重建的节点由 Chrome 分配新 id/当前时间。
+- **URL 状态与批量任务**：全部书签筛选用 `core/bookmark-query.ts` 编解码到 hash 查询参数（`replaceState` 不跳路由）；批处理统一 `lib/batch.ts:runBatch`（并发/100ms 节流/AbortSignal，取消保留已处理结果），`BatchProgress` 展示进度与取消。
+- **弹窗/仪表盘恢复点同步**：弹窗直接写 `baozi.snapshots`；仪表盘通过 `chrome.storage.onChanged` 监听 local snapshots 变更并刷新内存，避免后续操作以旧列表覆盖新恢复点；快照 summary 仍存中文源 key（如「弹窗手动创建」「每日自动恢复点」）。
+- **上下文菜单与弹窗**：manifest 必需权限仅新增 `contextMenus`，`action.default_popup: popup.html`；background 注册网页/链接菜单（Chromium 无书签管理器上下文类型），用 `storage.session` 记 dashboard tabId 聚焦已有标签或新建；popup 独立入口、最小依赖，不加载整个 app store，读取设置/meta 时遵守 sync 优先分支。
 - **文档收敛**：只保留 `docs/handoff.md`、`docs/architecture.md`、`docs/contracts.md` 和 `docs/store/`；不新增零散文档，行为变更同步 `contracts.md` 与 `handoff.md`。

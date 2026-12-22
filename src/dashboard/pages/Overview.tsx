@@ -4,19 +4,25 @@ import { Activity, ArrowRight, Award, Bookmark, CircleAlert, Copy, FolderMinus, 
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { computeOverviewData } from '../../core/overview';
-import { barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
+import { barRootFolder, barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
 import { ThreeState } from '../components/ThreeState';
 import { createBookmark, createFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { PageHeader } from '../components/PageHeader';
 import { groupDuplicates, pickKeep } from '../../core/dedupe';
-import { findEmptyFolders } from '../../core/folder';
-import { deleteBookmarksWithRecord, deleteFolderTreesWithRecord, updateBookmarkWithRecord } from '../lib/ops';
+import { findEmptyFolders, findSingleBookmarkFolders } from '../../core/folder';
+import { deleteBookmarksWithRecord, deleteFolderTreesWithRecord, moveBookmarksWithRecord, updateBookmarkUrlWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { pickNextStep } from '../../core/next-step';
 import { startFullScan } from '../lib/scan-start';
 import { undoAll } from '../lib/undo-many';
 import { downloadText } from '../lib/download';
 import { buildMarkdownReport } from '../../core/report';
+import { buildCleanupSteps } from '../../core/tasks';
+import { buildRunSummary } from '../../core/run-summary';
+import { reportBatchFailures, runBatch } from '../lib/batch';
+import { BatchProgress } from '../components/BatchProgress';
+import type { OpRecord } from '../../core/undo';
+import type { FlatBookmark } from '../../core/types';
 import type { FocusTarget } from '../store/ui';
 
 export function Overview() {
@@ -32,11 +38,16 @@ export function Overview() {
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const setFocus = useUiStore((s) => s.setFocus);
+  const lastRun = useUiStore((s) => s.lastRun);
+  const setLastRun = useUiStore((s) => s.setLastRun);
   const visits = useAppStore((s) => s.visits);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
+  const setMeta = useAppStore((s) => s.setMeta);
+  const undo = useAppStore((s) => s.undo);
   const [demoBusy, setDemoBusy] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
+  const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
 
   const data = useMemo(() => {
     const ov = computeOverviewData(index, meta);
@@ -64,18 +75,14 @@ export function Overview() {
   ];
 
   const totalPending = data.broken + data.dup + data.empty + data.ov.unclassified + data.redirected + data.needsReview;
-  const allSteps = [
-    { label: t('扫描失效链接'), done: data.unscanned === 0, count: data.unscanned, route: 'scan' as const },
-    { label: t('清理重复与空文件夹'), done: data.dup === 0 && data.empty === 0, count: data.dup + data.empty, route: 'folders' as const },
-    { label: t('给书签打标签'), done: data.ov.unclassified === 0, count: data.ov.unclassified, route: 'tags' as const },
-  ];
-  const pendingSteps = allSteps.filter((s) => !s.done);
+  const steps = useMemo(() => buildCleanupSteps(index, meta), [index, meta]);
   const scoreColor = data.ov.score >= 80 ? 'var(--ok)' : data.ov.score >= 50 ? 'var(--warn)' : 'var(--danger)';
   const scoreLabel = data.ov.score >= 80 ? t('良好') : data.ov.score >= 50 ? t('一般') : t('较差');
   const scannedPct = data.ov.bookmarkCount > 0 ? Math.round(((data.ov.bookmarkCount - data.unscanned) / data.ov.bookmarkCount) * 100) : 0;
 
   const safeClean = () => {
-    const dupToDelete = groupDuplicates(index, meta).flatMap((g) => {
+    const dupGroups = groupDuplicates(index, meta);
+    const dupToDelete = dupGroups.flatMap((g) => {
       const keep = pickKeep(g.bookmarks, visits);
       return g.bookmarks.filter((b) => b.id !== keep.id);
     });
@@ -89,45 +96,275 @@ export function Overview() {
       pushToast(t('没有可安全清理的项目'));
       return;
     }
+    const before = computeOverviewData(index, meta);
     askConfirm(
       t('安全清理：删除 {v0} 条重复书签、{v1} 个空文件夹，更新 {v2} 条搬家网址（疑似失效不动）。执行前自动创建恢复点。', { v0: dupToDelete.length, v1: empty.length, v2: redirected.length }),
       () => {
         void (async () => {
           await snapshotBeforeChange('安全清理前');
+          const tasks: (
+            | { kind: 'delete'; bookmark: FlatBookmark }
+            | { kind: 'update'; bookmark: FlatBookmark; finalUrl: string }
+          )[] = [
+            ...dupToDelete.map((b) => ({ kind: 'delete' as const, bookmark: b })),
+            ...redirected.map((b) => ({ kind: 'update' as const, bookmark: b, finalUrl: meta[b.urlKey]?.check?.finalUrl ?? '' })),
+          ];
+          const controller = new AbortController();
+          const totalTasks = tasks.length;
+          const totalProgress = totalTasks + empty.length;
+          const opRecords: OpRecord[] = [];
           const opIds: string[] = [];
           let deleted = 0;
           let updated = 0;
           let folders = 0;
-          if (dupToDelete.length > 0) {
-            const rec = await deleteBookmarksWithRecord(dupToDelete);
-            await pushOp(rec);
-            opIds.push(rec.id);
-            deleted = dupToDelete.length;
-          }
-          for (const b of redirected) {
-            const finalUrl = meta[b.urlKey]?.check?.finalUrl;
-            if (!finalUrl) continue;
-            const rec = await updateBookmarkWithRecord(b, { url: finalUrl });
-            await pushOp(rec);
-            opIds.push(rec.id);
-            updated++;
+          setBatch({ label: t('正在安全清理'), done: 0, total: Math.max(1, totalProgress), controller });
+          if (tasks.length > 0) {
+            const res = await runBatch(tasks, {
+              concurrency: 1,
+              signal: controller.signal,
+              onProgress: (done, total) => setBatch({ label: t('正在安全清理'), done, total: total + empty.length, controller }),
+              worker: async (task) => {
+                const ids: string[] = [];
+                if (task.kind === 'delete') {
+                  const rec = await deleteBookmarksWithRecord([task.bookmark]);
+                  await pushOp(rec);
+                  opRecords.push(rec);
+                  ids.push(rec.id);
+                  deleted++;
+                } else if (task.finalUrl) {
+                  const currentMeta = useAppStore.getState().meta;
+                  const res = await updateBookmarkUrlWithRecord(task.bookmark, task.finalUrl, { meta: currentMeta, verifiedOk: false });
+                  await pushOp(res.updateRec);
+                  opRecords.push(res.updateRec);
+                  ids.push(res.updateRec.id);
+                  if (res.metaRec) {
+                    await setMeta(res.meta);
+                    await pushOp(res.metaRec);
+                    opRecords.push(res.metaRec);
+                    ids.push(res.metaRec.id);
+                  }
+                  updated++;
+                }
+                return ids;
+              },
+            });
+            reportBatchFailures(res.failed, res.processed, pushToast);
+            opIds.push(...res.results.flatMap((x) => x ?? []));
+            if (res.cancelled) {
+              setBatch(null);
+              await reload();
+              const after = computeOverviewData(useAppStore.getState().index, useAppStore.getState().meta);
+              setLastRun(buildRunSummary(before, after, opRecords));
+              await pushAudit({ at: Date.now(), action: 'safe-clean', count: deleted + updated, summary: t('安全清理（已取消，完成 {v0}/{v1}）', { v0: res.processed, v1: totalTasks }) });
+              pushToast(
+                t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: totalTasks }),
+                opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+                t('已自动创建恢复点，可在「备份与恢复」还原'),
+              );
+              return;
+            }
           }
           if (empty.length > 0) {
+            setBatch({ label: t('正在清理空文件夹'), done: 0, total: empty.length, controller });
             const res = await deleteFolderTreesWithRecord(index, empty.map((f) => f.id));
             for (const r of res.records) {
               await pushOp(r);
+              opRecords.push(r);
               opIds.push(r.id);
             }
             folders = res.deleted;
           }
           await pushAudit({ at: Date.now(), action: 'safe-clean', count: deleted + updated + folders, summary: t('安全清理：删 {v0} 条重复、{v1} 个空文件夹、更新 {v2} 条网址', { v0: deleted, v1: folders, v2: updated }) });
+          setBatch(null);
           await reload();
+          const after = computeOverviewData(useAppStore.getState().index, useAppStore.getState().meta);
+          setLastRun(buildRunSummary(before, after, opRecords));
           pushToast(t('安全清理完成：删 {v0} 条重复、{v1} 个空文件夹、更新 {v2} 条网址', { v0: deleted, v1: folders, v2: updated }), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined, t('已自动创建恢复点，可在「备份与恢复」还原'));
         })();
       },
       true,
+      {
+        bullets: [
+          t('删除 {v0} 条重复书签', { v0: dupToDelete.length }),
+          t('删除 {v0} 个空文件夹', { v0: empty.length }),
+          t('更新 {v0} 条搬家网址（疑似失效不动）', { v0: redirected.length }),
+          t('执行前自动创建恢复点，可撤销'),
+        ],
+        sample: [...dupToDelete, ...redirected].slice(0, 3).map((b) => b.title || b.url),
+      },
     );
   };
+
+  const cleanDuplicatesInline = () => {
+    const groups = groupDuplicates(index, meta);
+    const toDelete = groups.flatMap((g) => {
+      const keep = pickKeep(g.bookmarks, visits);
+      return g.bookmarks.filter((b) => b.id !== keep.id);
+    });
+    if (toDelete.length === 0) {
+      pushToast(t('没有可清理的重复书签'));
+      return;
+    }
+    askConfirm(
+      t('清理 {v0} 条重复书签？执行前会自动创建恢复点。', { v0: toDelete.length }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('清理重复书签前');
+          const controller = new AbortController();
+          const opIds: string[] = [];
+          setBatch({ label: t('正在清理重复书签'), done: 0, total: toDelete.length, controller });
+          const res = await runBatch(toDelete, {
+            concurrency: 4,
+            signal: controller.signal,
+            onProgress: (done, total) => setBatch({ label: t('正在清理重复书签'), done, total, controller }),
+            worker: async (b) => {
+              const rec = await deleteBookmarksWithRecord([b]);
+              await pushOp(rec);
+              return rec.id;
+            },
+          });
+          reportBatchFailures(res.failed, res.processed, pushToast);
+          opIds.push(...res.results.filter((x): x is string => typeof x === 'string'));
+          if (!res.cancelled) {
+            for (const g of groups) {
+              const keep = pickKeep(g.bookmarks, visits);
+              const longest = g.bookmarks.reduce((best, b) => ((b.title?.length ?? 0) > (best.title?.length ?? 0) ? b : best), keep);
+              if (longest.id !== keep.id) {
+                const rec = await updateBookmarkWithRecord(keep, { title: longest.title });
+                await pushOp(rec);
+                opIds.push(rec.id);
+              }
+            }
+          }
+          await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('清理重复：删除 {v0} 条', { v0: res.processed }) });
+          setBatch(null);
+          await reload();
+          pushToast(
+            res.cancelled
+              ? t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: toDelete.length })
+              : t('已清理 {v0} 条重复书签', { v0: res.processed }),
+            opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+            t('已自动创建恢复点，可在「备份与恢复」还原'),
+          );
+        })();
+      },
+      true,
+      {
+        bullets: [t('删除 {v0} 条重复书签，每组保留 1 条', { v0: toDelete.length }), t('执行前自动创建恢复点，可撤销')],
+        sample: toDelete.slice(0, 3).map((b) => b.title || b.url),
+      },
+    );
+  };
+
+  const cleanFoldersInline = () => {
+    const empty = findEmptyFolders(index);
+    const singles = findSingleBookmarkFolders(index);
+    if (empty.length + singles.length === 0) {
+      pushToast(t('没有需要整理的文件夹'));
+      return;
+    }
+    askConfirm(
+      t('清理 {v0} 个空文件夹、合并 {v1} 个单条书签文件夹？执行前会自动创建恢复点。', { v0: empty.length, v1: singles.length }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('清理文件夹前');
+          const controller = new AbortController();
+          const opIds: string[] = [];
+          const total = singles.length + empty.length;
+          setBatch({ label: t('正在清理文件夹'), done: 0, total: Math.max(1, total), controller });
+          let moved = 0;
+          if (singles.length > 0) {
+            const res = await runBatch(singles, {
+              concurrency: 1,
+              signal: controller.signal,
+              onProgress: (done) => setBatch({ label: t('正在合并单条文件夹'), done, total: Math.max(1, total), controller }),
+              worker: async (f) => {
+                const bm = index.bookmarks.find((b) => b.folderId === f.id);
+                if (!bm) return null;
+                const rec = await moveBookmarksWithRecord([bm], f.parentId);
+                await pushOp(rec);
+                moved++;
+                return rec.id;
+              },
+            });
+            reportBatchFailures(res.failed, res.processed, pushToast);
+            opIds.push(...res.results.filter((x): x is string => typeof x === 'string'));
+            if (res.cancelled) {
+              setBatch(null);
+              await reload();
+              pushToast(
+                t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: total }),
+                opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+                t('已自动创建恢复点，可在「备份与恢复」还原'),
+              );
+              return;
+            }
+            await reload();
+          }
+          const afterIndex = useAppStore.getState().index;
+          const ids = new Set([...empty.map((f) => f.id), ...singles.map((f) => f.id)]);
+          const toDelete = findEmptyFolders(afterIndex).filter((f) => ids.has(f.id));
+          let deleted = 0;
+          if (toDelete.length > 0) {
+            setBatch({ label: t('正在删除空文件夹'), done: singles.length, total: total, controller });
+            const res = await deleteFolderTreesWithRecord(afterIndex, toDelete.map((f) => f.id));
+            for (const rec of res.records) {
+              await pushOp(rec);
+              opIds.push(rec.id);
+            }
+            deleted = res.deleted;
+          }
+          await pushAudit({ at: Date.now(), action: 'merge-folders', count: moved + deleted, summary: t('整理文件夹：移动 {v0} 条书签、清理 {v1} 个空文件夹', { v0: moved, v1: deleted }) });
+          setBatch(null);
+          await reload();
+          pushToast(
+            t('已移动 {v0} 条书签，清理 {v1} 个空文件夹', { v0: moved, v1: deleted }),
+            opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+            t('已自动创建恢复点，可在「备份与恢复」还原'),
+          );
+        })();
+      },
+      true,
+      {
+        bullets: [t('删除 {v0} 个空文件夹', { v0: empty.length }), t('合并 {v0} 个单条书签文件夹', { v0: singles.length }), t('执行前自动创建恢复点，可撤销')],
+        sample: [...empty, ...singles].slice(0, 3).map((f) => f.path),
+      },
+    );
+  };
+
+  const cleanBarInline = () => {
+    const barRoot = barRootFolder(index);
+    if (!barRoot) return;
+    const other = index.folders.find((f) => f.depth === 0 && f.id !== barRoot.id);
+    if (!other) {
+      pushToast(t('找不到其他书签目录'));
+      return;
+    }
+    const list = index.bookmarks.filter((b) => b.folderId === barRoot.id);
+    if (list.length === 0) {
+      pushToast(t('书签栏顶层没有散落书签'));
+      return;
+    }
+    askConfirm(
+      t('把书签栏顶层的 {v0} 条书签移到「{v1}」？执行前会自动创建恢复点。', { v0: list.length, v1: other.title }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('批量收起前');
+          const rec = await moveBookmarksWithRecord(list, other.id);
+          await pushOp(rec);
+          await pushAudit({ at: Date.now(), action: 'move', count: list.length, summary: rec.summary });
+          await reload();
+          pushToast(t('已收起 {v0} 条书签', { v0: list.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+        })();
+      },
+      false,
+      {
+        bullets: [t('移到「{v0}」', { v0: other.title }), t('执行前自动创建恢复点，可撤销')],
+        sample: list.slice(0, 3).map((b) => b.title || b.url),
+      },
+    );
+  };
+
   const noBookmarks = data.ov.bookmarkCount === 0;
   const nextStep = useMemo(() => (noBookmarks ? null : pickNextStep(index, meta)), [noBookmarks, index, meta]);
   const runNextStep = () => {
@@ -143,6 +380,36 @@ export function Overview() {
     setRoute(nextStep.route);
   };
   const nextActionLabel = nextStep?.action === 'scan' ? t('开始扫描') : nextStep?.action === 'archive-bar' ? t('批量收起') : t('去处理');
+
+  const focusStep = (step: (typeof steps)[number]) => {
+    if (step.id === 'bar') {
+      setFocus({ kind: 'folder', id: '__bar__', nonce: Date.now() });
+    } else if (step.id === 'duplicates') {
+      const g = groupDuplicates(index, meta)[0];
+      if (g) setFocus({ kind: 'dup-group', key: g.key, nonce: Date.now() });
+    } else if (step.id === 'folders') {
+      const f = findEmptyFolders(index)[0] ?? findSingleBookmarkFolders(index)[0];
+      if (f) setFocus({ kind: 'folder', id: f.id, nonce: Date.now() });
+    } else if (step.id === 'deep') {
+      setFocus({ kind: 'folder', id: '__deep__', nonce: Date.now() });
+    } else if (step.id === 'tags') {
+      setFocus({ kind: 'tag', id: '__all__', nonce: Date.now() });
+    } else if (step.id === 'scan') {
+      const group = data.broken > 0 ? 'dead' : data.redirected > 0 ? 'redirected' : data.needsReview > 0 ? 'needs-review' : null;
+      if (group) setFocus({ kind: 'scan-group', group, nonce: Date.now() });
+    }
+  };
+
+  const runStep = (step: (typeof steps)[number]) => {
+    if (step.canRunInline) {
+      if (step.id === 'duplicates') cleanDuplicatesInline();
+      else if (step.id === 'folders') cleanFoldersInline();
+      else if (step.id === 'bar') cleanBarInline();
+      return;
+    }
+    focusStep(step);
+    setRoute(step.route);
+  };
 
   useEffect(() => {
     if (!loaded || noBookmarks || data.ov.score !== 100 || settings.ui.perfect100) return;
@@ -217,6 +484,15 @@ export function Overview() {
           {t('开始扫描')}</button>
       </PageHeader>
 
+      {batch && (
+        <BatchProgress
+          done={batch.done}
+          total={batch.total}
+          label={batch.label}
+          onCancel={() => batch.controller.abort()}
+        />
+      )}
+
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         {!noBookmarks && (
           <section className="card">
@@ -247,25 +523,86 @@ export function Overview() {
           </section>
         )}
 
-        {data.ov.bookmarkCount > 0 && pendingSteps.length > 0 && (
-          <div className="card">
+        {lastRun && (
+          <section className="card">
+            <div className="card-body flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-xs text-[var(--text-3)]">{t('本次整理')}</div>
+                <div className="text-sm font-semibold">
+                  {t('本次：清理 {v0} 条 / 整理度 {v1}（更新 {v2} 条 · 空文件夹 -{v3} · {v4} → {v5}）', {
+                    v0: lastRun.deleted,
+                    v1: `${lastRun.scoreAfter - lastRun.scoreBefore >= 0 ? '+' : ''}${lastRun.scoreAfter - lastRun.scoreBefore}`,
+                    v2: lastRun.updated,
+                    v3: lastRun.folders,
+                    v4: lastRun.scoreBefore,
+                    v5: lastRun.scoreAfter,
+                  })}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm shrink-0"
+                onClick={() => downloadText(t('包子书签报告.md'), buildMarkdownReport({ index, meta }), 'text/markdown')}
+              >
+                {t('导出报告')}</button>
+              <button
+                type="button"
+                className="icon-btn shrink-0"
+                aria-label={t('关闭摘要')}
+                title={t('关闭摘要')}
+                onClick={() => setLastRun(null)}
+              >
+                ×
+              </button>
+            </div>
+          </section>
+        )}
+
+        {data.ov.bookmarkCount > 0 && (
+          <section className="card">
+            <div className="card-head">
+              <h2 className="text-[15px] font-semibold">{t('整理向导')}</h2>
+              <span className="text-xs text-[var(--text-3)]">{t('按顺序完成，0 条即完成')}</span>
+            </div>
             <div className="card-body">
-              <div className="mini-steps">
-                {pendingSteps.map((s, i) => (
-                  <span key={s.label} className="flex items-center gap-2">
-                    <button type="button" className="mini-step" onClick={() => setRoute(s.route)}>
-                      <span className="tabular-nums">{i + 1}</span>
-                      {s.label}
-                      {s.count > 0 && <span className="tabular-nums text-[var(--text-3)]">{s.count}</span>}
-                    </button>
-                    {i < pendingSteps.length - 1 && (
-                      <ArrowRight size={14} strokeWidth={1.75} className="text-[var(--text-3)]" aria-hidden />
+              <div className="flex flex-col gap-1.5">
+                {steps.map((s, i) => (
+                  <div
+                    key={s.id}
+                    className={`panel flex flex-wrap items-center gap-2 px-3 py-2 ${s.done ? 'opacity-70' : ''}`}
+                  >
+                    <span
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
+                      style={{ background: s.done ? 'var(--ok)' : 'var(--accent-soft)', color: s.done ? '#fff' : 'var(--accent-ink)' }}
+                    >
+                      {s.done ? '✓' : i + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        <span>{s.title}</span>
+                        {s.done ? (
+                          <span className="badge badge-ok">{t('已完成')}</span>
+                        ) : (
+                          <span className="badge">{t('{v0} 条', { v0: s.count })}</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[var(--text-3)]">{s.reason}</div>
+                    </div>
+                    {!s.done && (
+                      <button
+                        type="button"
+                        className={`btn btn-sm shrink-0 ${s.canRunInline ? 'btn-primary' : ''}`}
+                        disabled={!!batch}
+                        onClick={() => runStep(s)}
+                      >
+                        {s.canRunInline ? t('立即处理') : t('去处理')}
+                      </button>
                     )}
-                  </span>
+                  </div>
                 ))}
               </div>
             </div>
-          </div>
+          </section>
         )}
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">

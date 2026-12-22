@@ -1,8 +1,9 @@
 import { t } from '../../core/i18n';
 import { useMemo, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { History, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { EmptyState } from '../components/EmptyState';
 import { groupTimeline } from '../../core/timeline';
 import { computeHabits } from '../../core/habits';
 import { findDormant, findStaleBookmarks } from '../../core/dormant';
@@ -29,6 +30,7 @@ export function Timeline() {
   const pushAudit = useAppStore((s) => s.pushAudit);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const setRoute = useUiStore((s) => s.setRoute);
   const [tab, setTab] = useState<'timeline' | 'habits' | 'dormant'>('timeline');
   const [dormantBucket, setDormantBucket] = useState('never');
   const [hasHistory, setHasHistory] = useState<boolean | null>(null);
@@ -108,7 +110,18 @@ export function Timeline() {
           </div>
         </div>
       )}
-      <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText={t('还没有书签')} onRetry={() => void reload()}>
+      <ThreeState
+        loading={loading}
+        error={error}
+        empty={index.bookmarks.length === 0}
+        emptyText={t('还没有书签')}
+        emptyAction={
+          <button type="button" className="btn btn-sm" onClick={() => setRoute('overview')}>
+            {t('去总览')}
+          </button>
+        }
+        onRetry={() => void reload()}
+      >
         {tab === 'timeline' && groups.length > 0 && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {groups.map((g) => (
@@ -197,7 +210,7 @@ export function Timeline() {
               </button>
             </div>
             {!historyLoaded ? (
-              <div className="empty-state">{t('还没有读取访问记录')}</div>
+              <EmptyState icon={History} title={t('还没有读取访问记录')} action={{ label: t('读取访问记录'), onClick: () => void loadHistory() }} />
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

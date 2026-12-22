@@ -2,7 +2,7 @@
 
 ## 基本信息
 - 名称：包子书签整理
-- 版本：0.10.0
+- 版本：0.11.0
 - 分类：生产工具 / 实用工具
 - 语言：简体中文 / English / Español / 日本語
 - 联系邮箱：785454339@qq.com
@@ -40,6 +40,7 @@
 | storage / unlimitedStorage | 在本机保存标签、备注、规则、智能文件夹、操作记录和恢复点 |
 | favicon | 在书签导航中显示网站图标 |
 | search | 书签导航搜索无匹配时，回车用默认搜索引擎搜索 |
+| contextMenus | 在网页/链接右键菜单添加「在包子书签整理中查找当前页面 / 此链接」入口，点击后打开整理页面并按网址搜索，不读取其他数据 |
 | 可选 history | 只有点击「读取访问记录」后才申请，用于统计访问次数、收藏习惯和很久没打开的书签 |
 | 可选 <all_urls> | 只有开始失效链接扫描或连接 AI 接口时才申请；扫描用于发起不带登录凭据的匿名 GET 请求 |
 | 可选 webRequest | 只有开始失效链接扫描时才申请；仅旁路观察扫描目标的重定向事件以记录跳转链，不读取请求/响应体，不授权也能扫描 |
@@ -60,7 +61,7 @@
 
 ### Basic info
 - Name: 包子书签整理 (Baozi Bookmark Organizer)
-- Version: 0.10.0
+- Version: 0.11.0
 - Category: Productivity / Utilities
 - Languages: 简体中文 / English / Español / 日本語
 - Contact: 785454339@qq.com
@@ -98,6 +99,7 @@ Privacy & data:
 | storage / unlimitedStorage | Save tags, notes, rules, smart folders, operation logs and restore points locally |
 | favicon | Show site icons in bookmark navigation |
 | search | When bookmark navigation search has no match, press Enter to search with the default search engine |
+| contextMenus | Adds "Find current page / this link in Baozi Bookmark Organizer" entries to the page/link context menu; opens the organizer and searches by URL, reading no other data |
 | optional history | Requested only after you click “Read visit history”; used for visit counts, bookmarking habits and long-unopened bookmarks |
 | optional <all_urls> | Requested only when you start a dead link scan or connect an AI endpoint; scans send anonymous GET requests without credentials |
 | optional webRequest | Requested only when you start a dead link scan; only observes redirect events of scan targets to record redirect chains, never reads request/response bodies, and scanning works without it |
@@ -108,7 +110,7 @@ Privacy & data:
 
 ### Información básica
 - Nombre: 包子书签整理 (Baozi Bookmark Organizer)
-- Versión: 0.10.0
+- Versión: 0.11.0
 - Categoría: Productividad / Utilidades
 - Idiomas: 简体中文 / English / Español / 日本語
 - Contacto: 785454339@qq.com
@@ -146,6 +148,7 @@ Privacidad y datos:
 | storage / unlimitedStorage | Guardar etiquetas, notas, reglas, carpetas inteligentes, registros de operaciones y puntos de restauración en local |
 | favicon | Mostrar iconos del sitio en la navegación de marcadores |
 | search | Si la búsqueda de marcadores no tiene resultados, pulsar Enter para buscar con el buscador predeterminado |
+| contextMenus | Añade entradas «Buscar la página actual / este enlace en Baozi Bookmark Organizer» al menú contextual de página/enlace; abre el organizador y busca por URL, sin leer otros datos |
 | history (opcional) | Se solicita solo tras pulsar «Leer historial de visitas»; se usa para visitas, hábitos y marcadores sin abrir |
 | <all_urls> (opcional) | Se solicita solo al iniciar un escaneo de enlaces o conectar un servicio de IA; los escaneos envían GET anónimos sin credenciales |
 | webRequest (opcional) | Se solicita solo al iniciar un escaneo de enlaces; solo observa eventos de redirección de los objetivos para registrar cadenas, nunca lee cuerpos de petición/respuesta, y el escaneo funciona sin él |
@@ -156,7 +159,7 @@ Privacidad y datos:
 
 ### 基本情報
 - 名称：包子书签整理（Baozi Bookmark Organizer）
-- バージョン：0.10.0
+- バージョン：0.11.0
 - カテゴリ：生産性 / ユーティリティ
 - 言語：简体中文 / English / Español / 日本語
 - 連絡先：785454339@qq.com
@@ -194,6 +197,7 @@ Privacidad y datos:
 | storage / unlimitedStorage | タグ、メモ、ルール、スマートフォルダー、操作履歴、復元ポイントを端末内に保存 |
 | favicon | ブックマークナビゲーションにサイトアイコンを表示 |
 | search | ブックマーク検索で一致がないとき、Enter で既定の検索エンジンを使って検索 |
+| contextMenus | ページ/リンクの右クリックメニューに「包子书签整理で現在のページ / このリンクを検索」を追加し、整理ページを開いて URL で検索します（他のデータは読み取りません） |
 | history（任意） | 「閲覧履歴を読み取る」を押した後にのみ要求。訪問回数、保存習慣、長く開いていないブックマークの統計に使用 |
 | <all_urls>（任意） | リンク切れスキャンを開始するか AI に接続するときだけ要求。スキャンは認証情報を含まない匿名 GET を送信 |
 | webRequest（任意） | リンク切れスキャン開始時のみ要求。スキャン対象のリダイレクトイベントのみを観測して連鎖を記録し、要求/応答本文は読まず、許可しなくてもスキャン可能 |

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { useScanStore } from '../store/scan';
@@ -10,6 +10,7 @@ import { Section } from '../components/Guide';
 import { THEMES } from '../lib/theme';
 import { t, type LangPref } from '../../core/i18n';
 import type { MetaMap } from '../../core/types';
+import { parseExcludedHosts } from '../../core/scan-select';
 
 export function SettingsPage() {
   const settings = useAppStore((s) => s.settings);
@@ -22,6 +23,15 @@ export function SettingsPage() {
   const pushAudit = useAppStore((s) => s.pushAudit);
   const undo = useAppStore((s) => s.undo);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [excludedText, setExcludedText] = useState(() => (settings.scan.excludedHosts ?? []).join('\n'));
+
+  useEffect(() => {
+    setExcludedText((current) =>
+      JSON.stringify(parseExcludedHosts(current)) === JSON.stringify(settings.scan.excludedHosts ?? [])
+        ? current
+        : (settings.scan.excludedHosts ?? []).join('\n'),
+    );
+  }, [settings.scan.excludedHosts]);
 
   const resetAll = () => {
     void (async () => {
@@ -49,12 +59,13 @@ export function SettingsPage() {
   };
 
   const patch = (next: Partial<typeof settings>) => {
+    const current = useAppStore.getState().settings;
     void setSettings({
-      ai: { ...settings.ai, ...(next.ai ?? {}) },
-      scan: { ...settings.scan, ...(next.scan ?? {}) },
-      ui: { ...settings.ui, ...(next.ui ?? {}) },
-      sync: next.sync ?? settings.sync,
-      customTags: next.customTags ?? settings.customTags,
+      ai: { ...current.ai, ...(next.ai ?? {}) },
+      scan: { ...current.scan, ...(next.scan ?? {}) },
+      ui: { ...current.ui, ...(next.ui ?? {}) },
+      sync: next.sync ?? current.sync,
+      customTags: next.customTags ?? current.customTags,
     }).then(() => setSavedAt(Date.now()));
   };
 
@@ -183,6 +194,24 @@ export function SettingsPage() {
                   onChange={(e) => patch({ scan: { ...settings.scan, followRedirects: e.target.checked } })}
                 />
                 {t('跟随重定向（关闭则把跳转标记为已搬家）')}</label>
+              <label className="block">
+                <span className="mb-2 block text-xs text-[var(--text-3)]">{t('排除不扫描的域名（一行一个）')}</span>
+                <textarea
+                  className="input min-h-24 text-sm"
+                  value={excludedText}
+                  placeholder={t('例如：example.com')}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setExcludedText(value);
+                    const hosts = parseExcludedHosts(value);
+                    if (JSON.stringify(hosts) !== JSON.stringify(settings.scan.excludedHosts ?? [])) {
+                      patch({ scan: { ...settings.scan, excludedHosts: hosts } });
+                    }
+                  }}
+                  onBlur={() => setExcludedText(parseExcludedHosts(excludedText).join('\n'))}
+                />
+                <span className="mt-1 block text-xs text-[var(--text-3)]">{t('匹配该域名及其子域名；全量扫描与抽查都会跳过')}</span>
+              </label>
               <p className="text-xs leading-5 text-[var(--text-3)]">
                 {t('扫描时可申请 webRequest 可选权限以记录真实跳转链；不授权也能扫描，只是不显示跳转链。')}
               </p>

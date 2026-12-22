@@ -31,6 +31,9 @@ import { AiPage } from './pages/AiPage';
 import { UrlCleanPage } from './pages/UrlCleanPage';
 import { THEMES } from './lib/theme';
 import type { BookmarkChangeEvent } from '../core/incremental';
+import { pushRecent } from '../core/recent';
+import { STORAGE_KEYS } from '../core/storage';
+import type { Snapshot } from '../core/types';
 
 function useBookmarkWatcher() {
   const applyBookmarkEvents = useAppStore((s) => s.applyBookmarkEvents);
@@ -273,6 +276,22 @@ export function App() {
     void load();
   }, [load]);
 
+  // 弹窗创建/导入恢复点会直接写 storage；仪表盘打开期间同步到内存，避免后续操作覆盖掉新恢复点
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== 'local') return;
+      const change = changes[STORAGE_KEYS.snapshots];
+      if (!change) return;
+      const next = Array.isArray(change.newValue) ? (change.newValue as Snapshot[]) : [];
+      if (JSON.stringify(next) !== JSON.stringify(useAppStore.getState().snapshots)) {
+        useAppStore.setState({ snapshots: next });
+      }
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
+
   useEffect(() => {
     const onHash = () => {
       const next = parseRoute(location.hash);
@@ -281,6 +300,18 @@ export function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  const prevRoute = useRef<typeof route | null>(null);
+  useEffect(() => {
+    const prev = prevRoute.current;
+    prevRoute.current = route;
+    if (prev === null || prev === route) return;
+    const app = useAppStore.getState();
+    const cur = app.settings;
+    const next = pushRecent(cur.ui.recentRoutes ?? [], route, 5);
+    if (JSON.stringify(next) === JSON.stringify(cur.ui.recentRoutes ?? [])) return;
+    void app.setSettings({ ...cur, ui: { ...cur.ui, recentRoutes: next } });
+  }, [route]);
 
   return (
     <div key={lang} className="app-shell flex h-full">

@@ -15,6 +15,7 @@ export function CommandPalette() {
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
   const pushToast = useUiStore((s) => s.pushToast);
+  const settings = useAppStore((s) => s.settings);
   const [text, setText] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -61,7 +62,7 @@ export function CommandPalette() {
       hint: t('备份'),
       run: () => {
         const st = useAppStore.getState();
-        const snap = snapshotFromIndex(st.index, st.meta, st.tree, t('命令面板创建'));
+        const snap = snapshotFromIndex(st.index, st.meta, st.tree, '命令面板创建');
         void st.setSnapshots(addSnapshot(st.snapshots, snap)).then(() => pushToast(t('已创建恢复点')));
         setOpen(false);
       },
@@ -81,11 +82,24 @@ export function CommandPalette() {
     { label: t('新建规则'), hint: t('规则'), run: () => go('rules') },
   ].filter((a) => !text.trim() || a.label.includes(text.trim()));
 
+  const recentEntries = text.trim()
+    ? []
+    : (settings.ui.recentRoutes ?? [])
+        .map((id) => NAV.find((n) => n.id === id))
+        .filter((n): n is (typeof NAV)[number] => !!n)
+        .map((n) => ({
+          kind: t('最近'),
+          label: navLabel(n.id),
+          sub: '',
+          hint: `#/${n.id}`,
+          run: () => go(n.id),
+        }));
   const entries = [
-    ...commands.map((c) => ({ kind: t('页面') as '页面' | '动作' | '书签', label: navLabel(c.id), sub: '', hint: `#/${c.id}`, run: () => go(c.id) })),
-    ...actions.map((a) => ({ kind: t('动作') as '页面' | '动作' | '书签', label: a.label, sub: '', hint: a.hint, run: a.run })),
+    ...recentEntries,
+    ...commands.map((c) => ({ kind: t('页面'), label: navLabel(c.id), sub: '', hint: `#/${c.id}`, run: () => go(c.id) })),
+    ...actions.map((a) => ({ kind: t('动作'), label: a.label, sub: '', hint: a.hint, run: a.run })),
     ...results.map((b) => ({
-      kind: t('书签') as '页面' | '动作' | '书签',
+      kind: t('书签'),
       label: b.title || b.url,
       sub: b.url,
       hint: b.folderPath,

@@ -34,3 +34,11 @@ describe('settings sync', () => {
     expect(syncPayloads.find((p) => 'baozi.meta' in p)!['baozi.meta']).toEqual({ 'a.com': { tags: ['x'] } });
   });
 });
+
+describe('settings defaults', () => {
+  it('includes recent searches/routes and scan excluded hosts defaults', () => {
+    expect(DEFAULT_SETTINGS.ui.recentSearches).toEqual([]);
+    expect(DEFAULT_SETTINGS.ui.recentRoutes).toEqual([]);
+    expect(DEFAULT_SETTINGS.scan.excludedHosts).toEqual([]);
+  });
+});

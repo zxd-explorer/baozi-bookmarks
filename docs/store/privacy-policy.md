@@ -13,6 +13,8 @@
 - `storage`、`unlimitedStorage`：在本机保存上述整理数据与恢复点。
 - `favicon`：在书签导航/列表中显示网站图标。
 - `search`：书签导航搜索无结果时，使用浏览器默认搜索引擎搜索。
+- `contextMenus`：在网页/链接右键菜单添加「在包子书签整理中查找当前页面 / 此链接」入口，点击后打开整理页面并按网址搜索。
+- 可选 `webRequest`：仅在你开始「失效链接扫描」并授权后使用，旁路观察扫描目标网址的跳转事件以记录跳转链，不读取请求或响应体，不授权也能扫描。
 - 可选 `history`：仅当你主动点击「读取访问记录」并授权后，读取书签对应网址的访问次数与最近访问时间，用于收藏习惯和「很久没打开的书签」统计；这些结果只保存在本机。
 - 可选 `<all_urls>`：仅在你主动开始「失效链接扫描」或使用 AI 功能并授权后使用，用于向目标网址发起不携带登录凭据的检查请求，或连接你自己配置的 AI 服务商。
 
@@ -38,7 +40,7 @@ AI 功能默认关闭，需要你自己填写服务商接口地址、密钥（BY
 
 ## English (Privacy Policy)
 
-Last updated: 2026-12-22 · Version 0.10.0
+Last updated: 2026-12-22 · Version 0.11.0
 
 Baozi Bookmark Organizer (“the extension”) is a local-first bookmark organizer. This policy explains what data the extension processes, how it is stored, and how you control it.
 
@@ -51,6 +53,8 @@ Baozi Bookmark Organizer (“the extension”) is a local-first bookmark organiz
 - `storage`, `unlimitedStorage`: store the organizing data and restore points locally.
 - `favicon`: show site icons in bookmark navigation/lists.
 - `search`: when bookmark navigation search has no match, search with the default search engine.
+- `contextMenus`: adds "Find current page / this link in Baozi Bookmark Organizer" entries to the page/link context menu; opens the organizer and searches by URL.
+- optional `webRequest`: only after you start "Dead link scan" and grant it, passively observes redirect events of scan targets to record redirect chains, never reads request/response bodies, and scanning works without it.
 - optional `history`: only after you click “Read visit history”, read visit counts and last visit time for bookmarks to compute bookmarking habits and long-unopened bookmarks; results stay local.
 - optional `<all_urls>`: only after you start “Dead link scan” or use AI features, to send credential-free check requests or connect to the AI provider you configured.
 
@@ -73,7 +77,7 @@ Uninstalling the extension or clearing extension data deletes all locally stored
 
 ## Español (Política de privacidad)
 
-Última actualización: 2026-12-22 · Versión 0.10.0
+Última actualización: 2026-12-22 · Versión 0.11.0
 
 Baozi Bookmark Organizer («la extensión») es un organizador de marcadores local. Esta política explica qué datos procesa la extensión, cómo se guardan y cómo los controlas.
 
@@ -86,6 +90,8 @@ Baozi Bookmark Organizer («la extensión») es un organizador de marcadores loc
 - `storage`, `unlimitedStorage`: guardar los datos de organización y puntos de restauración en local.
 - `favicon`: mostrar iconos del sitio.
 - `search`: usar el buscador predeterminado si la búsqueda de marcadores no tiene resultados.
+- `contextMenus`: añade entradas «Buscar la página actual / este enlace en Baozi Bookmark Organizer» al menú contextual de página/enlace; abre el organizador y busca por URL.
+- `webRequest` (opcional): solo al iniciar «Comprobación de enlaces» y concederlo, observa eventos de redirección de los objetivos para registrar cadenas, nunca lee cuerpos de petición/respuesta y el escaneo funciona sin él.
 - `history` (opcional): solo tras pulsar «Leer historial de visitas», para hábitos y marcadores sin abrir; resultados solo en local.
 - `<all_urls>` (opcional): solo al iniciar «Comprobación de enlaces» o usar funciones de IA, para comprobaciones sin credenciales o conectar con tu proveedor de IA.
 
@@ -108,7 +114,7 @@ Desinstalar la extensión o borrar sus datos elimina todo lo almacenado en local
 
 ## 日本語（プライバシーポリシー）
 
-最終更新：2026-12-22 · バージョン 0.10.0
+最終更新：2026-12-22 · バージョン 0.11.0
 
 包子书签整理（以下「本拡張」）はローカル優先のブックマーク整理ツールです。本ポリシーは本拡張が扱うデータ、保存方法、ユーザーの制御方法を説明します。
 
@@ -121,6 +127,8 @@ Desinstalar la extensión o borrar sus datos elimina todo lo almacenado en local
 - `storage`、`unlimitedStorage`：整理データと復元ポイントを端末内に保存。
 - `favicon`：サイトアイコンの表示。
 - `search`：ブックマーク検索で一致がないとき既定の検索エンジンを使用。
+- `contextMenus`：ページ/リンクの右クリックメニューに「包子书签整理で現在のページ / このリンクを検索」を追加し、整理ページを開いて URL で検索します。
+- `webRequest`（任意）：リンク切れスキャン開始時に許可した場合のみ、スキャン対象のリダイレクトイベントを旁路観測して連鎖を記録します。要求/応答本文は読まず、許可しなくてもスキャン可能です。
 - `history`（任意）：「閲覧履歴を読み取る」を押した後のみ、習慣と長く開いていないブックマークの統計に使用。結果は端末内のみ。
 - `<all_urls>`（任意）：リンク切れスキャン開始時または AI 機能使用時のみ、認証情報を含まない検査要求や設定済み AI プロバイダーへの接続に使用。
 

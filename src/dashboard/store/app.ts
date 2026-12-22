@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { t } from '../../core/i18n';
 import type {
   BookmarkIndex,
   MetaMap,
@@ -124,6 +123,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
       const tree = await loadTree();
       const index = flattenTree(tree);
+      // 加载树期间弹窗可能新增/导入恢复点；读取最新列表再写回，避免旧快照覆盖
+      const latestSnapshots = await getStored<Snapshot[]>(STORAGE_KEYS.snapshots, snapshots);
       set({
         tree,
         index,
@@ -133,14 +134,14 @@ export const useAppStore = create<AppState>((set, get) => ({
         audit,
         rules: mergedRules,
         smartFolders: mergedSmart,
-        snapshots,
+        snapshots: latestSnapshots,
         loading: false,
         loaded: true,
       });
       const today = new Date().toDateString();
-      const hasToday = snapshots.some((s) => new Date(s.createdAt).toDateString() === today);
+      const hasToday = latestSnapshots.some((s) => new Date(s.createdAt).toDateString() === today);
       if (index.bookmarks.length > 0 && !hasToday) {
-        const next = addSnapshot(snapshots, snapshotFromIndex(index, mergedMeta, tree, t('每日自动恢复点')));
+        const next = addSnapshot(latestSnapshots, snapshotFromIndex(index, mergedMeta, tree, '每日自动恢复点'));
         set({ snapshots: next });
         await setStored(STORAGE_KEYS.snapshots, next);
       }

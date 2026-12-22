@@ -1,10 +1,11 @@
 import { t } from '../../core/i18n';
 import { useMemo, useState } from 'react';
-import { Scissors, Wand2 } from 'lucide-react';
+import { Pencil, Scissors, Wand2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { planUrlCleanup } from '../../core/url-clean';
 import { updateBookmarkWithRecord, updateBookmarkUrlWithRecord } from '../lib/ops';
+import { parseHttpUrl } from '../../core/url';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { undoAll } from '../lib/undo-many';
 import { isHostname, isHttpPrefix, planUrlReplace, type UrlReplaceRule } from '../../core/url-replace';
@@ -22,14 +23,15 @@ export function UrlCleanPage() {
   const reload = useAppStore((s) => s.reload);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
-  const undo = useAppStore((s) => s.undo);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const setRoute = useUiStore((s) => s.setRoute);
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [replaceMode, setReplaceMode] = useState<'prefix' | 'host'>('prefix');
   const [replaceFrom, setReplaceFrom] = useState('');
   const [replaceTo, setReplaceTo] = useState('');
   const [includeSubdomains, setIncludeSubdomains] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
 
   const plan = useMemo(() => planUrlCleanup(index), [index]);
   const replaceRule = useMemo<UrlReplaceRule | null>(() => {
@@ -44,23 +46,65 @@ export function UrlCleanPage() {
     [index, meta, replaceRule],
   );
 
+  const saveInlineEdit = (b: import('../../core/types').FlatBookmark) => {
+    if (!editing) return;
+    const title = editing.title.trim();
+    const url = editing.url.trim();
+    if (!parseHttpUrl(url)) {
+      pushToast(t('网址无效，需要以 http:// 或 https:// 开头'));
+      return;
+    }
+    if (title === b.title && url === b.url) {
+      setEditing(null);
+      return;
+    }
+    askConfirm(
+      t('保存修改？可在「备份与恢复」里撤销。'),
+      () => {
+        void (async () => {
+          const opIds: string[] = [];
+          if (url !== b.url) {
+            const currentMeta = useAppStore.getState().meta;
+            const res = await updateBookmarkUrlWithRecord(b, url, { meta: currentMeta, verifiedOk: false, title: title !== b.title ? title : undefined });
+            await pushOp(res.updateRec);
+            opIds.push(res.updateRec.id);
+            if (res.metaRec) {
+              await setMeta(res.meta);
+              await pushOp(res.metaRec);
+              opIds.push(res.metaRec.id);
+            }
+            await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: res.updateRec.summary });
+          } else {
+            const rec = await updateBookmarkWithRecord(b, { title });
+            await pushOp(rec);
+            opIds.push(rec.id);
+            await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+          }
+          setEditing(null);
+          await reload();
+          pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
+        })();
+      },
+    );
+  };
+
   const applyReplace = () => {
     if (!replaceRule || !replacePlan || replacePlan.changes.length === 0) return;
     const names =
       replacePlan.changes.slice(0, 3).map((c) => `「${c.title}」`).join('、') +
       (replacePlan.changes.length > 3 ? t('等 {v0} 条', { v0: replacePlan.changes.length }) : '');
-    askConfirm(t('把 {v0} 条书签的网址批量替换（{v1}）？执行前会自动创建恢复点，可撤销。', { v0: replacePlan.changes.length, v1: names }), () => {
+    askConfirm(t('把 {v0} 条书签的网址批量替换？执行前会自动创建恢复点，可撤销。', { v0: replacePlan.changes.length }), () => {
       void (async () => {
         await snapshotBeforeChange('替换网址前');
-        let nextMeta = meta;
         const opIds: string[] = [];
         let count = 0;
         for (const ch of replacePlan.changes) {
           const b = index.bookmarksById.get(ch.id);
           if (!b) continue;
-          const res = await updateBookmarkUrlWithRecord(b, ch.after, { meta: nextMeta, verifiedOk: false });
-          nextMeta = res.meta;
+          const currentMeta = useAppStore.getState().meta;
+          const res = await updateBookmarkUrlWithRecord(b, ch.after, { meta: currentMeta, verifiedOk: false });
           if (res.metaRec) {
+            await setMeta(res.meta);
             await pushOp(res.metaRec);
             opIds.push(res.metaRec.id);
           }
@@ -68,12 +112,18 @@ export function UrlCleanPage() {
           opIds.push(res.updateRec.id);
           count++;
         }
-        if (nextMeta !== meta) await setMeta(nextMeta);
         await pushAudit({ at: Date.now(), action: 'update', count, summary: t('批量替换网址 {v0} 条', { v0: count }) });
         await reload();
         pushToast(t('已替换 {v0} 条网址', { v0: count }), { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
-    }, true);
+    }, true, {
+      bullets: [
+        t('共 {v0} 条书签网址会被替换', { v0: replacePlan.changes.length }),
+        t('示例：{v0}', { v0: names }),
+        t('执行前自动创建恢复点，可撤销'),
+      ],
+      sample: replacePlan.changes.slice(0, 3).map((c) => `${c.before} → ${c.after}`),
+    });
   };
   const selected = useMemo(() => plan.filter((p) => !unchecked.has(p.bookmark.id)), [plan, unchecked]);
 
@@ -92,31 +142,45 @@ export function UrlCleanPage() {
   const applyOne = (item: (typeof plan)[number]) => {
     askConfirm(t('把网址里的 {v0} 去掉？可在「备份与恢复」里撤销。', { v0: item.removed.join('、') }), () => {
       void (async () => {
-        const rec = await updateBookmarkWithRecord(item.bookmark, { url: item.cleaned });
-        await pushOp(rec);
+        const res = await updateBookmarkUrlWithRecord(item.bookmark, item.cleaned, { meta, verifiedOk: false });
+        const opIds = [res.updateRec.id];
+        await pushOp(res.updateRec);
+        if (res.metaRec) {
+          await setMeta(res.meta);
+          await pushOp(res.metaRec);
+          opIds.push(res.metaRec.id);
+        }
         await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: t('优化网址：{v0}', { v0: item.bookmark.title || item.bookmark.url }) });
         await reload();
-        pushToast(t('已优化网址'), { label: t('撤销'), run: () => void undo(rec.id) });
+        pushToast(t('已优化网址'), { label: t('撤销'), run: () => void undoAll(opIds) });
       })();
     });
   };
 
   const applySelected = () => {
     if (selected.length === 0) return;
-    const names = selected.slice(0, 3).map((item) => `「${item.bookmark.title || item.bookmark.url}」`).join('、') + (selected.length > 3 ? t('等 {v0} 条', { v0: selected.length }) : '');
-    askConfirm(t('优化 {v0}（去掉跟踪参数）？执行前会自动创建恢复点，可在「备份与恢复」里撤销。', { v0: names }), () => {
+    askConfirm(t('优化 {v0} 条（去掉跟踪参数）？执行前会自动创建恢复点，可在「备份与恢复」里撤销。', { v0: selected.length }), () => {
       void (async () => {
         await snapshotBeforeChange('优化网址前');
         const opIds: string[] = [];
         for (const item of selected) {
-          const rec = await updateBookmarkWithRecord(item.bookmark, { url: item.cleaned });
-          await pushOp(rec);
-          opIds.push(rec.id);
+          const currentMeta = useAppStore.getState().meta;
+          const res = await updateBookmarkUrlWithRecord(item.bookmark, item.cleaned, { meta: currentMeta, verifiedOk: false });
+          if (res.metaRec) {
+            await setMeta(res.meta);
+            await pushOp(res.metaRec);
+            opIds.push(res.metaRec.id);
+          }
+          await pushOp(res.updateRec);
+          opIds.push(res.updateRec.id);
         }
         await pushAudit({ at: Date.now(), action: 'update', count: selected.length, summary: t('优化网址 {v0} 条', { v0: selected.length }) });
         await reload();
         pushToast(t('已优化 {v0} 条网址', { v0: selected.length }), { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
+    }, false, {
+      bullets: [t('去掉这些网址里的跟踪参数，页面内容不变'), t('执行前自动创建恢复点，可撤销')],
+      sample: selected.slice(0, 3).map((item) => `${item.bookmark.url} → ${item.cleaned}`),
     });
   };
 
@@ -138,7 +202,7 @@ export function UrlCleanPage() {
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         {plan.length === 0 ? (
-          <EmptyState icon={Scissors} title={t('没有需要优化的网址')} desc={t('带多余跟踪参数的网址会出现在这里')} />
+          <EmptyState icon={Scissors} title={t('没有需要优化的网址')} desc={t('带多余跟踪参数的网址会出现在这里')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
         ) : (
           <div className="card">
             <div className="card-head">
@@ -147,42 +211,83 @@ export function UrlCleanPage() {
             </div>
             <div className="card-body">
               <div className="panel">
-                {plan.map((item) => (
-                  <div key={item.bookmark.id} className="row items-start">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
-                        className="mt-1 accent-[var(--accent)]"
-                        checked={!unchecked.has(item.bookmark.id)}
-                        onChange={() => toggle(item.bookmark.id)}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <a
-                          href={item.bookmark.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {item.bookmark.title || item.bookmark.url}
-                        </a>
-                        <span className="block truncate text-xs text-[var(--text-3)] line-through">{item.bookmark.url}</span>
-                        <span className="block truncate text-xs" style={{ color: 'var(--ok)' }}>
-                          → {item.cleaned}
-                        </span>
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {item.removed.map((p) => (
-                            <span key={p} className="tag-chip">
-                              {t('移除 {v0}', { v0: p })}
+                {plan.map((item) => {
+                  const isEditing = editing?.id === item.bookmark.id;
+                  return (
+                    <div key={item.bookmark.id} className="row items-start">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                        <input
+                          type="checkbox"
+                          className="mt-1 accent-[var(--accent)]"
+                          checked={!unchecked.has(item.bookmark.id)}
+                          onChange={() => toggle(item.bookmark.id)}
+                        />
+                        <span className="min-w-0 flex-1">
+                          {isEditing ? (
+                            <span className="flex flex-col gap-2">
+                              <input
+                                className="input text-sm"
+                                value={editing.title}
+                                placeholder={t('标题')}
+                                aria-label={t('标题')}
+                                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                              />
+                              <input
+                                className="input text-sm"
+                                value={editing.url}
+                                placeholder={t('网址')}
+                                aria-label={t('网址')}
+                                onChange={(e) => setEditing({ ...editing, url: e.target.value })}
+                              />
+                              <span className="flex flex-wrap gap-2">
+                                <button type="button" className="btn btn-sm btn-primary" onClick={() => saveInlineEdit(item.bookmark)}>
+                                  {t('保存')}</button>
+                                <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
+                                  {t('取消')}</button>
+                              </span>
                             </span>
-                          ))}
+                          ) : (
+                            <>
+                              <a
+                                href={item.bookmark.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {item.bookmark.title || item.bookmark.url}
+                              </a>
+                              <span className="block truncate text-xs text-[var(--text-3)] line-through">{item.bookmark.url}</span>
+                              <span className="block truncate text-xs" style={{ color: 'var(--ok)' }}>
+                                → {item.cleaned}
+                              </span>
+                              <span className="mt-1 flex flex-wrap gap-1">
+                                {item.removed.map((p) => (
+                                  <span key={p} className="tag-chip">
+                                    {t('移除 {v0}', { v0: p })}
+                                  </span>
+                                ))}
+                              </span>
+                            </>
+                          )}
                         </span>
+                      </label>
+                      <span className="flex shrink-0 flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          className="icon-btn !h-8 !w-8"
+                          title={t('编辑')}
+                          aria-label={t('编辑')}
+                          onClick={() => setEditing({ id: item.bookmark.id, title: item.bookmark.title, url: item.bookmark.url })}
+                        >
+                          <Pencil size={14} strokeWidth={1.75} aria-hidden />
+                        </button>
+                        <button type="button" className="btn btn-sm" onClick={() => applyOne(item)}>
+                          {t('优化')}</button>
                       </span>
-                    </label>
-                    <button type="button" className="btn btn-sm shrink-0" onClick={() => applyOne(item)}>
-                      {t('优化')}</button>
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

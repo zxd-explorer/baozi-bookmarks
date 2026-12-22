@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { t } from '../../core/i18n';
+import { parseHash } from '../../core/hash';
+import type { RunSummary } from '../../core/run-summary';
 
 export type Route =
   | 'overview'
@@ -48,7 +50,7 @@ export function navLabel(id: Route): string {
 }
 
 export function parseRoute(hash: string): Route {
-  const raw = hash.replace(/^#\/?/, '');
+  const raw = parseHash(hash).route;
   const id = raw === 'safety' ? 'transfer' : raw;
   const found = NAV.find((n) => n.id === id);
   return found ? found.id : 'overview';
@@ -90,7 +92,8 @@ export type FocusTarget =
   | { kind: 'scan-group'; group: 'dead' | 'redirected' | 'needs-review'; nonce: number }
   | { kind: 'bookmark'; id: string; nonce: number }
   | { kind: 'folder'; id: string; nonce: number }
-  | { kind: 'dup-group'; key: string; nonce: number };
+  | { kind: 'dup-group'; key: string; nonce: number }
+  | { kind: 'tag'; id: string; nonce: number };
 
 export interface ToastItem {
   id: number;
@@ -112,10 +115,26 @@ export function appendToast(list: ToastItem[], item: ToastItem): ToastItem[] {
   return [...list.filter((t) => t.text !== item.text), item].slice(-MAX_TOASTS);
 }
 
+export interface ConfirmSelect {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}
+
+export interface ConfirmOpts {
+  bullets?: string[];
+  sample?: string[];
+  select?: ConfirmSelect;
+}
+
 export interface ConfirmState {
   text: string;
   onOk: () => void;
   danger: boolean;
+  bullets?: string[];
+  sample?: string[];
+  select?: ConfirmSelect;
 }
 
 export interface BookmarkFilter {
@@ -133,6 +152,8 @@ export interface UiState {
   organizeTurns: OrganizeTurn[];
   organizeDraft: OrganizeDraft;
   confirm: ConfirmState | null;
+  lastRun: RunSummary | null;
+  setLastRun: (run: RunSummary | null) => void;
   focus: FocusTarget | null;
   setFocus: (f: FocusTarget | null) => void;
   paletteOpen: boolean;
@@ -145,7 +166,7 @@ export interface UiState {
   clearOrganizeTurns: () => void;
   setOrganizeDraft: (patch: Partial<OrganizeDraft>) => void;
   resetOrganizeDraft: () => void;
-  askConfirm: (text: string, onOk: () => void, danger?: boolean) => void;
+  askConfirm: (text: string, onOk: () => void, danger?: boolean, opts?: ConfirmOpts) => void;
   closeConfirm: () => void;
   setPaletteOpen: (open: boolean) => void;
 }
@@ -178,11 +199,18 @@ export const useUiStore = create<UiState>((set, get) => ({
     pendingDeletes: null,
   },
   confirm: null,
+  lastRun: null,
+  setLastRun: (lastRun) => set({ lastRun }),
   focus: null,
   setFocus: (focus) => set({ focus }),
   paletteOpen: false,
   setRoute: (route) => {
-    if (route === get().route) return;
+    if (route === get().route) {
+      if (typeof location !== 'undefined' && location.hash !== toHash(route)) {
+        location.hash = toHash(route);
+      }
+      return;
+    }
     transition(() => set({ route }));
     if (typeof location !== 'undefined' && location.hash !== toHash(route)) {
       location.hash = toHash(route);
@@ -220,7 +248,17 @@ export const useUiStore = create<UiState>((set, get) => ({
       },
       organizeTurns: [],
     }),
-  askConfirm: (text, onOk, danger = false) => set({ confirm: { text, onOk, danger } }),
+  askConfirm: (text, onOk, danger = false, opts) =>
+    set({
+      confirm: {
+        text,
+        onOk,
+        danger,
+        ...(opts?.bullets ? { bullets: opts.bullets } : {}),
+        ...(opts?.sample ? { sample: opts.sample } : {}),
+        ...(opts?.select ? { select: opts.select } : {}),
+      },
+    }),
   closeConfirm: () => set({ confirm: null }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 }));

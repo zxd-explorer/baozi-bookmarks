@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 export function EmptyState({
@@ -10,14 +9,20 @@ export function EmptyState({
   icon: LucideIcon;
   title: string;
   desc?: string;
-  action?: ReactNode;
+  action?: { label: string; onClick: () => void };
 }) {
   return (
     <div className="empty-state">
       <Icon size={22} strokeWidth={1.5} aria-hidden />
       <span className="text-sm text-[var(--text-2)]">{title}</span>
       {desc && <span className="text-xs">{desc}</span>}
-      {action && <div className="mt-2">{action}</div>}
+      {action && (
+        <div className="mt-2">
+          <button type="button" className="btn btn-sm" onClick={action.onClick}>
+            {action.label}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

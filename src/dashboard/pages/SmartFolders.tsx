@@ -27,6 +27,7 @@ export function SmartFolders() {
   const error = useAppStore((s) => s.error);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const setRoute = useUiStore((s) => s.setRoute);
   const [name, setName] = useState('');
   const [domain, setDomain] = useState('');
   const [tag, setTag] = useState('');
@@ -153,7 +154,7 @@ export function SmartFolders() {
         </Section>
 
         {results.length === 0 ? (
-          <EmptyState icon={FolderSearch} title={t('还没有智能文件夹')} desc={t('在上面填名称和条件保存一个')} />
+          <EmptyState icon={FolderSearch} title={t('还没有智能文件夹')} desc={t('在上面填名称和条件保存一个')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
         ) : (
           results.map(({ folder, items }) => (
             <Section
@@ -179,7 +180,7 @@ export function SmartFolders() {
               }
             >
               {items.length === 0 ? (
-                <EmptyState icon={FolderSearch} title={t('没有符合条件的书签')} />
+                <EmptyState icon={FolderSearch} title={t('没有符合条件的书签')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
               ) : (
                 <>
                   <div className="mb-3 flex flex-wrap items-center gap-2">

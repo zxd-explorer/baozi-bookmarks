@@ -5,7 +5,7 @@
 
 ## Extension overview / Packages
 - 上传文件：`dist/ 打包 zip`
-- 版本：0.10.0
+- 版本：0.11.0
 - 名称：包子书签整理
 
 ## Availability
@@ -34,6 +34,7 @@ storage：在本机保存设置、标签、备注、规则、智能文件夹、�
 unlimitedStorage：书签元数据与恢复点快照可能超过普通存储配额，需要更大的本地存储空间。
 favicon：在书签列表与书签导航中显示网站图标。
 search：书签导航没有匹配结果时，按回车使用浏览器默认搜索引擎搜索。
+contextMenus：在网页/链接右键菜单添加「在包子书签整理中查找当前页面 / 此链接」入口，点击后打开整理页面并按网址搜索，不读取其他数据。
 history（可选）：仅当用户主动点击「读取访问记录」并授权后，读取书签对应网址的访问次数与最近访问时间，用于收藏习惯和很久没打开的书签统计；结果只保存在本机。
 <all_urls>（可选主机权限）：仅当用户开始失效链接扫描或使用 AI 功能时按需申请；扫描用于向目标网址发起不携带登录凭据的 GET 请求，AI 用于连接用户自己配置的 OpenAI 兼容服务商。
 webRequest（可选权限）：仅在用户开始失效链接扫描时申请；只旁路观察扫描目标的跳转事件以记录真实跳转链，不读取请求/响应体，拒绝也能正常扫描。
@@ -45,6 +46,7 @@ storage: save settings, tags, notes, rules, smart folders, operation logs and re
 unlimitedStorage: bookmark metadata and restore point snapshots may exceed the default storage quota.
 favicon: show site icons in bookmark lists and bookmark navigation.
 search: when bookmark navigation search has no match, press Enter to search with the default search engine.
+contextMenus: adds "Find current page / this link in Baozi Bookmark Organizer" entries to the page/link context menu; opens the organizer and searches by URL, reading no other data.
 history (optional): requested only after the user clicks "Read visit history"; reads visit counts and last visit time for bookmarks to compute bookmarking habits and long-unopened bookmarks; results stay on device.
 <all_urls> (optional host permission): requested only when the user starts a dead link scan or uses AI features; scans send credential-free GET requests to target URLs, AI connects to the user's own OpenAI-compatible provider.
 webRequest (optional): requested only when the user starts a dead link scan; passively observes redirect events of scan targets to record real redirect chains, never reads request/response bodies, and scanning works without it.

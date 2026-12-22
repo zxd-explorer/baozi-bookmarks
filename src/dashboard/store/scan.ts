@@ -9,6 +9,9 @@ export interface ScanState {
   status: 'idle' | 'running' | 'paused' | 'done';
   done: number;
   total: number;
+  /** 本次扫描（含暂停前）开始时间与已累计耗时；用于估算剩余时间。 */
+  startedAt: number | null;
+  elapsedMs: number;
   currentUrl: string;
   results: Record<string, CheckResult>;
   /** 本次扫描开始前各书签的检查状态，用于完成后的变化摘要。 */
@@ -30,6 +33,7 @@ interface PersistedScan {
   done: number;
   total: number;
   results?: Record<string, CheckResult>;
+  elapsedMs?: number;
 }
 
 type SetFn = (partial: Partial<ScanState>) => void;
@@ -100,7 +104,7 @@ function spawnWorker(
       stopTracker();
       pendingItems = [];
       void setStored(STORAGE_KEYS.scanState, null);
-      set({ status: 'done', currentUrl: '' });
+      set({ status: 'done', currentUrl: '', startedAt: null });
     }
   };
   worker.onerror = () => {
@@ -110,8 +114,9 @@ function spawnWorker(
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
     pendingItems = pendingItems.filter((it) => !finishedIds.has(it.id));
-    persistPending(state.done, state.total, state.results);
-    set({ status: 'paused', currentUrl: '' });
+    const elapsedMs = state.elapsedMs + (state.startedAt ? Date.now() - state.startedAt : 0);
+    persistPending(state.done, state.total, state.results, elapsedMs);
+    set({ status: 'paused', currentUrl: '', startedAt: null, elapsedMs });
   };
   worker.postMessage({ type: 'scan', items, ...scanConfig });
 }
@@ -125,8 +130,8 @@ async function prepareTracker(items: { id: string; url: string }[]): Promise<voi
   }
 }
 
-function persistPending(done: number, total: number, results: Record<string, CheckResult>): void {
-  const persisted: PersistedScan = { pending: pendingItems, done, total, results };
+function persistPending(done: number, total: number, results: Record<string, CheckResult>, elapsedMs = 0): void {
+  const persisted: PersistedScan = { pending: pendingItems, done, total, results, elapsedMs };
   void setStored(STORAGE_KEYS.scanState, persisted);
 }
 
@@ -134,6 +139,8 @@ export const useScanStore = create<ScanState>((set, get) => ({
   status: 'idle',
   done: 0,
   total: 0,
+  startedAt: null,
+  elapsedMs: 0,
   currentUrl: '',
   results: {},
   before: {},
@@ -148,7 +155,14 @@ export const useScanStore = create<ScanState>((set, get) => ({
     if (get().status !== 'idle') return;
     clearPending();
     pendingItems = saved.pending;
-    set({ status: 'paused', done: saved.done, total: saved.total, results: saved.results ?? {} });
+    set({
+      status: 'paused',
+      done: saved.done,
+      total: saved.total,
+      results: saved.results ?? {},
+      startedAt: null,
+      elapsedMs: saved.elapsedMs ?? 0,
+    });
   },
 
   start: async (items, config, before) => {
@@ -157,7 +171,18 @@ export const useScanStore = create<ScanState>((set, get) => ({
     clearPending();
     scanConfig = config;
     pendingItems = [...items];
-    set({ status: 'running', done: 0, total: items.length, results: {}, currentUrl: '', before: before ?? {}, lastDiff: null, lastDiffIds: null });
+    set({
+      status: 'running',
+      done: 0,
+      total: items.length,
+      results: {},
+      currentUrl: '',
+      before: before ?? {},
+      lastDiff: null,
+      lastDiffIds: null,
+      startedAt: Date.now(),
+      elapsedMs: 0,
+    });
     await prepareTracker(items);
     if (get().status !== 'running') return;
     spawnWorker(items, set, get);
@@ -172,14 +197,15 @@ export const useScanStore = create<ScanState>((set, get) => ({
     const state = get();
     const finishedIds = new Set(Object.keys(state.results));
     pendingItems = pendingItems.filter((it) => !finishedIds.has(it.id));
-    persistPending(state.done, state.total, state.results);
-    set({ status: 'paused', currentUrl: '' });
+    const elapsedMs = state.elapsedMs + (state.startedAt ? Date.now() - state.startedAt : 0);
+    persistPending(state.done, state.total, state.results, elapsedMs);
+    set({ status: 'paused', currentUrl: '', startedAt: null, elapsedMs });
   },
 
   resume: async () => {
     if (get().status !== 'paused' || pendingItems.length === 0) return;
     const state = get();
-    set({ status: 'running' });
+    set({ status: 'running', startedAt: Date.now() });
     await prepareTracker(pendingItems);
     if (get().status !== 'running' || pendingItems.length === 0) return;
     spawnWorker(pendingItems, set, get, state.done);
@@ -192,7 +218,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
     activeWorker = null;
     pendingItems = [];
     await setStored(STORAGE_KEYS.scanState, null);
-    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '', before: {} });
+    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '', before: {}, startedAt: null, elapsedMs: 0 });
   },
 
   acknowledge: () => {
@@ -206,7 +232,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
       else if (r.status === 'redirected' && state.before[id] !== 'redirected') ids.redirected.push(id);
       else if (r.status === 'needs-review' && state.before[id] !== 'needs-review') ids.needsReview.push(id);
     }
-    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '', before: {}, lastDiff: diff, lastDiffIds: ids });
+    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '', before: {}, startedAt: null, elapsedMs: 0, lastDiff: diff, lastDiffIds: ids });
   },
 
   applyResults: (meta, idToKey) => {

@@ -4,6 +4,8 @@ import { useScanStore } from '../store/scan';
 import { useUiStore } from '../store/ui';
 import { requestScanPermissions } from './permissions';
 import type { CheckStatus } from '../../core/types';
+import { hostOf } from '../../core/url';
+import { countExcludedHosts, isHostExcluded } from '../../core/scan-select';
 
 /** 申请权限并开始扫描未扫描（没有则全部）书签；返回是否已开始。 */
 export async function startFullScan(): Promise<boolean> {
@@ -14,13 +16,18 @@ export async function startFullScan(): Promise<boolean> {
     return false;
   }
   const { index, meta, settings } = useAppStore.getState();
-  const eligible = index.bookmarks.filter((b) => b.urlKey && !meta[b.urlKey]?.ignored);
+  const excludedHosts = settings.scan.excludedHosts ?? [];
+  const skippedHosts = countExcludedHosts(index, meta, excludedHosts);
+  const eligible = index.bookmarks.filter(
+    (b) => b.urlKey && !meta[b.urlKey]?.ignored && !isHostExcluded(hostOf(b.url), excludedHosts),
+  );
   const pending = eligible.filter((b) => !meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending');
   const items = pending.length > 0 ? pending : eligible;
   if (items.length === 0) {
     pushToast(t('没有可以扫描的书签'));
     return false;
   }
+  if (skippedHosts > 0) pushToast(t('已跳过 {v0} 个域名', { v0: skippedHosts }));
   const before: Record<string, CheckStatus | undefined> = {};
   for (const b of items) before[b.id] = meta[b.urlKey]?.check?.status;
   useUiStore.getState().setRoute('scan');

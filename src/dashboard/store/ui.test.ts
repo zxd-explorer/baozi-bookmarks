@@ -59,3 +59,29 @@ describe('toast duration and focus', () => {
     expect(useUiStore.getState().focus).toBeNull();
   });
 });
+
+describe('confirm options', () => {
+  it('stores bullets, sample and select callback', () => {
+    let picked = '';
+    useUiStore.getState().askConfirm('ok?', () => {}, true, {
+      bullets: ['a', 'b'],
+      sample: ['s1'],
+      select: { label: 'target', value: 'x', options: [{ value: 'x', label: 'X' }], onChange: (v) => { picked = v; } },
+    });
+    const c = useUiStore.getState().confirm;
+    expect(c?.danger).toBe(true);
+    expect(c?.bullets).toEqual(['a', 'b']);
+    expect(c?.sample).toEqual(['s1']);
+    c?.select?.onChange('y');
+    expect(picked).toBe('y');
+    useUiStore.getState().closeConfirm();
+    expect(useUiStore.getState().confirm).toBeNull();
+  });
+
+  it('stores last run summary', () => {
+    useUiStore.getState().setLastRun({ deleted: 1, updated: 2, folders: 3, scoreBefore: 50, scoreAfter: 60 });
+    expect(useUiStore.getState().lastRun?.scoreAfter).toBe(60);
+    useUiStore.getState().setLastRun(null);
+    expect(useUiStore.getState().lastRun).toBeNull();
+  });
+});

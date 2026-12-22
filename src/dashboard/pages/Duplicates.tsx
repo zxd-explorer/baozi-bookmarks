@@ -1,16 +1,19 @@
 import { localeTag, t } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { groupDuplicates, pickKeep } from '../../core/dedupe';
 import { keepReason } from '../../core/changes';
-import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
+import { deleteBookmarksWithRecord, updateBookmarkUrlWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { undoAll } from '../lib/undo-many';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
+import { BatchProgress } from '../components/BatchProgress';
+import { reportBatchFailures, runBatch } from '../lib/batch';
+import { parseHttpUrl } from '../../core/url';
 import type { FlatBookmark } from '../../core/types';
 
 type KeepRule = 'visits' | 'earliest' | 'latest';
@@ -18,6 +21,7 @@ type KeepRule = 'visits' | 'earliest' | 'latest';
 export function Duplicates() {
   const focus = useUiStore((s) => s.focus);
   const setFocus = useUiStore((s) => s.setFocus);
+  const setRoute = useUiStore((s) => s.setRoute);
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
@@ -27,10 +31,13 @@ export function Duplicates() {
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
+  const setMeta = useAppStore((s) => s.setMeta);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [keepRule, setKeepRule] = useState<KeepRule>('visits');
   const [keepChoice, setKeepChoice] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
+  const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
 
   const groups = useMemo(() => groupDuplicates(index, meta), [index, meta]);
 
@@ -83,24 +90,94 @@ export function Duplicates() {
     return rename.id;
   };
 
+  const saveDuplicateEdit = (b: FlatBookmark) => {
+    if (!editing) return;
+    const title = editing.title.trim();
+    const url = editing.url.trim();
+    if (!parseHttpUrl(url)) {
+      pushToast(t('网址无效，需要以 http:// 或 https:// 开头'));
+      return;
+    }
+    if (title === b.title && url === b.url) {
+      setEditing(null);
+      return;
+    }
+    void (async () => {
+      const opIds: string[] = [];
+      if (url !== b.url) {
+        const res = await updateBookmarkUrlWithRecord(b, url, { meta, verifiedOk: false, title: title !== b.title ? title : undefined });
+        await pushOp(res.updateRec);
+        opIds.push(res.updateRec.id);
+        if (res.metaRec) {
+          await setMeta(res.meta);
+          await pushOp(res.metaRec);
+          opIds.push(res.metaRec.id);
+        }
+        await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: res.updateRec.summary });
+      } else {
+        const rec = await updateBookmarkWithRecord(b, { title });
+        await pushOp(rec);
+        opIds.push(rec.id);
+        await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+      }
+      setEditing(null);
+      await reload();
+      pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
+    })();
+  };
+
   const deleteOthers = (key: string, group: FlatBookmark[]) => {
     const keepId = resolveKeepId(key, group);
     const keep = group.find((b) => b.id === keepId) ?? group[0];
     const toDelete = group.filter((b) => b.id !== keepId);
     const names = toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (toDelete.length > 3 ? t('等 {v0} 条', { v0: toDelete.length }) : '');
-    askConfirm(t('保留「{v0}」，删除 {v1}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: keep.title || keep.url, v1: names }), () => {
-      void (async () => {
-        await snapshotBeforeChange('清理重复书签前');
-        const rec = await deleteBookmarksWithRecord(toDelete);
-        await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('清理重复：{v0}', { v0: rec.summary }) });
-        const undoIds = [rec.id];
-        const renameId = await applyLongestTitle(group, keep);
-        if (renameId) undoIds.push(renameId);
-        await reload();
-        pushToast(t('已删除 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
-      })();
-    }, true);
+    askConfirm(
+      t('保留「{v0}」，删除 {v1}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: keep.title || keep.url, v1: names }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('清理重复书签前');
+          const controller = new AbortController();
+          setBatch({ label: t('正在清理重复书签'), done: 0, total: toDelete.length, controller });
+          const res = await runBatch(toDelete, {
+            concurrency: 4,
+            signal: controller.signal,
+            onProgress: (done, total) => setBatch({ label: t('正在清理重复书签'), done, total, controller }),
+            worker: async (b) => {
+              const rec = await deleteBookmarksWithRecord([b]);
+              await pushOp(rec);
+              return rec.id;
+            },
+          });
+          reportBatchFailures(res.failed, res.processed, pushToast);
+          const undoIds = res.results.filter((x): x is string => typeof x === 'string');
+          await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('清理重复：删除 {v0} 条', { v0: res.processed }) });
+          if (!res.cancelled) {
+            const renameId = await applyLongestTitle(group, keep);
+            if (renameId) undoIds.push(renameId);
+          }
+          setBatch(null);
+          await reload();
+          if (res.cancelled) {
+            pushToast(
+              t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: toDelete.length }),
+              undoIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(undoIds) } : undefined,
+              t('已自动创建恢复点，可在「备份与恢复」还原'),
+            );
+          } else {
+            pushToast(t('已删除 {v0} 条重复书签', { v0: res.processed }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+          }
+        })();
+      },
+      true,
+      {
+        bullets: [
+          t('保留「{v0}」', { v0: keep.title || keep.url }),
+          t('删除同组其余 {v0} 条重复书签', { v0: toDelete.length }),
+          t('执行前自动创建恢复点，可撤销'),
+        ],
+        sample: toDelete.slice(0, 3).map((b) => b.title || b.url),
+      },
+    );
   };
 
   const cleanAll = () => {
@@ -119,21 +196,55 @@ export function Duplicates() {
     const names =
       toDelete.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') +
       (toDelete.length > 3 ? t('等 {v0} 条', { v0: toDelete.length }) : '');
-    askConfirm(t('每组保留 1 条推荐书签，删除其余 {v0} 条重复（{v1}）？执行前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: toDelete.length, v1: names }), () => {
-      void (async () => {
-        await snapshotBeforeChange('清理重复书签前');
-        const rec = await deleteBookmarksWithRecord(toDelete);
-        await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('一键清理重复书签：{v0}', { v0: rec.summary }) });
-        const undoIds = [rec.id];
-        for (const { group, keep } of keeps) {
-          const renameId = await applyLongestTitle(group, keep);
-          if (renameId) undoIds.push(renameId);
-        }
-        await reload();
-        pushToast(t('已清理 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
-      })();
-    }, true);
+    askConfirm(
+      t('每组保留 1 条推荐书签，删除其余 {v0} 条重复（{v1}）？执行前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: toDelete.length, v1: names }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('清理重复书签前');
+          const controller = new AbortController();
+          setBatch({ label: t('正在清理重复书签'), done: 0, total: toDelete.length, controller });
+          const res = await runBatch(toDelete, {
+            concurrency: 4,
+            signal: controller.signal,
+            onProgress: (done, total) => setBatch({ label: t('正在清理重复书签'), done, total, controller }),
+            worker: async (b) => {
+              const rec = await deleteBookmarksWithRecord([b]);
+              await pushOp(rec);
+              return rec.id;
+            },
+          });
+          reportBatchFailures(res.failed, res.processed, pushToast);
+          const undoIds = res.results.filter((x): x is string => typeof x === 'string');
+          await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('一键清理重复书签：删除 {v0} 条', { v0: res.processed }) });
+          if (!res.cancelled) {
+            for (const { group, keep } of keeps) {
+              const renameId = await applyLongestTitle(group, keep);
+              if (renameId) undoIds.push(renameId);
+            }
+          }
+          setBatch(null);
+          await reload();
+          if (res.cancelled) {
+            pushToast(
+              t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: toDelete.length }),
+              undoIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(undoIds) } : undefined,
+              t('已自动创建恢复点，可在「备份与恢复」还原'),
+            );
+          } else {
+            pushToast(t('已清理 {v0} 条重复书签', { v0: res.processed }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+          }
+        })();
+      },
+      true,
+      {
+        bullets: [
+          t('每组保留 1 条，共删除 {v0} 条重复书签', { v0: toDelete.length }),
+          t('保留项会改用同组最长标题'),
+          t('执行前自动创建恢复点，可撤销'),
+        ],
+        sample: toDelete.slice(0, 3).map((b) => b.title || b.url),
+      },
+    );
   };
 
   return (
@@ -158,9 +269,17 @@ export function Duplicates() {
             {t('一键清理全部重复（{v0} 条）', { v0: groups.reduce((n, g) => n + g.bookmarks.length - 1, 0) })}</button>
         )}
       </PageHeader>
+      {batch && (
+        <BatchProgress
+          done={batch.done}
+          total={batch.total}
+          label={batch.label}
+          onCancel={() => batch.controller.abort()}
+        />
+      )}
       <ThreeState loading={loading} error={error} empty={groups.length === 0} emptyText={t('没有重复书签，很干净')} onRetry={() => void reload()}>
         {groups.length === 0 ? (
-          <EmptyState icon={Copy} title={t('没有重复书签')} />
+          <EmptyState icon={Copy} title={t('没有重复书签')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
         ) : (
           groups.map((g) => {
             const keepId = resolveKeepId(g.key, g.bookmarks);
@@ -188,40 +307,80 @@ export function Duplicates() {
                     {t('保留此条，删除其余 {v0} 条', { v0: g.bookmarks.length - 1 })}</button>
                 </div>
                 <div className="card-body space-y-1">
-                  {g.bookmarks.map((b) => (
-                    <label
-                      key={b.id}
-                      data-selected={keepId === b.id}
-                      className="pick-row flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--sub)]"
-                    >
-                      <input
-                        type="radio"
-                        name={g.key}
-                        checked={keepId === b.id}
-                        onChange={() => setKeepChoice({ ...keepChoice, [g.key]: b.id })}
-                        className="mt-1 accent-[var(--accent)]"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2">
-                          <a
-                            href={b.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {b.title || b.url}
-                          </a>
-                          {b.id === keepId && <span className="badge badge-ok">{t('推荐保留')}</span>}
+                  {g.bookmarks.map((b) => {
+                    const isEditing = editing?.id === b.id;
+                    return (
+                      <div
+                        key={b.id}
+                        data-selected={keepId === b.id}
+                        className="pick-row flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--sub)]"
+                      >
+                        <input
+                          type="radio"
+                          name={g.key}
+                          checked={keepId === b.id}
+                          onChange={() => setKeepChoice({ ...keepChoice, [g.key]: b.id })}
+                          className="mt-1 accent-[var(--accent)]"
+                          aria-label={t('保留「{v0}」', { v0: b.title || b.url })}
+                        />
+                        <span className="min-w-0 flex-1">
+                          {isEditing ? (
+                            <div className="flex flex-col gap-2">
+                              <input
+                                className="input text-sm"
+                                value={editing.title}
+                                placeholder={t('标题')}
+                                aria-label={t('标题')}
+                                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                              />
+                              <input
+                                className="input text-sm"
+                                value={editing.url}
+                                placeholder={t('网址')}
+                                aria-label={t('网址')}
+                                onChange={(e) => setEditing({ ...editing, url: e.target.value })}
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                <button type="button" className="btn btn-sm btn-primary" onClick={() => saveDuplicateEdit(b)}>
+                                  {t('保存')}</button>
+                                <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
+                                  {t('取消')}</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="flex items-center gap-2">
+                                <a
+                                  href={b.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {b.title || b.url}
+                                </a>
+                                {b.id === keepId && <span className="badge badge-ok">{t('推荐保留')}</span>}
+                                <button
+                                  type="button"
+                                  className="icon-btn ml-auto !h-7 !w-7 shrink-0"
+                                  title={t('编辑')}
+                                  aria-label={t('编辑')}
+                                  onClick={() => setEditing({ id: b.id, title: b.title, url: b.url })}
+                                >
+                                  <Pencil size={13} aria-hidden />
+                                </button>
+                              </span>
+                              <span className="meta-wrap text-xs text-[var(--text-3)]">
+                                <span className="break-all">{b.url}</span>
+                                <span>{b.folderPath}</span>
+                                <span>{visits[b.id] ? t('访问 {v0} 次', { v0: visits[b.id] }) : b.dateAdded ? t('添加于 {v0}', { v0: new Date(b.dateAdded).toLocaleDateString(localeTag()) }) : t('无访问记录')}</span>
+                              </span>
+                            </>
+                          )}
                         </span>
-                        <span className="meta-wrap text-xs text-[var(--text-3)]">
-                          <span className="break-all">{b.url}</span>
-                          <span>{b.folderPath}</span>
-                          <span>{visits[b.id] ? t('访问 {v0} 次', { v0: visits[b.id] }) : b.dateAdded ? t('添加于 {v0}', { v0: new Date(b.dateAdded).toLocaleDateString(localeTag()) }) : t('无访问记录')}</span>
-                        </span>
-                      </span>
-                    </label>
-                  ))}
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             );

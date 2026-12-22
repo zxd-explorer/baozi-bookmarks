@@ -17,6 +17,8 @@ import { AiNotice } from '../components/AiNotice';
 import { EmptyState } from '../components/EmptyState';
 import { Dialog } from '../components/Dialog';
 import { ProgressBar } from '../components/Progress';
+import { BatchProgress } from '../components/BatchProgress';
+import { reportBatchFailures, runBatch } from '../lib/batch';
 import type { FlatBookmark, MetaMap } from '../../core/types';
 
 interface TagPreviewRow {
@@ -65,6 +67,9 @@ export function TagsPage() {
   const error = useAppStore((s) => s.error);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const setRoute = useUiStore((s) => s.setRoute);
+  const focus = useUiStore((s) => s.focus);
+  const setFocus = useUiStore((s) => s.setFocus);
   const [busy, setBusy] = useState<string | null>(null);
   const [filterTag, setFilterTag] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -78,6 +83,7 @@ export function TagsPage() {
   const [preview, setPreview] = useState<TagPreviewRow[] | null>(null);
   const [renamePreview, setRenamePreview] = useState<RenameRow[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
   const [dragTag, setDragTag] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [dropTagName, setDropTagName] = useState<string | null>(null);
@@ -92,6 +98,15 @@ export function TagsPage() {
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    if (!focus || focus.kind !== 'tag') return;
+    setFilterTag(null);
+    requestAnimationFrame(() => {
+      document.getElementById('tags-all')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    setFocus(null);
+  }, [focus, setFocus]);
 
   const tagCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -197,19 +212,32 @@ export function TagsPage() {
 
   const applyPreview = async () => {
     if (!preview) return;
-    const nextMeta: MetaMap = { ...meta };
-    const affected: AffectedItem[] = [];
-    for (const row of preview) {
-      if (!row.checked) continue;
-      const entry = nextMeta[row.urlKey] ?? {};
-      const beforeTags = entry.tags ?? [];
-      const tags = mergeTags(beforeTags, row.tags);
-      if (JSON.stringify(beforeTags) === JSON.stringify(tags)) continue;
-      nextMeta[row.urlKey] = { ...entry, tags };
-      affected.push({ before: { urlKey: row.urlKey, tags: beforeTags }, after: { urlKey: row.urlKey, tags } });
+    const rows = preview.filter((r) => r.checked);
+    if (rows.length === 0) {
+      setPreview(null);
+      return;
     }
+    const affected: AffectedItem[] = [];
+    const controller = new AbortController();
+    setBatch({ label: t('正在写入标签'), done: 0, total: rows.length, controller });
+    const res = await runBatch(rows, {
+      concurrency: 1,
+      signal: controller.signal,
+      onProgress: (done, total) => setBatch({ label: t('正在写入标签'), done, total, controller }),
+      worker: async (row) => {
+        const currentMeta = useAppStore.getState().meta;
+        const entry = currentMeta[row.urlKey] ?? {};
+        const beforeTags = entry.tags ?? [];
+        const tags = mergeTags(beforeTags, row.tags);
+        if (JSON.stringify(beforeTags) === JSON.stringify(tags)) return false;
+        const nextMeta = { ...currentMeta, [row.urlKey]: { ...entry, tags } };
+        await setMeta(nextMeta);
+        affected.push({ before: { urlKey: row.urlKey, tags: beforeTags }, after: { urlKey: row.urlKey, tags } });
+        return true;
+      },
+    });
+    reportBatchFailures(res.failed, res.processed, pushToast);
     const applied = affected.length;
-    await setMeta(nextMeta);
     const rec = {
       id: newOpId(),
       at: Date.now(),
@@ -219,9 +247,12 @@ export function TagsPage() {
     };
     if (affected.length > 0) await pushOp(rec);
     await pushAudit({ at: Date.now(), action: 'tag', count: applied, summary: rec.summary });
+    setBatch(null);
     setPreview(null);
     pushToast(
-      t('已为 {v0} 个书签写入标签', { v0: applied }),
+      res.cancelled
+        ? t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: rows.length })
+        : t('已为 {v0} 个书签写入标签', { v0: applied }),
       affected.length > 0 ? { label: t('撤销'), run: () => void undo(rec.id) } : undefined,
     );
   };
@@ -277,21 +308,34 @@ export function TagsPage() {
   const applyRenamePreview = () => {
     if (!renamePreview) return;
     const selected = renamePreview.filter((r) => r.checked);
+    if (selected.length === 0) return;
     askConfirm(t('把 {v0} 条书签改成 AI 建议的标题？可以在操作记录里撤销。', { v0: selected.length }), () => {
       void (async () => {
-        let count = 0;
-        const opIds: string[] = [];
-        for (const row of selected) {
-          const rec = await updateBookmarkWithRecord(row.bookmark, { title: row.newTitle });
-          rec.action = 'rename';
-          await pushOp(rec);
-          opIds.push(rec.id);
-          count++;
-        }
-        await pushAudit({ at: Date.now(), action: 'rename', count, summary: t('AI 重命名 {v0} 条', { v0: count }) });
+        const controller = new AbortController();
+        setBatch({ label: t('正在重命名书签'), done: 0, total: selected.length, controller });
+        const res = await runBatch(selected, {
+          concurrency: 4,
+          signal: controller.signal,
+          onProgress: (done, total) => setBatch({ label: t('正在重命名书签'), done, total, controller }),
+          worker: async (row) => {
+            const rec = await updateBookmarkWithRecord(row.bookmark, { title: row.newTitle });
+            rec.action = 'rename';
+            await pushOp(rec);
+            return rec.id;
+          },
+        });
+        reportBatchFailures(res.failed, res.processed, pushToast);
+        const opIds = res.results.filter((x): x is string => typeof x === 'string');
+        await pushAudit({ at: Date.now(), action: 'rename', count: res.processed, summary: t('AI 重命名 {v0} 条', { v0: res.processed }) });
+        setBatch(null);
         await reload();
         setRenamePreview(null);
-        pushToast(t('已重命名 {v0} 条书签', { v0: count }), { label: t('撤销'), run: () => void undoAll(opIds) });
+        pushToast(
+          res.cancelled
+            ? t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: selected.length })
+            : t('已重命名 {v0} 条书签', { v0: res.processed }),
+          opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+        );
       })();
     });
   };
@@ -305,19 +349,33 @@ export function TagsPage() {
       pushToast(t('还没有带「贴标签」动作的规则'));
       return;
     }
-    let nextMeta = { ...meta };
     let tagged = 0;
-    const opIds: string[] = [];
-    for (const { rule, targets } of planned) {
-      const res = await tagBookmarksWithRecord(targets, nextMeta, rule.action.tag!);
-      nextMeta = res.meta;
-      await pushOp(res.record);
-      opIds.push(res.record.id);
-      tagged += res.record.affected.length;
-    }
-    await setMeta(nextMeta);
+    const controller = new AbortController();
+    setBatch({ label: t('正在按规则打标签'), done: 0, total: planned.length, controller });
+    const res = await runBatch(planned, {
+      concurrency: 1,
+      signal: controller.signal,
+      onProgress: (done, total) => setBatch({ label: t('正在按规则打标签'), done, total, controller }),
+      worker: async ({ rule, targets }) => {
+        const currentMeta = useAppStore.getState().meta;
+        const r = await tagBookmarksWithRecord(targets, currentMeta, rule.action.tag!);
+        if (r.record.affected.length === 0) return null;
+        await setMeta(r.meta);
+        await pushOp(r.record);
+        tagged += r.record.affected.length;
+        return r.record.id;
+      },
+    });
+    reportBatchFailures(res.failed, res.processed, pushToast);
+    const opIds = res.results.filter((x): x is string => typeof x === 'string');
     await pushAudit({ at: Date.now(), action: 'tag', count: tagged, summary: t('按规则打标签 {v0} 条', { v0: tagged }) });
-    pushToast(t('已按规则打标签 {v0} 条', { v0: tagged }), { label: t('撤销'), run: () => void undoAll(opIds) });
+    setBatch(null);
+    pushToast(
+      res.cancelled
+        ? t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: planned.length })
+        : t('已按规则打标签 {v0} 条', { v0: tagged }),
+      opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+    );
   };
 
   const createTag = async () => {
@@ -338,7 +396,7 @@ export function TagsPage() {
     if (!next || next === oldName) return;
     askConfirm(t('把标签「{v0}」改名为「{v1}」？', { v0: oldName, v1: next }), () => {
       void (async () => {
-        const { nextMeta, affected } = rewriteTagEntries(meta, oldName, next);
+        const { nextMeta, affected } = rewriteTagEntries(useAppStore.getState().meta, oldName, next);
         await setMeta(nextMeta);
         const custom = settings.customTags ?? [];
         const nextCustom = custom.includes(oldName) ? [...new Set(custom.map((t) => (t === oldName ? next : t)))] : custom;
@@ -423,7 +481,7 @@ export function TagsPage() {
   };
 
   const applyTagToBookmark = async (b: FlatBookmark, tag: string) => {
-    const res = await tagBookmarksWithRecord([b], meta, tag);
+    const res = await tagBookmarksWithRecord([b], useAppStore.getState().meta, tag);
     if (res.record.affected.length === 0) {
       pushToast(t('已经有「{v0}」标签了', { v0: tag }));
       return;
@@ -480,6 +538,15 @@ export function TagsPage() {
             <ProgressBar percent={Math.round((progress.done / progress.total) * 100)} />
           </div>
         </div>
+      )}
+
+      {batch && (
+        <BatchProgress
+          done={batch.done}
+          total={batch.total}
+          label={batch.label}
+          onCancel={() => batch.controller.abort()}
+        />
       )}
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
@@ -708,6 +775,7 @@ export function TagsPage() {
         </Section>
 
         <Section
+          id="tags-all"
           title={filterTag ? t('标签「{v0}」下的书签 {v1} 条', { v0: filterTag, v1: matching.length }) : t('全部书签（{v0} 条）', { v0: matching.length })}
           action={
             filterTag ? (
@@ -717,7 +785,15 @@ export function TagsPage() {
           }
         >
           {matching.length === 0 ? (
-            <EmptyState icon={Tag} title={filterTag ? t('这个标签下还没有书签') : t('还没有书签')} />
+            <EmptyState
+              icon={Tag}
+              title={filterTag ? t('这个标签下还没有书签') : t('还没有书签')}
+              action={
+                filterTag
+                  ? { label: t('查看全部'), onClick: () => setFilterTag(null) }
+                  : { label: t('去总览'), onClick: () => setRoute('overview') }
+              }
+            />
           ) : (
             <div className="panel">
               {shown.map((b) => {

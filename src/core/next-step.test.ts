@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { flattenTree } from './tree';
 import { pickNextStep } from './next-step';
+import { buildCleanupSteps } from './tasks';
 import type { MetaMap, TreeNode } from './types';
 
 function tree(children: TreeNode[]): TreeNode[] {
@@ -108,5 +109,40 @@ describe('pickNextStep', () => {
       tree([folder('f1', '开发', '1', [bm('a', 'https://a.example/', 'f1'), bm('b', 'https://b.example/', 'f1')])]),
     );
     expect(pickNextStep(index, metaFor(index, 'ok'))).toBeNull();
+  });
+});
+
+describe('buildCleanupSteps', () => {
+  it('returns six steps in fixed order with inline flags', () => {
+    const index = flattenTree(
+      tree([
+        folder('f1', '开发', '1', [
+          bm('a', 'https://a.example/', 'f1'),
+          bm('b', 'https://a.example/', 'f1'),
+        ]),
+        folder('f2', '空', '1', []),
+      ]),
+    );
+    const steps = buildCleanupSteps(index, metaFor(index, 'ok', []));
+    expect(steps.map((s) => s.id)).toEqual(['scan', 'duplicates', 'folders', 'bar', 'deep', 'tags']);
+    expect(steps.map((s) => s.canRunInline)).toEqual([false, true, true, true, false, false]);
+    const byId = Object.fromEntries(steps.map((s) => [s.id, s]));
+    expect(byId.duplicates.count).toBe(1);
+    expect(byId.folders.count).toBe(1);
+    expect(byId.duplicates.done).toBe(false);
+    expect(byId.bar.done).toBe(true);
+    expect(byId.scan.done).toBe(true);
+    expect(byId.scan.reason).toContain('已处理完');
+    expect(byId.duplicates.reason).toContain('不清理');
+  });
+
+  it('marks every step done when clean', () => {
+    const index = flattenTree(
+      tree([folder('f1', '开发', '1', [bm('a', 'https://a.example/', 'f1'), bm('b', 'https://b.example/', 'f1')])]),
+    );
+    const meta = metaFor(index, 'ok', ['t']);
+    const steps = buildCleanupSteps(index, meta);
+    expect(steps.every((s) => s.done)).toBe(true);
+    expect(steps.every((s) => s.count === 0)).toBe(true);
   });
 });

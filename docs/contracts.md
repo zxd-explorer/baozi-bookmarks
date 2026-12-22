@@ -11,8 +11,13 @@
 - `ignored` 书签不计入失效/待确认/未归类、重复分组/重复计数等统计；`is:*` 搜索也跳过 ignored；`安全清理` 同样跳过 ignored 书签。
 - 书签栏顶层计数 = 书签栏直属书签 + 直属子文件夹；`> 50` 提示偏多（`core/pollute.ts`）。
 - 整理度首次达到 100：写 `settings.ui.perfect100=true`，弹一次 toast，卡片持续显示「完美出笼」徽章；空索引显示 `--`，不出现 NaN。
-- 页面：顶部步骤条只显示未完成待办；「扣分明细」独立折叠卡；待处理项跳转对应页面；「安全清理」删重复（重复分组已排除 ignored）、清空文件夹、更新搬家网址，跳过疑似失效与 ignored。
+- 页面：顶部「下一步」卡与「整理向导」6 步（扫描链接 / 清理重复 / 清空或单条文件夹 / 顶层收起 / 深层扁平 / 打标签，`core/tasks.ts:buildCleanupSteps`，0 条即完成，理由含原因与不做的后果）；重复/文件夹/顶层收起可内联执行并走确认+恢复点+op+audit，其余跳转并带焦点；「扣分明细」独立折叠卡；待处理项跳转对应页面；「安全清理」删重复（重复分组已排除 ignored）、清空文件夹、更新搬家网址，跳过疑似失效与 ignored；安全清理可批次进度/取消，完成后展示本次整理摘要（清理/更新/文件夹/整理度变化，`ui.lastRun`，可导出报告或关闭）。
 - 开发环境空状态可加载示例数据；生产环境不出现。
+
+### 全部书签页状态与 URL
+- 文件夹/搜索/域名/标签/状态同步到 `#/bookmarks?folder=&q=&domain=&tag=&status=`（`core/bookmark-query.ts` + `core/hash.ts`）：挂载读取、变更 `history.replaceState`、前进后退与刷新保持；`focus=<bookmarkId>` 定位并高亮书签；`#/folders?focus=<folderId>` 定位文件夹/收起区。
+- 选中文件夹显示面包屑（全部书签 / …）与「返回上一级」；搜索提交写入 `settings.ui.recentSearches`（去重最多 10），搜索框下拉展示最近 6 条。
+- 选中书签显示统一悬浮批量栏 `BulkBar`（取消选择 + 批量移动/打标签/生成规则/批量编辑/删除）；「批量编辑」弹窗可批量设置标签或跳转网址优化做批量替换。
 
 ### 搜索
 - 语法：`site:` `folder:` `tag:` `is:dead|dup|untagged`，其余为文本。
@@ -29,7 +34,9 @@
 - 跳转：`finalUrl` 规范化后与原地址不同 → redirected；跳到首页 → needs-review(`homepage`)；https 降 http → needs-review(`insecure`)；关闭 followRedirects 且 opaqueredirect → redirected。
 - 跳转链：授予 `webRequest` 时 `lib/redirect-chain.ts` 用 `onBeforeRequest/onBeforeRedirect/onCompleted/onErrorOccurred` 按扫描 URL 旁路收集重定向链（不读 body/Cookie），`normalizeRedirectChain` 规范化去连续重复后写入 `CheckResult.redirectChain`；结果行显示「跳转链：A → B → C」；未授权、无链或刷新后没有该字段时省略。
 - 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥20k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，单事件失败/父节点未知则回落全量 `reload`；<20k 仍全量重建。导入结束/子节点重排强制全量。
-- 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空。
+- 排除域名：`settings.scan.excludedHosts`（设置页 textarea 一行一个，去空/小写/去重）；全量扫描与「抽查最久没查的 50 条」（`core/scan-select.ts` 跳过 ignored/排除域名并按 checkedAt 升序取前 50）均跳过等于或子域匹配的域名，页面与启动提示「已跳过 N 个域名」。
+- 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空；`startedAt`/`elapsedMs` 记录本次耗时（暂停累计不清零），done>0 且运行中显示 `core/scan-eta.ts:formatEta` 的「预计剩余 …」。
+- 批量操作：选中后显示悬浮 `BulkBar`（按 dead：删除/重扫/忽略/编辑；redirected：更新/忽略/编辑；needs-review：重扫/忽略/编辑），删除/更新走 `runBatch` + `BatchProgress` 可取消，取消后已完成项照常记 op 可撤销。
 - 断点：暂停/异常存 `{ pending, done, total, results }` 到 `baozi.scanState`；下次打开扫描页 `hydrate()` 恢复 paused。
 - 结果写 `meta[urlKey].check`；完成后清空 `baozi.scanState`；Worker 结果按 50ms 批量写入 store。
 - 页面：实时统计与分组（打不开/网址已搬家/待确认/其他结果）；左侧黏性跳转；按网站分组默认折叠、可全选该网站；每条显示标题与完整网址；死链聚合提示整站异常。
@@ -42,14 +49,15 @@
 ### 重复书签
 - 分组：`urlKey` 相同且非空（`core/dedupe.ts`）；`meta[urlKey].ignored` 的书签排除在分组和重复计数之外（`groupDuplicates/countDuplicateExtras` 传 meta）。
 - 默认保留：访问最多（有 history 时），否则最早创建；页面可切换保留访问最多/最早/最新，并可单选。
-- 单组删除、一键清理全部重复：确认 + 自动恢复点 + delete op（可撤销）+ audit + toast 撤销；单组和一键清理都会把同组最长标题应用到保留项（记 update op），toast 撤销会按逆序同时撤销删除与改名。
+- 单组删除、一键清理全部重复：确认（含要点/示例）+ 自动恢复点 + 批量进度/可取消的 delete op（可撤销）+ audit + toast 撤销；单组和一键清理都会把同组最长标题应用到保留项（记 update op），toast 撤销会按逆序同时撤销删除与改名；取消时已完成部分仍记 op 可撤销。
+- 每条重复书签支持行内编辑标题/网址（校验 http(s)、URL 变更走 `updateBookmarkUrlWithRecord` 清旧检查结果、op+audit，可撤销）。
 
 ### 文件夹
 - 空文件夹：子树书签数为 0 且 depth ≥ 1；批量删除只删最上层选中节点，delete op 记录完整子树，撤销可还原嵌套目录。
 - 单书签文件夹：直属 1 条书签且无子文件夹 → 合并到上级（移动 + 删空文件夹）。
-- 书签栏顶层 > 50：提示 + 批量移到「其他书签」。
+- 书签栏顶层 > 50：提示 + 批量收起；确认框可选目标根目录（默认「其他书签」）、显示要点与示例标题。
 - 层级太深：depth ≥ 2 的书签移到最外层文件夹，并用原文件夹名打标签（`core/flatten.ts`），按标签分组写 tag op；合并/整理删除目录写 delete op。
-- 同类文件夹：同父目录下按同义词规范化同名（开发/dev/编程等）合并；移动书签/子目录后删空目录，写 op。
+- 同类文件夹：同父目录下按同义词规范化同名（开发/dev/编程等）合并；移动书签/子目录后删空目录，写 op；合并与深层扁平走 `runBatch` + `BatchProgress` 可取消。
 - 撤销目录删除：记录旧 id → 新 id 映射并回填到待撤销 move op；撤销失败不标记 undone。
 
 ## 标签与 AI
@@ -123,6 +131,8 @@
 ### 恢复点与撤销
 - 快照 `{ id, createdAt, bookmarkCount, summary?, changes?, tree, meta }`，保留最近 10 份（`addSnapshot`）；启动时若当天无快照且有书签，自动建「每日自动恢复点」；`summary`/`changes` 存中文源 key，显示时经 `t()` 翻译（切换语言后旧快照也跟随当前语言）。
 - 手动创建恢复点：备份与恢复页页头有「创建恢复点」按钮（`takeSnapshotNow`，summary「手动创建」）；恢复点与可撤销记录列表各自限高滚动（`max-h-72`）。
+- 恢复点重命名/导出/导入：每行可行内重命名、导出 `.json`（`{format:'baozi-snapshot', version:1, snapshot}`）；页头「导入恢复点」经 `parseSnapshot` 校验 id/createdAt/bookmarkCount/tree/meta 后 `addSnapshot`（最多 10 份，超出截断并提示），重复 id 自动改名。
+- 恢复前确认：`diffSnapshot` 比较当前索引与快照，显示当前 N 条 → 快照 M 条、将新增/删除/修改条数及 meta 合并变化。
 - 破坏性操作前 `snapshotBeforeChange` 自动建恢复点。
 - 恢复：先为当前状态自动备份 → 对每个匹配的根目录按快照校准：删除快照外的当前节点，仍存在的节点按 id 移动/修改（保留 Chrome 分配的 id 与 `dateAdded`），缺失节点按快照重建（Chrome 无法自定义新建节点的 `dateAdded`）→ `mergeMetaOnRestore` 合并 meta（标签并集）；恢复前确认；记 audit（restore），不进入撤销栈（靠自动快照回退）。
 - `OpRecord` 存 `baozi.ops`，最多 200 条，最新在前；可撤销 delete/move/update/rename/tag/meta/import/create；撤销后标 `undone`；后续手动改过的项跳过。
@@ -130,8 +140,8 @@
 
 ### 设置
 - AI：预设（名称本地化；切换预设清空 apiKey）、baseUrl、apiKey、model、privacy、reasoningEffort、测试连接、清除 AI 配置。
-- 扫描：并发 1–16、超时 ≥1000ms、检查内网、跟随重定向；高级设置说明 `webRequest` 为可选权限（不授权也能扫描，只是不显示跳转链）。
-- 外观：主题（system/light/dark）、书签显示方式（title/title_domain/title_url）、重新看引导。
+- 扫描：并发 1–16、超时 ≥1000ms、检查内网、跟随重定向、排除域名（`excludedHosts`，一行一个）；高级设置说明 `webRequest` 为可选权限（不授权也能扫描，只是不显示跳转链）。
+- 外观：主题（system/light/dark）、界面语言、书签显示方式（title/title_domain/title_url）、重新看引导；`ui.recentSearches`（最多 10）、`ui.recentRoutes`（最多 5）。
 - 多设备同步：同步 settings（不含 apiKey）、meta、rules、smartFolders 到 `chrome.storage.sync`；首次从关→开时先把当前本地 meta/rules/smartFolders/设置上传到 sync，避免旧同步数据覆盖本地。
 - 已忽略链接：列出 `ignored` meta，取消忽略写 `meta` op + audit（可撤销）。
 - 恢复出厂：`await useScanStore.cancel()` → `clearAllStored()` 清空 local/sync/session 中所有 `baozi.*` 键（书签不动）→ 重置内存 store → 回总览并整页重载。
@@ -148,10 +158,10 @@
 
 ## 外壳 / 导航 / 移动端
 
-- 单页 dashboard，hash 路由 `#/<route>`，未知路由回落 `overview`；共 18 个页面；「导入导出」与「恢复与撤销」已合并为「备份与恢复」（`#/transfer`，旧 `#/safety` 映射到 `transfer`），内含导入、导出与差异预览、恢复点、可撤销操作记录、回写步骤。
+- 单页 dashboard，hash 路由 `#/<route>`（带查询参数时按路由部分匹配），未知路由回落 `overview`；扩展图标点击弹出 `popup.html` 轻量面板（失效/重复/空文件夹/顶层超标 + 打开整理/开始扫描/创建恢复点）；`contextMenus` 注册网页/链接右键菜单「在包子书签整理中查找当前页面 / 此链接」并打开或聚焦 dashboard `#/bookmarks?q=<url>`（Chrome/Edge 不支持书签管理器右键上下文；书签/文件夹入口通过弹窗/总览/列表进行）；共 18 个页面；「导入导出」与「恢复与撤销」已合并为「备份与恢复」（`#/transfer`，旧 `#/safety` 映射到 `transfer`），内含导入、导出与差异预览、恢复点、可撤销操作记录、回写步骤。
 - 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
-- 命令面板：过滤页面与前 20 条书签；Enter 跳页/打开书签；Esc 关闭。
+- 命令面板：过滤页面与前 20 条书签；空输入先列「最近」（`ui.recentRoutes`）再列全部页面；Enter 跳页/打开书签；Esc 关闭。
 - 三态组件：loading / error（可重试）/ empty / 正常。
 - 首次引导 3 步（宽弹窗双栏，移动端堆叠），写 `settings.ui.onboarded=true`；设置页可重置；步骤文案与 aria-label 均走 i18n；示意卡统计胶囊 flex 换行、头部换行、浮动标签允许折行且不压 logo，弹窗内容 `max-height: 92vh` 可滚动，≤700px 隐藏装饰浮动标签。
 - 主题：`html.dark` 类；切换带 0.35s 颜色过渡（reduced-motion 关闭）。
@@ -160,7 +170,7 @@
 - 移动端布局（≤640px，桌面不变）：顶栏 grid 两行（第一行汉堡 + 整理度/扫描/主题、第二行搜索框占满；`topbar-lastscan` 隐藏，`topbar-score-label` 在 ≤380px 隐藏，桌面仍保留上次扫描文字）；顶栏高度约 101px（桌面 65px）。`.tab-strip` 单行横向滚动不折行（小屏按钮紧凑内边距 + min-height 30px）；<768px 隐藏 `Ctrl K`；`.card-head/.card-body` 移动端内边距 15/16px、`page` 间距 18px；`.page-actions` 移动端占满一行、直接按钮 `flex: 1 1 auto` 均分；`Section` 标题与操作区可折行（扫描分组按钮不挤压标题）；重复书签卡片头移动端换行、操作按钮独占一行、优化建议可换行，条目元信息（URL/目录/时间）移动端折行显示（`.meta-wrap`）；恢复与撤销快照/记录行文本可换行、操作按钮不缩；全部书签左侧文件夹列表移动端 `max-height: 38vh`；扫描统计最后一格奇数时跨两列；侧栏底部版本/反馈按钮抽屉态 min-height 32px。`display: contents` 用于移动端顶栏左右组内的元素参与 grid 排布。
 - 移动端走查记录（0.5.1）：无头浏览器 320/360/390/768/1280 宽遍历 18 页，无横向溢出/控制台错误；390px 截图走查 + 引导弹窗（367×600）、命令面板/确认框（359 宽）无溢出；桌面 1280 顶栏 65px、侧栏 224px 与原布局一致。
 - 全站页面 `max-width: 1120px` 居中，`main { scrollbar-gutter: stable }`；页头固定最小高度避免切页跳动；toast 最多 5 条且同文案去重；toast 计时在组件内（挂载开始、悬停/聚焦暂停），有操作按钮 8s / 普通 3.2s，操作 toast 带进度条（reduced-motion 关闭动画）；toast 支持第二行 hint（如「已自动创建恢复点，可在『备份与恢复』还原」）；全站禁止选中/复制（输入框与弹窗输入框除外）。
-- 跳转定位：`ui.focus`（`FocusTarget`）由任务卡/按钮设置，目标页消费后清空；`.row-highlight` 1.2s 淡出，reduced-motion 下静态描边。
+- 跳转定位：`ui.focus`（`FocusTarget`：scan-group / bookmark / folder / dup-group / tag）由任务卡/按钮设置，目标页消费后清空；整理向导的深层跳转定位文件夹页 `#folders-deep`、打标签定位标签页 `#tags-all`；`.row-highlight` 1.2s 淡出，reduced-motion 下静态描边。
 
 ## 测试映射
 
@@ -189,4 +199,13 @@
 | `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见 |
 | `src/core/parity.test.ts` | 另含书签状态筛选（稳定代码） |
 | `src/smoke.test.ts` | 构建产物冒烟、manifest 权限（history/webRequest 仅 optional） |
+| `src/core/bookmark-query.test.ts` | 书签筛选 URL 往返、缺省/非法值、编码 |
+| `src/core/hash.test.ts` | hash 路由与查询参数编解码 |
+| `src/core/recent.test.ts` | 最近项去重置顶与上限 |
+| `src/core/bulk-actions.test.ts` | 扫描分组批量动作映射 |
+| `src/core/scan-select.test.ts` | 排除域名规范化/匹配、抽查排序与限额 |
+| `src/core/scan-eta.test.ts` | 剩余时间格式化 |
+| `src/core/run-summary.test.ts` | 本次整理摘要计算 |
+| `src/core/snapshots.test.ts` | 恢复点导出导入校验/重命名/截断/差异 |
+| `src/dashboard/lib/batch.test.ts` | 批处理并发有序、进度单调、取消保留已处理 |
 | `bench/core.perf.ts` | 1k–50k 核心性能基准（`npm run bench`） |

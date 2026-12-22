@@ -14,6 +14,14 @@ import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
+import { BulkBar, type BulkAction } from '../components/BulkBar';
+import { BatchProgress } from '../components/BatchProgress';
+import { EmptyState } from '../components/EmptyState';
+import { reportBatchFailures, runBatch } from '../lib/batch';
+import { undoAll } from '../lib/undo-many';
+import { bulkActionsFor } from '../../core/bulk-actions';
+import { formatEta } from '../../core/scan-eta';
+import { countExcludedHosts, isHostExcluded, selectStaleBookmarks } from '../../core/scan-select';
 import type { CheckStatus, FlatBookmark, MetaMap } from '../../core/types';
 
 type Group = 'dead' | 'redirected' | 'needs-review';
@@ -30,6 +38,7 @@ export function ScanPage() {
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const undo = useAppStore((s) => s.undo);
+  const setRoute = useUiStore((s) => s.setRoute);
 
   const scan = useScanStore();
   const hydrate = useScanStore((s) => s.hydrate);
@@ -40,10 +49,21 @@ export function ScanPage() {
   const [otherOpen, setOtherOpen] = useState(false);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const focus = useUiStore((s) => s.focus);
   const setFocus = useUiStore((s) => s.setFocus);
 
   const idToKey = useMemo(() => new Map(index.bookmarks.map((b) => [b.id, b.urlKey])), [index]);
+  const excludedHosts = settings.scan.excludedHosts ?? [];
+  const excludedCount = useMemo(() => countExcludedHosts(index, meta, excludedHosts), [index, meta, excludedHosts]);
+
+  useEffect(() => {
+    if (scan.status !== 'running') return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [scan.status]);
 
   // 扫描进行中/暂停时把已返回的结果叠加到 meta，让统计和列表实时更新
   const liveMeta = useMemo(() => {
@@ -169,8 +189,32 @@ export function ScanPage() {
       pushToast(t('没有拿到访问网站的权限，扫描没法开始'));
       return;
     }
-    const items = index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored && (!meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending'));
-    await scanItems(items.length > 0 ? items : index.bookmarks.filter((b) => !meta[b.urlKey]?.ignored));
+    const eligible = index.bookmarks.filter(
+      (b) => !meta[b.urlKey]?.ignored && !isHostExcluded(hostOf(b.url), excludedHosts),
+    );
+    const pending = eligible.filter((b) => !meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending');
+    const items = pending.length > 0 ? pending : eligible;
+    if (items.length === 0) {
+      pushToast(t('没有可以扫描的书签'));
+      return;
+    }
+    if (excludedCount > 0) pushToast(t('已跳过 {v0} 个域名', { v0: excludedCount }));
+    await scanItems(items);
+  };
+
+  const scanStale = async () => {
+    const perm = await requestScanPermissions();
+    if (!perm.host) {
+      pushToast(t('没有拿到访问网站的权限，扫描没法开始'));
+      return;
+    }
+    const items = selectStaleBookmarks(index, meta, 50, excludedHosts);
+    if (items.length === 0) {
+      pushToast(t('没有可以扫描的书签'));
+      return;
+    }
+    if (excludedCount > 0) pushToast(t('已跳过 {v0} 个域名', { v0: excludedCount }));
+    await scanItems(items);
   };
 
   const toggle = (id: string) => {
@@ -203,36 +247,73 @@ export function ScanPage() {
   const removeTargets = (targets: FlatBookmark[]) => {
     if (targets.length === 0) return;
     const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? t('等 {v0} 条', { v0: targets.length }) : '');
-    askConfirm(t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: names }), () => {
-      void (async () => {
-        await snapshotBeforeChange('删除失效书签前');
-        const rec = await deleteBookmarksWithRecord(targets);
-        await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
-        setSelected(new Set());
-        await reload();
-        pushToast(t('已删除 {v0} 个书签', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
-      })();
-    }, true);
+    askConfirm(
+      t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: names }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('删除失效书签前');
+          const controller = new AbortController();
+          setBatch({ label: t('正在删除书签'), done: 0, total: targets.length, controller });
+          const res = await runBatch(targets, {
+            concurrency: 4,
+            signal: controller.signal,
+            onProgress: (done, total) => setBatch({ label: t('正在删除书签'), done, total, controller }),
+            worker: async (b) => {
+              const rec = await deleteBookmarksWithRecord([b]);
+              await pushOp(rec);
+              return rec.id;
+            },
+          });
+          reportBatchFailures(res.failed, res.processed, pushToast);
+          const opIds = res.results.filter((x): x is string => typeof x === 'string');
+          await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('删除失效书签 {v0} 条', { v0: res.processed }) });
+          setSelected(new Set());
+          setBatch(null);
+          await reload();
+          if (res.cancelled) {
+            pushToast(
+              t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: targets.length }),
+              opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+              t('已自动创建恢复点，可在「备份与恢复」还原'),
+            );
+          } else {
+            pushToast(
+              t('已删除 {v0} 个书签', { v0: res.processed }),
+              opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+              t('已自动创建恢复点，可在「备份与恢复」还原'),
+            );
+          }
+        })();
+      },
+      true,
+      {
+        bullets: [t('共 {v0} 条失效/问题书签将被删除', { v0: targets.length }), t('执行前自动创建恢复点，可撤销')],
+        sample: targets.slice(0, 3).map((b) => b.title || b.url),
+      },
+    );
   };
   const removeSelected = () => removeTargets(selectedBookmarks('dead'));
 
   /** 更新书签标题/网址；网址变了就清理旧 urlKey 的检查结果（否则同一 urlKey 会一直留在问题列表）。 */
   const applyUpdate = async (b: FlatBookmark, changes: { title?: string; url?: string }, verifiedOk: boolean) => {
     let rec;
+    const opIds: string[] = [];
     if (changes.url !== undefined) {
-      const res = await updateBookmarkUrlWithRecord(b, changes.url, { meta, verifiedOk, title: changes.title });
+      const currentMeta = useAppStore.getState().meta;
+      const res = await updateBookmarkUrlWithRecord(b, changes.url, { meta: currentMeta, verifiedOk, title: changes.title });
       rec = res.updateRec;
       if (res.metaRec) {
         await setMeta(res.meta);
         await pushOp(res.metaRec);
+        opIds.push(res.metaRec.id);
       }
     } else {
       rec = await updateBookmarkWithRecord(b, changes);
     }
     await pushOp(rec);
+    opIds.push(rec.id);
     await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
-    return rec;
+    return { rec, opIds };
   };
 
   const saveEdit = async (b: FlatBookmark) => {
@@ -247,29 +328,63 @@ export function ScanPage() {
       setEditing(null);
       return;
     }
-    await applyUpdate(b, { title, url }, false);
+    const { opIds } = await applyUpdate(b, { title, url }, false);
     setEditing(null);
     await reload();
-    pushToast(t('已保存修改'));
+    pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
   };
 
   const updateTargets = (targets: FlatBookmark[]) => {
-    if (targets.length === 0) return;
-    askConfirm(t('把 {v0} 个网址更新为新地址？', { v0: targets.length }), () => {
-      void (async () => {
-        let count = 0;
-        for (const b of targets) {
-          const finalUrl = liveMeta[b.urlKey]?.check?.finalUrl;
-          if (!finalUrl) continue;
-          await applyUpdate(b, { url: finalUrl }, true);
-          count++;
-        }
-        await pushAudit({ at: Date.now(), action: 'update', count, summary: t('更新重定向网址 {v0} 条', { v0: count }) });
-        setSelected(new Set());
-        await reload();
-        pushToast(t('已更新 {v0} 个网址', { v0: count }));
-      })();
-    });
+    const updatable = targets.filter((b) => !!liveMeta[b.urlKey]?.check?.finalUrl);
+    if (updatable.length === 0) {
+      pushToast(t('选中的书签没有可更新的新地址'));
+      return;
+    }
+    askConfirm(
+      t('把 {v0} 个网址更新为新地址？', { v0: updatable.length }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('更新网址前');
+          const controller = new AbortController();
+          setBatch({ label: t('正在更新网址'), done: 0, total: updatable.length, controller });
+          const res = await runBatch(updatable, {
+            concurrency: 1,
+            signal: controller.signal,
+            onProgress: (done, total) => setBatch({ label: t('正在更新网址'), done, total, controller }),
+            worker: async (b) => {
+              const finalUrl = liveMeta[b.urlKey]?.check?.finalUrl;
+              if (!finalUrl) return [] as string[];
+              const { opIds: ids } = await applyUpdate(b, { url: finalUrl }, true);
+              return ids;
+            },
+          });
+          reportBatchFailures(res.failed, res.processed, pushToast);
+          const opIds = res.results.flatMap((x) => x ?? []);
+          await pushAudit({ at: Date.now(), action: 'update', count: res.processed, summary: t('更新重定向网址 {v0} 条', { v0: res.processed }) });
+          setSelected(new Set());
+          setBatch(null);
+          await reload();
+          if (res.cancelled) {
+            pushToast(
+              t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: updatable.length }),
+              opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+              t('已自动创建恢复点，可在「备份与恢复」还原'),
+            );
+          } else {
+            pushToast(
+              t('已更新 {v0} 个网址', { v0: res.processed }),
+              opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+              t('已自动创建恢复点，可在「备份与恢复」还原'),
+            );
+          }
+        })();
+      },
+      false,
+      {
+        bullets: [t('共 {v0} 条书签的网址将改为跳转后的新地址', { v0: updatable.length }), t('执行前自动创建恢复点，可撤销')],
+        sample: updatable.slice(0, 3).map((b) => liveMeta[b.urlKey]?.check?.finalUrl ?? b.url),
+      },
+    );
   };
   const updateSelected = () => updateTargets(selectedBookmarks('redirected'));
 
@@ -444,9 +559,9 @@ export function ScanPage() {
                   onClick={() => {
                     askConfirm(t('把「{v0}」的地址改成 {v1}？', { v0: b.title || b.url, v1: result.finalUrl ?? '' }), () => {
                       void (async () => {
-                        await applyUpdate(b, { url: result.finalUrl! }, true);
+                        const { opIds } = await applyUpdate(b, { url: result.finalUrl! }, true);
                         await reload();
-                        pushToast(t('已更新为新地址'));
+                        pushToast(t('已更新为新地址'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
                       })();
                     });
                   }}
@@ -501,7 +616,6 @@ export function ScanPage() {
     if (items.length === 0) return null;
     const ids = items.map((b) => b.id);
     const allSelected = ids.every((id) => selected.has(id));
-    const count = selectedBookmarks(g).length;
 
     const sites = new Map<string, FlatBookmark[]>();
     for (const b of items) {
@@ -517,41 +631,9 @@ export function ScanPage() {
         <Section
           title={t('{v0} {v1} 条', { v0: title, v1: items.length })}
           action={
-            <>
-              <button type="button" className="btn btn-sm" onClick={() => toggleMany(ids, allSelected)}>
-                {allSelected ? t('取消全选') : t('全选')}
-              </button>
-              {g === 'dead' && (
-                <>
-                  <button type="button" className="btn btn-sm btn-danger" disabled={count === 0} onClick={removeSelected}>
-                    <Trash2 size={13} aria-hidden />
-                    {t('删除所选')}{count > 0 ? ` ${count}` : ''}
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
-                    {t('重新检测')}</button>
-                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                    {t('忽略')}</button>
-                </>
-              )}
-              {g === 'redirected' && (
-                <>
-                  <button type="button" className="btn btn-sm btn-primary" disabled={count === 0} onClick={updateSelected}>
-                    <RefreshCw size={13} aria-hidden />
-                    {t('更新所选')}{count > 0 ? ` ${count}` : ''}
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                    {t('忽略')}</button>
-                </>
-              )}
-              {g === 'needs-review' && (
-                <>
-                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => void recheckSelected(g)}>
-                    {t('重新检测')}</button>
-                  <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => ignoreSelected(g)}>
-                    {t('忽略')}</button>
-                </>
-              )}
-            </>
+            <button type="button" className="btn btn-sm" onClick={() => toggleMany(ids, allSelected)}>
+              {allSelected ? t('取消全选') : t('全选')}
+            </button>
           }
         >
           <div className="flex flex-col gap-2">
@@ -602,13 +684,77 @@ export function ScanPage() {
     );
   };
 
+  const activeGroups: Group[] = (['dead', 'redirected', 'needs-review'] as Group[]).filter(
+    (g) => selectedBookmarks(g).length > 0,
+  );
+  const selectedProblemCount = [...new Set([...selectedBookmarks('dead'), ...selectedBookmarks('redirected'), ...selectedBookmarks('needs-review')])].length;
+  const groupNames: Record<Group, string> = {
+    dead: t('打不开'),
+    redirected: t('网址已搬家'),
+    'needs-review': t('待确认'),
+  };
+  const bulkActions: BulkAction[] = [];
+  for (const g of activeGroups) {
+    const sel = selectedBookmarks(g);
+    const prefix = activeGroups.length > 1 ? `${groupNames[g]} · ` : '';
+    for (const actionId of bulkActionsFor(g, sel.length)) {
+      if (actionId === 'delete') {
+        bulkActions.push({
+          id: `${g}-delete`,
+          label: `${prefix}${t('删除所选 {v0}', { v0: sel.length })}`,
+          icon: <Trash2 size={13} aria-hidden />,
+          danger: true,
+          onClick: removeSelected,
+          disabled: !!batch,
+        });
+      } else if (actionId === 'recheck') {
+        bulkActions.push({
+          id: `${g}-recheck`,
+          label: `${prefix}${t('重新检测 {v0}', { v0: sel.length })}`,
+          onClick: () => void recheckSelected(g),
+          disabled: !!batch,
+        });
+      } else if (actionId === 'ignore') {
+        bulkActions.push({
+          id: `${g}-ignore`,
+          label: `${prefix}${t('忽略 {v0}', { v0: sel.length })}`,
+          onClick: () => ignoreSelected(g),
+          disabled: !!batch,
+        });
+      } else if (actionId === 'update') {
+        bulkActions.push({
+          id: `${g}-update`,
+          label: `${prefix}${t('更新所选 {v0}', { v0: sel.length })}`,
+          icon: <RefreshCw size={13} aria-hidden />,
+          onClick: updateSelected,
+          disabled: !!batch,
+        });
+      } else if (actionId === 'edit') {
+        bulkActions.push({
+          id: `${g}-edit`,
+          label: `${prefix}${t('编辑 {v0}', { v0: sel.length })}`,
+          icon: <Pencil size={13} aria-hidden />,
+          disabled: activeGroups.length > 1 || sel.length !== 1 || !!batch,
+          onClick: () => {
+            const b = sel[0];
+            if (b) setEditing({ id: b.id, title: b.title, url: b.url });
+          },
+        });
+      }
+    }
+  }
+
   return (
     <div className="page">
       <PageHeader title={t('链接检查')} subtitle={t('扫描书签网址，结果实时更新')}>
         {(scan.status === 'idle' || scan.status === 'done') && (
-          <button type="button" className="btn btn-primary" onClick={() => void beginScan()} disabled={index.bookmarks.length === 0}>
-            <Play size={14} strokeWidth={1.75} aria-hidden />
-            {t('开始扫描')}</button>
+          <>
+            <button type="button" className="btn btn-primary" onClick={() => void beginScan()} disabled={index.bookmarks.length === 0}>
+              <Play size={14} strokeWidth={1.75} aria-hidden />
+              {t('开始扫描')}</button>
+            <button type="button" className="btn" onClick={() => void scanStale()} disabled={index.bookmarks.length === 0}>
+              {t('抽查最久没查的 50 条')}</button>
+          </>
         )}
         {running && (
           <button type="button" className="btn" onClick={scan.pause}>
@@ -624,6 +770,21 @@ export function ScanPage() {
         )}
       </PageHeader>
 
+      {excludedCount > 0 && (
+        <div className="notice text-xs">
+          {t('已跳过 {v0} 个域名', { v0: excludedCount })}
+        </div>
+      )}
+
+      {batch && (
+        <BatchProgress
+          done={batch.done}
+          total={batch.total}
+          label={batch.label}
+          onCancel={() => batch.controller.abort()}
+        />
+      )}
+
       <ThreeState loading={false} error={null} empty={index.bookmarks.length === 0} emptyText={t('还没有书签可以扫描')}>
         <>
           {(running || paused || scan.status === 'done') && (
@@ -636,6 +797,13 @@ export function ScanPage() {
                   <span>{pct}%</span>
                 </div>
                 <ProgressBar percent={pct} />
+                {running && (() => {
+                  const elapsed = scan.elapsedMs + (scan.startedAt ? Math.max(0, now - scan.startedAt) : 0);
+                  const eta = formatEta(scan.done, scan.total, elapsed);
+                  return eta ? (
+                    <div className="mt-1.5 text-xs text-[var(--text-3)]">{t('预计剩余 {v0}', { v0: eta })}</div>
+                  ) : null;
+                })()}
                 {running && scan.currentUrl && (
                   <div className="mt-2 truncate text-xs text-[var(--text-3)]">{t('正在检查：')}{scan.currentUrl}</div>
                 )}
@@ -709,6 +877,10 @@ export function ScanPage() {
             ))}
           </div>
 
+          {selectedProblemCount > 0 && (
+            <BulkBar count={selectedProblemCount} actions={bulkActions} onClear={() => setSelected(new Set())} />
+          )}
+
           <div className={jumps.length > 0 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[168px_minmax(0,1fr)]' : undefined}>
             {jumps.length > 0 && (
               <nav className="card flex flex-wrap gap-1 p-2 lg:sticky lg:top-0 lg:flex-col" aria-label={t('跳到分组')}>
@@ -739,9 +911,15 @@ export function ScanPage() {
               {renderGroup('needs-review', t('需要你确认是否可用'))}
 
               {problemTotal === 0 && (
-                <div className="empty-state">
-                  {running || paused ? t('正在检查，结果会实时显示在这里') : t('还没有需要处理的链接')}
-                </div>
+                <EmptyState
+                  icon={Check}
+                  title={running || paused ? t('正在检查，结果会实时显示在这里') : t('还没有需要处理的链接')}
+                  action={
+                    running || paused
+                      ? undefined
+                      : { label: t('去总览'), onClick: () => setRoute('overview') }
+                  }
+                />
               )}
 
               {(normalItems.length > 0 || byStatus.skipped.length > 0) && (

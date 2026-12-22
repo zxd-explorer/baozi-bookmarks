@@ -4,11 +4,18 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { BulkBar, type BulkAction } from '../components/BulkBar';
+import { BatchProgress } from '../components/BatchProgress';
+import { reportBatchFailures, runBatch } from '../lib/batch';
 import { bookmarksInFolder, displayTitle, matchesStatusFilter, type BookmarkStatusFilter } from '../../core/bookmarks-view';
-import { deleteBookmarksWithRecord, moveBookmarksWithRecord, tagBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
+import { deleteBookmarksWithRecord, moveBookmarksWithRecord, tagBookmarksWithRecord, updateBookmarkWithRecord, updateBookmarkUrlWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { createBookmark, firstRootFolderId, moveBookmark } from '../lib/chrome-bookmarks';
-import { hostOf, urlKey } from '../../core/url';
+import { hostOf, parseHttpUrl, urlKey } from '../../core/url';
+import { buildBookmarkHash, parseBookmarkQuery } from '../../core/bookmark-query';
+import { parseRoute } from '../store/ui';
+import { pushRecent } from '../../core/recent';
+import { undoAll } from '../lib/undo-many';
 import { tagColorClass } from '../../core/tags';
 import { groupDuplicates } from '../../core/dedupe';
 import { newOpId } from '../../core/undo';
@@ -71,7 +78,6 @@ export function BookmarksPage() {
   const meta = useAppStore((s) => s.meta);
   const settings = useAppStore((s) => s.settings);
   const setSettings = useAppStore((s) => s.setSettings);
-  const updateMetaEntry = useAppStore((s) => s.updateMetaEntry);
   const setMeta = useAppStore((s) => s.setMeta);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
@@ -85,19 +91,123 @@ export function BookmarksPage() {
   const setBookmarkFilter = useUiStore((s) => s.setBookmarkFilter);
   const focus = useUiStore((s) => s.focus);
   const setFocus = useUiStore((s) => s.setFocus);
+  const setRoute = useUiStore((s) => s.setRoute);
 
-  const [folderId, setFolderId] = useState<string | null>(null);
-  const [search, setSearch] = useState(pendingFilter?.search ?? '');
-  const [domainFilter, setDomainFilter] = useState(pendingFilter?.domain ?? '');
-  const [tagFilter, setTagFilter] = useState(pendingFilter?.tag ?? '');
-  const [statusFilter, setStatusFilter] = useState<BookmarkStatusFilter>(() => normalizeStatusFilter(pendingFilter?.status));
+  const initialQuery = useMemo(() => {
+    const hash = typeof location !== 'undefined' ? location.hash : '';
+    const parsed = parseBookmarkQuery(hash);
+    const hasQuery =
+      parseRoute(hash) === 'bookmarks' &&
+      (parsed.folderId !== null ||
+        parsed.search !== '' ||
+        parsed.domain !== '' ||
+        parsed.tag !== '' ||
+        parsed.status !== 'all' ||
+        parsed.focus !== null);
+    return { parsed, fromUrl: hasQuery };
+  }, []);
+  const [folderId, setFolderId] = useState<string | null>(() =>
+    initialQuery.fromUrl ? initialQuery.parsed.folderId : null,
+  );
+  const [search, setSearch] = useState(() =>
+    initialQuery.fromUrl ? initialQuery.parsed.search : pendingFilter?.search ?? '',
+  );
+  const [domainFilter, setDomainFilter] = useState(() =>
+    initialQuery.fromUrl ? initialQuery.parsed.domain : pendingFilter?.domain ?? '',
+  );
+  const [tagFilter, setTagFilter] = useState(() =>
+    initialQuery.fromUrl ? initialQuery.parsed.tag : pendingFilter?.tag ?? '',
+  );
+  const [statusFilter, setStatusFilter] = useState<BookmarkStatusFilter>(() =>
+    initialQuery.fromUrl
+      ? (initialQuery.parsed.status as BookmarkStatusFilter)
+      : normalizeStatusFilter(pendingFilter?.status),
+  );
+  const [urlFocus, setUrlFocus] = useState<string | null>(() => initialQuery.parsed.focus);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; title: string; url: string; tags: string } | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null);
   const [batchTag, setBatchTag] = useState('');
   const [creating, setCreating] = useState<{ title: string; url: string; folderId: string } | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [showRecent, setShowRecent] = useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
   const parentRef = useRef<HTMLDivElement>(null);
+
+  // 筛选状态同步进 URL（replaceState 不触发路由跳转，刷新后保持）
+  useEffect(() => {
+    if (typeof history === 'undefined' || typeof location === 'undefined') return;
+    if (parseRoute(location.hash) !== 'bookmarks') return;
+    const hash = buildBookmarkHash({
+      folderId,
+      search,
+      domain: domainFilter,
+      tag: tagFilter,
+      status: statusFilter,
+      focus: urlFocus,
+    });
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+  }, [folderId, search, domainFilter, tagFilter, statusFilter, urlFocus]);
+
+  // 前进/后退时还原筛选状态
+  useEffect(() => {
+    const apply = () => {
+      if (typeof location === 'undefined' || parseRoute(location.hash) !== 'bookmarks') return;
+      const q = parseBookmarkQuery(location.hash);
+      const hasQuery =
+        q.folderId !== null || q.search !== '' || q.domain !== '' || q.tag !== '' || q.status !== 'all' || q.focus !== null;
+      if (!hasQuery) {
+        const pf = useUiStore.getState().bookmarkFilter;
+        if (pf) {
+          setSearch(pf.search ?? '');
+          setDomainFilter(pf.domain ?? '');
+          setTagFilter(pf.tag ?? '');
+          setStatusFilter(normalizeStatusFilter(pf.status));
+          setFolderId(null);
+          setUrlFocus(null);
+          return;
+        }
+      }
+      setFolderId(q.folderId);
+      setSearch(q.search);
+      setDomainFilter(q.domain);
+      setTagFilter(q.tag);
+      setStatusFilter(q.status as BookmarkStatusFilter);
+      setUrlFocus(q.focus);
+    };
+    window.addEventListener('popstate', apply);
+    window.addEventListener('hashchange', apply);
+    return () => {
+      window.removeEventListener('popstate', apply);
+      window.removeEventListener('hashchange', apply);
+    };
+  }, []);
+
+  // 右键菜单/外部跳转带来的 focus=<bookmarkId>
+  useEffect(() => {
+    if (!urlFocus || index.bookmarks.length === 0) return;
+    const b = index.bookmarksById.get(urlFocus);
+    if (b) {
+      setFolderId(b.folderId);
+      setSearch('');
+      setDomainFilter('');
+      setTagFilter('');
+      setStatusFilter('all');
+      setHighlightId(b.id);
+    }
+    setUrlFocus(null);
+  }, [urlFocus, index]);
+
+  const commitRecentSearch = (value = search) => {
+    const q = value.trim();
+    if (!q) return;
+    const current = useAppStore.getState().settings;
+    const next = pushRecent(current.ui.recentSearches ?? [], q, 10);
+    if (JSON.stringify(next) === JSON.stringify(current.ui.recentSearches ?? [])) return;
+    void setSettings({ ...current, ui: { ...current.ui, recentSearches: next } });
+  };
+  const recentSearches = settings.ui.recentSearches ?? [];
 
   useEffect(() => {
     setSelected((prev) => (prev.size === 0 ? prev : new Set()));
@@ -162,6 +272,24 @@ export function BookmarksPage() {
   }, [highlightId, list, virtualizer]);
 
   const folders = index.folders;
+  const currentFolder = folderId ? (index.foldersById.get(folderId) ?? null) : null;
+  const crumbs = useMemo(() => {
+    if (!currentFolder) return [] as typeof index.folders;
+    const chain: typeof index.folders = [];
+    const seen = new Set<string>();
+    let cur: (typeof index.folders)[number] | undefined = currentFolder;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      chain.unshift(cur);
+      cur = index.foldersById.get(cur.parentId);
+    }
+    return chain;
+  }, [currentFolder, index]);
+  const goUp = () => {
+    if (!currentFolder) return;
+    const parent = index.foldersById.get(currentFolder.parentId);
+    setFolderId(parent ? parent.id : null);
+  };
 
   const handleDrop = (targetFolderId: string) => (e: React.DragEvent) => {
     e.preventDefault();
@@ -220,31 +348,72 @@ export function BookmarksPage() {
 
   const saveEdit = (b: FlatBookmark) => {
     if (!editing) return;
+    const rawTitle = editing.title.trim();
+    const rawUrl = editing.url.trim();
     const changes: { title?: string; url?: string } = {};
-    if (editing.title !== b.title) changes.title = editing.title;
-    if (editing.url !== b.url) changes.url = editing.url;
-    const targetKey = changes.url !== undefined ? urlKey(editing.url) : b.urlKey;
-    if (changes.url !== undefined && !targetKey) {
-      pushToast(t('请输入以 http 或 https 开头的网址'));
+    if (rawTitle !== b.title) changes.title = rawTitle;
+    if (rawUrl !== b.url) changes.url = rawUrl;
+    if (changes.url !== undefined && !parseHttpUrl(rawUrl)) {
+      pushToast(t('网址无效，需要以 http:// 或 https:// 开头'));
       return;
     }
+    const targetKey = changes.url !== undefined ? (urlKey(rawUrl) ?? b.urlKey) : b.urlKey;
     const tags = editing.tags
       .split(/[，,]/)
       .map((t) => t.trim())
       .filter(Boolean);
-    askConfirm(t('保存修改？可在「导入导出」里撤销。'), () => {
-      void (async () => {
-        if (Object.keys(changes).length > 0) {
-          const rec = await updateBookmarkWithRecord(b, changes);
-          await pushOp(rec);
-          await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
-        }
-        if (targetKey) await updateMetaEntry(targetKey, { tags });
-        await reload();
-        setEditing(null);
-        pushToast(t('已保存'));
-      })();
-    });
+    askConfirm(
+      t('保存修改？可在「备份与恢复」里撤销。'),
+      () => {
+        void (async () => {
+          const opIds: string[] = [];
+          if (changes.url !== undefined) {
+            const currentMeta = useAppStore.getState().meta;
+            const res = await updateBookmarkUrlWithRecord(b, rawUrl, { meta: currentMeta, verifiedOk: false, title: changes.title });
+            await pushOp(res.updateRec);
+            opIds.push(res.updateRec.id);
+            if (res.metaRec) {
+              await setMeta(res.meta);
+              await pushOp(res.metaRec);
+              opIds.push(res.metaRec.id);
+            }
+            await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: res.updateRec.summary });
+          } else if (changes.title !== undefined) {
+            const rec = await updateBookmarkWithRecord(b, { title: changes.title });
+            await pushOp(rec);
+            opIds.push(rec.id);
+            await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+          }
+          if (targetKey) {
+            const currentMeta = useAppStore.getState().meta;
+            const prevTags = currentMeta[targetKey]?.tags ?? [];
+            if (JSON.stringify(prevTags) !== JSON.stringify(tags)) {
+              const nextMeta = { ...currentMeta, [targetKey]: { ...(currentMeta[targetKey] ?? {}), tags } };
+              await setMeta(nextMeta);
+              const tagRec = {
+                id: newOpId(),
+                at: Date.now(),
+                action: 'tag' as const,
+                summary: t('修改「{v0}」的标签', { v0: b.title || b.url }),
+                affected: [
+                  {
+                    bookmarkId: b.id,
+                    before: { urlKey: targetKey, tags: prevTags },
+                    after: { urlKey: targetKey, tags },
+                  },
+                ],
+              };
+              await pushOp(tagRec);
+              opIds.push(tagRec.id);
+              await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: tagRec.summary });
+            }
+          }
+          await reload();
+          setEditing(null);
+          pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
+        })();
+      },
+    );
   };
 
   const doMove = (b: FlatBookmark) => {
@@ -289,22 +458,56 @@ export function BookmarksPage() {
     }, true);
   };
 
+  const runBatchToast = (cancelled: boolean, done: number, total: number, opIds: string[], okText: string) => {
+    if (cancelled) {
+      pushToast(
+        t('已取消，完成 {v0}/{v1}，可撤销', { v0: done, v1: total }),
+        opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
+        t('已自动创建恢复点，可在「备份与恢复」还原'),
+      );
+    } else if (opIds.length > 0) {
+      pushToast(okText, { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+    }
+  };
+
   const batchMove = () => {
     if (!moving || !moving.to) return;
     const target = index.foldersById.get(moving.to);
     const targets = selectedBookmarks();
     if (!target || targets.length === 0) return;
-    askConfirm(t('把 {v0} 条书签移到「{v1}」？', { v0: targets.length, v1: target.path }), () => {
-      void (async () => {
-        const rec = await moveBookmarksWithRecord(targets, target.id);
-        await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'move', count: targets.length, summary: rec.summary });
-        setSelected(new Set());
-        setMoving(null);
-        await reload();
-        pushToast(t('已移动 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) });
-      })();
-    });
+    askConfirm(
+      t('把 {v0} 条书签移到「{v1}」？', { v0: targets.length, v1: target.path }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('批量移动书签前');
+          const controller = new AbortController();
+          setBatch({ label: t('正在移动书签'), done: 0, total: targets.length, controller });
+          const res = await runBatch(targets, {
+            concurrency: 4,
+            signal: controller.signal,
+            onProgress: (done, total) => setBatch({ label: t('正在移动书签'), done, total, controller }),
+            worker: async (b) => {
+              const rec = await moveBookmarksWithRecord([b], target.id);
+              await pushOp(rec);
+              return rec.id;
+            },
+          });
+          reportBatchFailures(res.failed, res.processed, pushToast);
+          const opIds = res.results.filter((x): x is string => typeof x === 'string');
+          await pushAudit({ at: Date.now(), action: 'move', count: res.processed, summary: t('批量移动书签 {v0} 条到「{v1}」', { v0: res.processed, v1: target.path }) });
+          setSelected(new Set());
+          setMoving(null);
+          setBatch(null);
+          await reload();
+          runBatchToast(res.cancelled, res.processed, targets.length, opIds, t('已移动 {v0} 条', { v0: res.processed }));
+        })();
+      },
+      false,
+      {
+        bullets: [t('移到的目标文件夹：{v0}', { v0: target.path }), t('执行前自动创建恢复点，可撤销')],
+        sample: targets.slice(0, 3).map((b) => b.title || b.url),
+      },
+    );
   };
 
   const batchTagApply = () => {
@@ -312,30 +515,68 @@ export function BookmarksPage() {
     const targets = selectedBookmarks();
     if (!tag || targets.length === 0) return;
     void (async () => {
-      const res = await tagBookmarksWithRecord(targets, meta, tag);
-      await setMeta(res.meta);
-      await pushOp(res.record);
-      await pushAudit({ at: Date.now(), action: 'tag', count: res.record.affected.length, summary: res.record.summary });
+      await snapshotBeforeChange('批量打标签前');
+      const controller = new AbortController();
+      setBatch({ label: t('正在给书签打标签'), done: 0, total: targets.length, controller });
+      const res = await runBatch(targets, {
+        concurrency: 1,
+        signal: controller.signal,
+        onProgress: (done, total) => setBatch({ label: t('正在给书签打标签'), done, total, controller }),
+        worker: async (b) => {
+          const currentMeta = useAppStore.getState().meta;
+          const r = await tagBookmarksWithRecord([b], currentMeta, tag);
+          if (r.record.affected.length === 0) return null;
+          await setMeta(r.meta);
+          await pushOp(r.record);
+          return r.record.id;
+        },
+      });
+      reportBatchFailures(res.failed, res.processed, pushToast);
+      const opIds = res.results.filter((x): x is string => typeof x === 'string');
+      await pushAudit({ at: Date.now(), action: 'tag', count: res.processed, summary: t('给 {v0} 个书签打标签「{v1}」', { v0: res.processed, v1: tag }) });
       setBatchTag('');
+      setBulkEditOpen(false);
       setSelected(new Set());
-      pushToast(t('已给 {v0} 条书签打标签「{v1}」', { v0: res.record.affected.length, v1: tag }), { label: t('撤销'), run: () => void undo(res.record.id) });
+      setBatch(null);
+      runBatchToast(res.cancelled, res.processed, targets.length, opIds, t('已给 {v0} 条书签打标签「{v1}」', { v0: res.processed, v1: tag }));
     })();
   };
 
   const batchDelete = () => {
     const targets = selectedBookmarks();
     if (targets.length === 0) return;
-    askConfirm(t('删除 {v0} 条书签？删除前会自动创建恢复点。', { v0: targets.length }), () => {
-      void (async () => {
-        await snapshotBeforeChange('批量删除书签前');
-        const rec = await deleteBookmarksWithRecord(targets);
-        await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
-        setSelected(new Set());
-        await reload();
-        pushToast(t('已删除 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
-      })();
-    }, true);
+    askConfirm(
+      t('删除 {v0} 条书签？删除前会自动创建恢复点。', { v0: targets.length }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('批量删除书签前');
+          const controller = new AbortController();
+          setBatch({ label: t('正在删除书签'), done: 0, total: targets.length, controller });
+          const res = await runBatch(targets, {
+            concurrency: 4,
+            signal: controller.signal,
+            onProgress: (done, total) => setBatch({ label: t('正在删除书签'), done, total, controller }),
+            worker: async (b) => {
+              const rec = await deleteBookmarksWithRecord([b]);
+              await pushOp(rec);
+              return rec.id;
+            },
+          });
+          reportBatchFailures(res.failed, res.processed, pushToast);
+          const opIds = res.results.filter((x): x is string => typeof x === 'string');
+          await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('批量删除书签 {v0} 条', { v0: res.processed }) });
+          setSelected(new Set());
+          setBatch(null);
+          await reload();
+          runBatchToast(res.cancelled, res.processed, targets.length, opIds, t('已删除 {v0} 条', { v0: res.processed }));
+        })();
+      },
+      true,
+      {
+        bullets: [t('共 {v0} 条书签将被删除', { v0: targets.length }), t('执行前自动创建恢复点，可撤销')],
+        sample: targets.slice(0, 3).map((b) => b.title || b.url),
+      },
+    );
   };
 
   const batchMakeRule = () => {
@@ -368,6 +609,29 @@ export function BookmarksPage() {
     if (!st) return { text: t('未扫描'), tone: 'muted' };
     return { text: t('已跳过'), tone: 'muted' };
   };
+
+  const clearFilters = () => {
+    setFolderId(null);
+    setSearch('');
+    setDomainFilter('');
+    setTagFilter('');
+    setStatusFilter('all');
+    setBookmarkFilter(null);
+  };
+
+  const bulkActions: BulkAction[] = [
+    { label: t('移动 {v0}', { v0: selected.size }), onClick: batchMove, disabled: !moving?.to || !!batch },
+    { label: t('打标签 {v0}', { v0: selected.size }), onClick: batchTagApply, disabled: !batchTag.trim() || !!batch },
+    { label: t('生成规则 {v0}', { v0: selected.size }), onClick: batchMakeRule, disabled: !!batch },
+    { label: t('批量编辑 {v0}', { v0: selected.size }), onClick: () => setBulkEditOpen(true), disabled: !!batch },
+    {
+      label: t('删除所选 {v0}', { v0: selected.size }),
+      icon: <Trash2 size={13} aria-hidden />,
+      danger: true,
+      onClick: batchDelete,
+      disabled: !!batch,
+    },
+  ];
 
   const saveNewBookmark = () => {
     if (!creating) return;
@@ -426,6 +690,41 @@ export function BookmarksPage() {
           {t('新建书签')}</button>
       </PageHeader>
 
+      {currentFolder && (
+        <div className="card">
+          <div className="card-body flex flex-wrap items-center gap-1.5 !py-2 text-xs">
+            <button type="button" className="btn btn-sm btn-ghost !min-h-0 !px-1.5 !py-0.5" onClick={() => setFolderId(null)}>
+              {t('全部书签')}
+            </button>
+            {crumbs.map((c) => (
+              <span key={c.id} className="flex items-center gap-1.5">
+                <span className="text-[var(--text-3)]">/</span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost !min-h-0 !max-w-44 !truncate !px-1.5 !py-0.5"
+                  title={c.path}
+                  onClick={() => setFolderId(c.id)}
+                >
+                  {c.title || t('未命名')}
+                </button>
+              </span>
+            ))}
+            <button type="button" className="btn btn-sm ml-auto" onClick={goUp}>
+              {t('返回上一级')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {batch && (
+        <BatchProgress
+          done={batch.done}
+          total={batch.total}
+          label={batch.label}
+          onCancel={() => batch.controller.abort()}
+        />
+      )}
+
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <div className="grid grid-cols-1 gap-5 lg:h-[calc(100vh-202px)] lg:grid-cols-[232px_minmax(0,1fr)]">
           <aside className="card flex min-h-0 flex-col overflow-hidden">
@@ -468,12 +767,43 @@ export function BookmarksPage() {
           <div className="flex min-h-0 min-w-0 flex-col gap-4">
             <div className="card shrink-0">
               <div className="card-body flex flex-wrap items-center gap-2 !py-3">
-                <input
-                  className="input !w-44 shrink-0 text-sm"
-                  placeholder={t('搜索标题、网址、目录…')}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+                <div className="relative w-44 shrink-0">
+                  <input
+                    className="input w-full text-sm"
+                    placeholder={t('搜索标题、网址、目录…')}
+                    value={search}
+                    onFocus={() => setShowRecent(true)}
+                    onBlur={() => {
+                      setShowRecent(false);
+                      commitRecentSearch();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitRecentSearch();
+                      if (e.key === 'Escape') setShowRecent(false);
+                    }}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  {showRecent && recentSearches.length > 0 && (
+                    <div className="card card-sub absolute left-0 top-full z-30 mt-1 w-64 max-w-[80vw] p-1 shadow-lg">
+                      <div className="px-2 py-1 text-[11px] text-[var(--text-3)]">{t('最近搜索')}</div>
+                      {recentSearches.slice(0, 6).map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          className="flex w-full items-center rounded px-2 py-1.5 text-left text-xs hover:bg-[var(--sub)]"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setSearch(q);
+                            setShowRecent(false);
+                            commitRecentSearch(q);
+                          }}
+                        >
+                          <span className="truncate">{q}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <select className="input !w-32 shrink-0 text-sm" value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} aria-label={t('按域名筛选')}>
                   <option value="">{t('全部域名')}</option>
                   {domains.map((d) => (
@@ -522,47 +852,44 @@ export function BookmarksPage() {
             </div>
 
             {selected.size > 0 && (
-              <div className="card card-sub sticky bottom-4 z-20">
-                <div className="card-body flex flex-wrap items-center gap-2 !py-3">
-                  <span className="text-sm font-medium">{t('已选 {v0} 条', { v0: selected.size })}</span>
-                  <select
-                    className="input !w-40 shrink-0 text-sm"
-                    value={moving?.to ?? ''}
-                    onChange={(e) => setMoving({ id: '', to: e.target.value })}
-                    aria-label={t('批量移动到')}
-                  >
-                    <option value="">{t('选择目标文件夹…')}</option>
-                    {folders.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.path}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="button" className="btn btn-sm" disabled={!moving?.to} onClick={batchMove}>
-                    {t('移动')}</button>
-                  <input
-                    className="input !w-28 shrink-0 text-sm"
-                    placeholder={t('标签名')}
-                    value={batchTag}
-                    onChange={(e) => setBatchTag(e.target.value)}
-                  />
-                  <button type="button" className="btn btn-sm" disabled={!batchTag.trim()} onClick={batchTagApply}>
-                    {t('打标签')}</button>
-                  <button type="button" className="btn btn-sm" onClick={batchMakeRule}>
-                    {t('生成规则')}</button>
-                  <button type="button" className="btn btn-sm btn-danger" onClick={batchDelete}>
-                    <Trash2 size={13} aria-hidden />
-                    {t('删除')}</button>
-                  <button type="button" className="btn btn-sm btn-ghost ml-auto" onClick={() => setSelected(new Set())}>
-                    {t('取消选择')}</button>
-                </div>
-              </div>
+              <BulkBar
+                count={selected.size}
+                onClear={() => setSelected(new Set())}
+                extra={
+                  <>
+                    <select
+                      className="input !w-40 shrink-0 text-sm"
+                      value={moving?.to ?? ''}
+                      onChange={(e) => setMoving({ id: '', to: e.target.value })}
+                      aria-label={t('批量移动到')}
+                    >
+                      <option value="">{t('选择目标文件夹…')}</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.path}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="input !w-28 shrink-0 text-sm"
+                      placeholder={t('标签名')}
+                      value={batchTag}
+                      onChange={(e) => setBatchTag(e.target.value)}
+                    />
+                  </>
+                }
+                actions={bulkActions}
+              />
             )}
 
             <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
               {list.length === 0 ? (
                 <div className="p-4">
-                  <EmptyState icon={Pencil} title={t('没有符合条件的书签')} />
+                  <EmptyState
+                    icon={Pencil}
+                    title={t('没有符合条件的书签')}
+                    action={{ label: t('清除筛选'), onClick: clearFilters }}
+                  />
                 </div>
               ) : (
                 <>
@@ -755,6 +1082,42 @@ export function BookmarksPage() {
           </div>
         </div>
       </ThreeState>
+
+      <Dialog open={bulkEditOpen} onClose={() => setBulkEditOpen(false)} label={t('批量编辑')}>
+        <div className="space-y-4 p-6">
+          <h2 className="text-base font-bold">{t('批量编辑')}</h2>
+          <p className="text-xs text-[var(--text-3)]">{t('已选 {v0} 条', { v0: selected.size })}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className="input !w-40 text-sm"
+              placeholder={t('标签名')}
+              value={batchTag}
+              onChange={(e) => setBatchTag(e.target.value)}
+            />
+            <button type="button" className="btn btn-primary btn-sm" disabled={!batchTag.trim() || !!batch} onClick={batchTagApply}>
+              {t('批量设置标签')}
+            </button>
+          </div>
+          <div className="border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setBulkEditOpen(false);
+                setSelected(new Set());
+                setRoute('url-clean');
+              }}
+            >
+              {t('批量替换网址')}
+            </button>
+          </div>
+          <div className="flex justify-end">
+            <button type="button" className="btn" onClick={() => setBulkEditOpen(false)}>
+              {t('取消')}
+            </button>
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog open={creating !== null} onClose={() => setCreating(null)} label={t('新建书签')}>
         {creating && (

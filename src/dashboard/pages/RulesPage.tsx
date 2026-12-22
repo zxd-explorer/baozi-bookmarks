@@ -52,6 +52,7 @@ export function RulesPage() {
   const error = useAppStore((s) => s.error);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const setRoute = useUiStore((s) => s.setRoute);
   const [matchType, setMatchType] = useState<MatchType>('domain');
   const [matchValue, setMatchValue] = useState('');
   const [tag, setTag] = useState('');
@@ -478,7 +479,7 @@ export function RulesPage() {
           }
         >
           {rules.length === 0 ? (
-            <EmptyState icon={Pencil} title={t('还没有规则')} />
+            <EmptyState icon={Pencil} title={t('还没有规则')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
           ) : (
             <div className="panel">
               {rules.map((r, i) => (

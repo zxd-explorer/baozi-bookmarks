@@ -25,16 +25,24 @@ export type MetaMap = Record<string, MetaEntry>;
 
 export interface Settings {
   ai: { baseUrl: string; apiKey: string; model: string; privacy: boolean; reasoningEffort?: 'low' | 'medium' | 'high' };
-  scan: { concurrency: number; timeout: number; checkIntranet: boolean; followRedirects: boolean };
-  ui: { onboarded: boolean; theme: 'system' | 'light' | 'dark'; displayMode: 'title' | 'title_domain' | 'title_url'; perfect100?: boolean; lang?: 'auto' | 'zh' | 'en' | 'es' | 'ja' };
+  scan: { concurrency: number; timeout: number; checkIntranet: boolean; followRedirects: boolean; excludedHosts?: string[] };
+  ui: {
+    onboarded: boolean;
+    theme: 'system' | 'light' | 'dark';
+    displayMode: 'title' | 'title_domain' | 'title_url';
+    perfect100?: boolean;
+    lang?: 'auto' | 'zh' | 'en' | 'es' | 'ja';
+    recentSearches?: string[];
+    recentRoutes?: string[];
+  };
   sync: boolean;
   customTags: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true, reasoningEffort: 'low' },
-  scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true },
-  ui: { onboarded: false, theme: 'system', displayMode: 'title_domain', perfect100: false, lang: 'auto' },
+  scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true, excludedHosts: [] },
+  ui: { onboarded: false, theme: 'system', displayMode: 'title_domain', perfect100: false, lang: 'auto', recentSearches: [], recentRoutes: [] },
   sync: false,
   customTags: [],
 };

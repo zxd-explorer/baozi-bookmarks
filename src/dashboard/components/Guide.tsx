@@ -24,12 +24,14 @@ export function Steps({ steps }: { steps: Step[] }) {
 }
 
 export function Section({
+  id,
   title,
   action,
   className,
   style,
   children,
 }: {
+  id?: string;
   title: string;
   action?: ReactNode;
   className?: string;
@@ -37,7 +39,7 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section className={`card ${className ?? ''}`} style={style}>
+    <section id={id} className={`card ${className ?? ''}`} style={style}>
       <div className="card-head flex-wrap">
         <h2 className="min-w-0 text-[15px] font-semibold">{title}</h2>
         {action && <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:shrink-0">{action}</div>}
