@@ -22,6 +22,7 @@ const FAQ = [
 
 export function GuidePage() {
   const setRoute = useUiStore((s) => s.setRoute);
+  const steps = STEPS.map((s) => ({ title: t(s.title), body: t(s.body) }));
   return (
     <div className="page">
       <PageHeader title={t('使用指南')} subtitle={t('五步上手，常见问题')}>
@@ -35,7 +36,7 @@ export function GuidePage() {
             <h2 className="text-[15px] font-semibold">{t('五步上手')}</h2>
           </div>
           <div className="card-body">
-            <Steps steps={STEPS} />
+            <Steps steps={steps} />
           </div>
         </section>
 
@@ -46,16 +47,16 @@ export function GuidePage() {
           <div className="card-body space-y-2">
             {FAQ.map((item) => (
               <details key={item.q} className="panel px-4 py-3">
-                <summary className="cursor-pointer text-sm font-medium">{item.q}</summary>
+                <summary className="cursor-pointer text-sm font-medium">{t(item.q)}</summary>
                 <p className="mt-2 text-sm text-[var(--text-2)]">
-                  {item.a}
+                  {t(item.a)}
                   {item.link && (
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost ml-2"
                       onClick={() => setRoute(item.link!.route)}
                     >
-                      {item.link.label}
+                      {t(item.link.label)}
                     </button>
                   )}
                 </p>
