@@ -638,7 +638,7 @@ export function ScanPage() {
                 {running && scan.currentUrl && (
                   <div className="mt-2 truncate text-xs text-[var(--text-3)]">{t('正在检查：')}{scan.currentUrl}</div>
                 )}
-                <div className="meta-sep mt-2 text-xs text-[var(--text-3)]">
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--text-3)]">
                   <span>{t('并发 {v0}', { v0: config.concurrency })}</span>
                   <span>{t('超时 {v0} 秒', { v0: Math.round(config.timeout / 1000) })}</span>
                   <span>{config.checkIntranet ? t('检查内网') : t('跳过内网')}</span>

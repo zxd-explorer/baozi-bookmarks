@@ -237,7 +237,7 @@ export function Overview() {
             <div className="progress mt-4">
               <span style={{ width: `${noBookmarks ? 0 : data.ov.score}%`, background: scoreColor }} />
             </div>
-            <div className="footer meta-sep text-xs text-[var(--text-3)]">
+            <div className="footer text-xs text-[var(--text-3)]">
               <span>{t('失效 {v0}', { v0: data.broken })}</span>
               <span>{t('重复 {v0}', { v0: data.dup })}</span>
               <span>{t('空文件夹 {v0}', { v0: data.empty })}</span>
@@ -273,7 +273,7 @@ export function Overview() {
                 <span className="flex items-center gap-2 text-sm font-semibold">
                   <ShieldCheck size={18} strokeWidth={1.75} aria-hidden />
                   {t('当前没有需要处理的书签')}</span>
-                <span className="meta-sep text-xs">
+                <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                   <span>{t('失效 0')}</span>
                   <span>{t('重复 0')}</span>
                   <span>{t('空文件夹 0')}</span>
