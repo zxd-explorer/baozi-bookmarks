@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Download, GripVertical, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { planRule, ruleMatchFromFilter, type RulePlanItem } from '../../core/rules';
+import { planRule, ruleMatchFromFilter, sanitizeRules, type RulePlanItem } from '../../core/rules';
 import { buildNlCommandPrompt, callChat, parseNlCommand, type NlCommand } from '../../core/ai/providers';
 import { findOrCreateFolderPath, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { moveBookmarksWithRecord, tagBookmarksWithRecord, deleteBookmarksWithRecord } from '../lib/ops';
@@ -175,16 +175,19 @@ export function RulesPage() {
 
   const importRules = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as Rule[];
-      if (!Array.isArray(data)) throw new Error('bad');
-      const valid = data.filter((r) => r && typeof r.id === 'string' && r.match && r.action);
+      const data: unknown = JSON.parse(await file.text());
+      const valid = sanitizeRules(data);
       if (valid.length === 0) throw new Error('empty');
       const merged = [...rules];
+      let added = 0;
       for (const r of valid) {
-        if (!merged.some((x) => x.id === r.id)) merged.push({ ...r, enabled: r.enabled !== false });
+        if (!merged.some((x) => x.id === r.id)) {
+          merged.push(r);
+          added++;
+        }
       }
       await setRules(merged);
-      pushToast(t('已导入 {v0} 条规则', { v0: valid.length }));
+      pushToast(t('已导入 {v0} 条规则', { v0: added }));
     } catch {
       pushToast(t('规则文件解析失败'));
     }

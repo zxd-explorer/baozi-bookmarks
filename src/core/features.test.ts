@@ -4,7 +4,7 @@ import { classifyError, classifyHttp, shouldSkipScan, statusLabel } from './scan
 import { applyTags, aiEligible, aiRequestHeaders, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, callChat, isAiConfigured, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
 import { addSnapshot, mergeMetaOnRestore } from './snapshots';
-import { matchRule, planAllRules, planRule, ruleMatchFromFilter } from './rules';
+import { matchRule, planAllRules, planRule, ruleMatchFromFilter, sanitizeRules } from './rules';
 import { createSmartFolder, evaluateSmartFolder } from './smart-folders';
 import { groupTimeline } from './timeline';
 import { computeHabits } from './habits';
@@ -343,6 +343,22 @@ describe('rules', () => {
     expect(planRule(rules[0], index).length).toBe(2);
     expect(matchRule(rules[2], index.bookmarks[0])).toBe(false);
     expect(planAllRules(rules, index).length).toBe(3);
+  });
+
+  it('sanitizes imported rules and drops malformed entries', () => {
+    const imported = sanitizeRules([
+      { id: 'r1', match: { domain: ' github.com ' }, action: { tag: ' code ', folder: '' }, enabled: false },
+      { id: '', match: { domain: 'a.com' }, action: { tag: 'x' } },
+      { id: 'r2', match: {}, action: { tag: 'x' } },
+      { id: 'r3', match: { keyword: 'k' }, action: {} },
+      { id: 'r4', match: 'bad', action: { tag: 'x' } },
+      { id: 'r5', match: { keyword: 'k' }, action: { folder: ' f ' }, extra: true },
+      { id: 'r5', match: { keyword: 'dup' }, action: { tag: 'y' } },
+    ]);
+    expect(imported).toEqual([
+      { id: 'r1', match: { domain: 'github.com' }, action: { tag: 'code' }, enabled: false },
+      { id: 'r5', match: { keyword: 'k' }, action: { folder: 'f' }, enabled: true },
+    ]);
   });
 
   it('converts NL filters to rule matches without dropping conditions', () => {
