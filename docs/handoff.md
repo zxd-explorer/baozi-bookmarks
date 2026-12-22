@@ -16,10 +16,10 @@
 - 本轮 bug 修复全部完成（P0/P1/P2 + 低风险 + 修复中记录的问题），详见 `../CHANGELOG.md` 的 `0.5.2` 与下方「最近 10 条记录」。
 - **接续先看**：`docs/handoff.md`（本文件）→ `docs/contracts.md`（唯一行为契约）→ `docs/architecture.md`；改动前先跑 `npm test`，改行为同步 contracts/handoff/CHANGELOG 与版本号。
 - 版本号规则（`AGENTS.md`）：`0.0.0`，加功能第二个数字 +1，修 bug 第三个数字 +1。
-- 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1129 条词典）。
-- `npm test` 16 文件 / 139 项通过，`npm run typecheck`、`npm run build` 通过；构建产物 JS 约 183KB gzip + CSS 约 10.5KB gzip（预算 < 300KB）。
+- 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1214 条词典）。
+- `npm test` 20 文件 / 171 项通过，`npm run typecheck`、`npm run build` 通过；构建产物 JS 约 187KB gzip + CSS 约 10.5KB gzip（预算 < 300KB）。
 - `0.5.0` 新增：侧栏徽标 `title`/`aria-label`；>20k 书签增量索引（`core/incremental.ts`）；拼音首字母搜索（`core/pinyin.ts`）与 >20k 字符倒排候选（`core/search.ts`）；optional `webRequest` 捕获真实跳转链（`lib/redirect-chain.ts` + `core/redirects.ts`，ScanPage 展示）；AI 上下文包 Markdown/JSON 导出（`core/ai-context.ts` + 导入导出页）；移动端 390px 18 页走查修复（`.tab-strip` 不折行滚动、`Ctrl K` 移动端隐藏、全部书签文件夹区限高 38vh）。
-- 隐私政策 URL 已填进 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），隐私页同步为 2026-12-22 / 版本 0.5.2。
+- 隐私政策 URL 已填进 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），隐私页与 `release/privacy-site/index.html` 同步为 2026-12-22 / 版本 0.10.0。
 - `0.5.2` 修复批次：状态筛选国际化、Guide/预设/时间线/报告等 i18n、ignored 重复书签与安全清理、扫描忽略 op/audit、全局扫描结果回写、书签筛选清选择、重复清理最长标题、导入撤销删新建目录、标签 customTags 撤销与 AI 预览 op、切换服务商清 API Key、规则保存/导入校验、恢复点按 id 校准保留日期、跳转链重入/竞态、AI 内网 URL 硬过滤、分类总数 30、同步首次开启本地 seed、Onboarding aria-label。
 - `0.5.1` 移动端/样式优化：顶栏移动端改两行 grid（143→101px，桌面保持 65px）；`page-actions` 移动端整行均分；`Section` 标题/操作区可折行；修复重复书签卡片头 badge 与删除按钮重叠、条目元信息折行、恢复与撤销快照书签数截断；移动端卡片内边距/间距收紧；扫描统计末项跨列；侧栏底部按钮加大触控高度；390px 18 页走查无溢出（320/360/768/1280 同步通过）。
 - 核心基准 0.5.0 重跑 10k：`flattenTree` 103ms、`computeTaskCounts` 7.5ms、`computeOverviewData` 3.2ms、`searchText` 8.1ms（20k 走倒排 6.3ms / 50k 13.2ms）、`planUrlCleanup` 49.1ms、`groupTimeline` 4.8ms、`computeHabits` 15.6ms、`buildReport` 7.0ms；20k flatten 188ms；UI 10k 历史基准切页 66–173ms、堆 6–7MB（最近未重跑）。
@@ -109,7 +109,76 @@
 - `0.6.x`：触屏拖拽替代、云端短码（可选）。
 - Firefox 构建与真机验证：**用户要求暂停**，等用户明确确认后再做。
 
+## 待执行：UX 规格阶段 2 / 阶段 3（阶段 1 已完成，见 0.10.0）
+
+> 阶段 1（B1/A1/D1/D2/E1/C1）已落地并推送（0.10.0）。以下是原规格中尚未执行的阶段 2、3；每项按「改哪里 / 怎么改 / 验收」执行。执行时沿用统一约定：新增 UI 文案走 `t()`/四语词典、纯逻辑放 `core/*.ts` 配 `*.test.ts`、副作用放 `dashboard/lib/*.ts` 配测试、破坏性操作 `askConfirm + snapshotBeforeChange + op + audit`、存储键 `baozi.` 前缀、不加依赖/动画库、动效需 reduced-motion、改行为同步 contracts/architecture/handoff/CHANGELOG、每项完成后 `npm test` + `npm run typecheck` + `npm run build`（改页面结构跑 headless 冒烟）。版本号：加功能第二位 +1。
+
+### 阶段 2（互相独立，可并行）
+
+- **B2 筛选/搜索/文件夹进 URL**
+  - 改哪里：新增 `core/bookmark-query.ts` + 测试；`store/ui.ts` 的 `parseRoute`/`toHash` 扩展；`BookmarksPage.tsx`。
+  - 怎么改：`parseRoute` 仍返回 `Route`（现有测试不能破），新增 `parseBookmarkQuery(hash)` / `buildBookmarkHash(p)`（纯函数可测）；BookmarksPage 挂载时读 query 初始化 `folderId/search/domain/tag/status`；变更时 `history.replaceState(null,'',buildBookmarkHash(state))`（不触发 hashchange 跳路由）；监听 `popstate`/`hashchange` 还原；刷新后状态保持。
+  - 测试：`bookmark-query.test.ts` 往返、encode/decode、缺省/非法值。
+- **C2 选中后统一悬浮操作栏**
+  - 改哪里：新增 `components/BulkBar.tsx`；`BookmarksPage.tsx`、`ScanPage.tsx` 接入；`index.css`。
+  - 怎么改：props `{ count, actions: { label, icon?, onClick, danger?, disabled? }[], onClear }`，`position: sticky; bottom: 0`（避免与 toast 的 fixed bottom-5 重叠）；按钮显示计数（删除所选 N / 移动 N / 打标签 N / 编辑 N / 取消选择）；BookmarksPage 现有顶部批量操作接入；ScanPage 按选中项分组给动作（dead：删除/重扫/忽略/编辑；redirected：更新/忽略/编辑；needs-review：重扫/忽略/编辑）；无选中不渲染；切换筛选/分页清空选中（现有逻辑保持）。
+  - 测试：纯 helper `bulkActionsFor(group, count)`（可放 `core/bulk-actions.ts` 或 `lib`）+ 测试；无 React 测试基建不强求组件测试。
+- **C5 扫描抽查最久未查 + 排除域名**
+  - 改哪里：新增 `core/scan-select.ts` + 测试；`Settings.scan` 加 `excludedHosts?: string[]`（默认 `[]`，同步 `DEFAULT_SETTINGS`/`store/app.ts` 合并与 sync 分支）；`SettingsPage.tsx` 扫描区 textarea；`ScanPage.tsx` 按钮；`beginScan`/`lib/scan-start.ts` 过滤。
+  - 怎么改：`selectStaleBookmarks(index, meta, limit, excludedHosts)`：跳过 ignored、排除 host（等于或 `.` 结尾匹配子域）、按 `check.checkedAt ?? 0` 升序取前 limit；设置页 textarea 一行一个域名（trim/去空/小写/去重）；扫描页按钮「抽查最久没查的 50 条」；全量扫描也跳过 excluded，页面提示「已跳过 N 个域名」。
+  - 测试：`scan-select.test.ts`（无 check 优先、排序、排除、忽略、limit）。
+- **D3 确认框信息增强**
+  - 改哪里：`store/ui.ts` 的 `ConfirmState`/`askConfirm`；`components/ConfirmDialog.tsx`；调用点 Folders.archiveBar / Folders.mergeGroup / Duplicates 单组清理 / ScanPage 批量删除与更新 / Overview.safeClean / UrlCleanPage 批量替换。
+  - 怎么改：`askConfirm(text, onOk, danger?, opts?: { bullets?: string[]; sample?: string[]; select?: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void } })`；ConfirmDialog 渲染 bullets（会做什么/影响什么）、sample（前 3 条等宽截断，可 hover title）、select（可改目标文件夹）；archiveBar 改为先让用户选目标根目录（默认「其他书签」），文案给路径 + 前 3 条标题。
+- **D4 恢复点命名 / 导出导入 / 恢复前预览差异**
+  - 改哪里：`core/snapshots.ts` 加纯函数 + 测试；恢复点 UI 在 `Transfer.tsx`（原 SafetyPage 已合并进「备份与恢复」页）；`lib/download.ts`；i18n。
+  - 怎么改：`renameSnapshot(list, id, summary)`、`exportSnapshot(snap): string`（`format:'baozi-snapshot', version:1`）、`parseSnapshot(text): Snapshot`（校验 id/tree 数组，失败抛错）、`diffSnapshot(snap, index, meta): { added, removed, changed, metaChanged }`；每行加重命名（行内 input 或 prompt 弹窗）/ 导出（`downloadText(t('包子书签恢复点.json'), exportSnapshot(s), 'application/json')`）；页头加「导入恢复点」（file input → parseSnapshot → addSnapshot，超 10 份按现有规则截断并提示）；恢复前确认框显示 diffSnapshot 结果（当前 N 条 → 快照 M 条，将新增 x / 删除 y）；旧快照无 summary key 用 `t(s.summary)` 回退原文（已有）。
+  - 测试：往返、损坏 JSON、超 10 截断。
+- **E2 扫描预计剩余时间**
+  - 改哪里：`core/scan-eta.ts`（纯 `formatEta(done, total, elapsedMs)`）+ 测试；`store/scan.ts`；`ScanPage.tsx` 进度区。
+  - 怎么改：store 记录 `startedAt`/`elapsedMs`（暂停累计不清零）；done>0 时显示 `t('预计剩余 {v0}', { v0: '2分10秒' })`（纯函数按秒/分格式化），完成后不显示。
+- **E3 批量任务统一进度 + 可取消**
+  - 改哪里：新增 `dashboard/lib/batch.ts` + `batch.test.ts`；新增 `components/BatchProgress.tsx`；接入 BookmarksPage（批量删除/移动/打标签）、ScanPage（删除/更新）、Duplicates、Folders（flatten/合并）、TagsPage（批量）、Overview.safeClean。
+  - 怎么改：`runBatch(items, { concurrency?, worker, onProgress, signal })`：可取消、按 100ms 节流进度、取消后已处理项照常记录 op（不丢已做部分）；`BatchProgress { done, total, label, onCancel }` 复用 ProgressBar，取消按钮调 controller；取消后 toast「已取消，完成 {done}/{total}，可撤销」；`lib/ops.ts` 现有逐个调用循环不删，只在外层包 `runBatch`。
+  - 测试：`batch.test.ts` 进度单调、取消停止、并发有序收集。
+
+### 阶段 3
+
+- **A2 整理向导**
+  - 改哪里：`core/tasks.ts` 新增 `buildCleanupSteps(index, meta): CleanupStep[]`；`Overview.tsx` 现有 `allSteps`/`mini-steps` 区域替换；`next-step.test.ts` 加 steps 测试。
+  - 怎么改：步骤顺序 ① 扫描链接 ② 清理重复 ③ 清空/单条文件夹 ④ 顶层收起 ⑤ 深层扁平 ⑥ 打标签；每步 `{ id, title, reason, count, done, route, canRunInline }`；`canRunInline` 复用已有执行函数（安全清理、顶层收起、重复清理），否则按钮「去处理」跳转；每步 0 条显示已完成态；跳转自动带筛选/聚焦（用 B1 的 `setFocus`）。
+- **A3 每条建议带理由**
+  - 改哪里：`next-step.ts`/`buildCleanupSteps` 的 `reason` 字段；各页确认框文案（配合 D3）；i18n 四语。
+  - 怎么改：理由一句话说明「为什么」和「不做的后果」（如「顶层书签太多，收起后按分类更好找」）；不改数据结构。
+- **B3 面包屑 + 返回上一级 + 搜索历史**
+  - 改哪里：`BookmarksPage.tsx` 顶部文件夹区；`Settings.ui.recentSearches?: string[]`；`store/app.ts` 合并与默认值；`CommandPalette.tsx`；i18n。
+  - 怎么改：选中文件夹时显示 `全部书签 / 开发 / 前端` 可点面包屑 + 「返回上一级」（`foldersById` 的 parentId 到 depth 0 或 `FlatFolder.path` split）；非空搜索提交/离开写入 `settings.ui.recentSearches`（去重、最多 10）；搜索框下拉或空结果显示最近 6 条，点选即搜；`core/recent.ts` `pushRecent(list, id, max)` 纯函数 + 测试；`store/app.test.ts` 合并新字段。
+- **B4 命令面板最近项置顶**
+  - 改哪里：`Settings.ui.recentRoutes?: string[]`（最多 5）；`CommandPalette.tsx`。
+  - 怎么改：`setRoute` 时记入（`store/ui.ts` 或 App effect，避免在 store 里引 app store 循环依赖）；空输入时先列「最近」再列全部页面；复用 `core/recent.ts` `pushRecent` 并测。
+- **C3 右键菜单 + 图标弹窗（单独 commit；新增权限）**
+  - 改哪里：`public/manifest.json`（permissions 加 `contextMenus`；`action.default_popup: "popup.html"`）；`src/background.ts`（onInstalled 注册菜单；contextMenus.onClicked 打开/聚焦 dashboard 带参数）；`vite.config.ts` 多入口加 `popup: 'popup.html'`；新建 `popup.html` + `src/popup/main.tsx` + `src/popup/Popup.tsx`；`core/hash.ts` 或复用 B2 `buildHash`；权限文案同步 5 处（listing 中英西日、partner-center 中英、privacy md/html 三语）。
+  - 怎么改：右键书签菜单「用包子书签整理打开」→ `#/bookmarks?focus=<bookmarkId>`；右键文件夹 → `#/folders?focus=<folderId>`；右键页面（可选）→ `#/bookmarks?q=<url>`；popup 轻量读 `chrome.bookmarks` + `chrome.storage.local`（不加载整个 app store）：显示「失效 / 重复 / 空文件夹 / 顶层超标」四个数字（复用 `computeTaskCounts` + `barTopLevelCount`，用 `flattenTree` 构建轻量索引），按钮「打开整理」「开始扫描（跳 scan）」「创建恢复点（同 takeSnapshotNow 逻辑）」；popup 用 `t()`，语言取 `settings.ui.lang ?? 'auto'` + `navigator.language`（`resolveLang`/`setLang`）。
+  - 测试：`smoke.test.ts` 断言 `manifest.permissions` 含 `contextMenus`；`core/hash.test.ts`；build 产物必须含 `popup.html` 与 `popup-*.js`。
+- **C4 所有列表统一行内编辑 + 批量编辑**
+  - 改哪里：`Duplicates.tsx`、`UrlCleanPage.tsx` 行内加「编辑」（标题/URL，参照 BookmarksPage 现有 editing 块）；`BookmarksPage.tsx` BulkBar 加「批量编辑」入口（批量设置标签 / 批量替换 URL，后者跳 C1）。
+  - 怎么改：编辑保存用 `updateBookmarkWithRecord` + op + audit；URL 变更走 `updateBookmarkUrlWithRecord`（清旧 check）；输入校验 `parseHttpUrl`，无效 toast；验收：重复页/网址优化页每行有编辑，保存后 toast 可撤销。
+- **F1 本次整理摘要 + 报告导出**
+  - 改哪里：`core/run-summary.ts`（`buildRunSummary(before, after, ops)`）+ 测试；`store/ui.ts` 加 `lastRun?: RunSummary`；`Overview.tsx` 顶部（A1 卡片下方）可关闭摘要条。
+  - 怎么改：`Overview.safeClean` 成功后计算 `computeOverviewData` before/after → `{ deleted, updated, folders, scoreBefore, scoreAfter }` 写入 `lastRun`；摘要条显示「本次：清理 N 条 / 整理度 +X」+ 按钮「导出报告」（复用 `buildMarkdownReport` + `downloadText`）+ 关闭按钮（dismiss 清空）。
+- **F2 空状态带下一步动作**
+  - 改哪里：`components/EmptyState.tsx` 加可选 `action?: { label: string; onClick: () => void }`；调用点 ScanPage（还没有需要处理的链接 → 去总览/扫描）、Duplicates、Folders、TagsPage、Timeline、BookmarksPage 等空状态。
+  - 怎么改：只加按钮不改布局；沿用 `.btn btn-sm`。
+
+### 阶段 1 已完成的实现备忘（便于后续复用）
+- `ui.focus`（`FocusTarget`：scan-group / bookmark / folder / dup-group，页面消费后 `setFocus(null)`；`folder` 的 `__bar__` 指文件夹页「批量收起」区）；`.row-highlight` 1.2s 淡出，reduced-motion 静态描边。
+- `core/next-step.ts` `pickNextStep` + Overview 下一步卡；`lib/scan-start.ts` `startFullScan`（顶栏与总览共用）。
+- Toast 计时在 `Toast.tsx`（`pushToast` 只入队，不再 setTimeout）；`toastDuration`（action 8000 / 普通 3200）；`ToastItem.hint`；`lib/undo-many.ts` `undoAll`。
+- `core/scan-diff.ts` + `store/scan.before/lastDiff/lastDiffIds` + ScanPage 摘要卡（删除/更新/忽略/查看详情）。
+- `core/url-replace.ts` + `lib/ops.updateBookmarkUrlWithRecord` / `clearCheckForUrlChange` + UrlCleanPage 批量替换区块。
+
 ## 未完成（集中，给下一个 session）
+- **UX 规格阶段 2 / 阶段 3**：见上方「待执行」清单（阶段 1 已完成并推送，0.10.0）。
 - **用户手工验收**：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML、拖拽移动、撤销/恢复、离线分享码生成/解析/导入；未验收前不要打 tag。
 - **正式发版**：验收后打 `v0.10.0` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；隐私政策 URL 已写入 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），商店后台还需手动填写同一 URL，并同步隐私站版本 chip（`release/privacy-site/` 嵌套仓，不在主仓提交）。
 - **Firefox（暂停）**：用户明确要求暂不做，等确认后再做；脚本 `npm run build:firefox` 保留未动。
