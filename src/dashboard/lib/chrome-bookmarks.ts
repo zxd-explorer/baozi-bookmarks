@@ -23,8 +23,8 @@ export async function createBookmark(parentId: string, title: string, url: strin
   return node.id;
 }
 
-export async function createFolder(parentId: string, title: string): Promise<string> {
-  const node = await chrome.bookmarks.create({ parentId, title });
+export async function createFolder(parentId: string, title: string, index?: number): Promise<string> {
+  const node = await chrome.bookmarks.create({ parentId, title, index });
   return node.id;
 }
 
