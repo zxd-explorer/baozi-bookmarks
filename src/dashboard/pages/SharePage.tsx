@@ -2,7 +2,7 @@ import { t } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { previewImport, serializeBookmarkListHtml } from '../../core/importexport';
+import { serializeBookmarkListHtml } from '../../core/importexport';
 import { urlKey } from '../../core/url';
 import {
   buildShareText,
@@ -32,14 +32,17 @@ export function SharePage() {
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
-  const [onlyNew, setOnlyNew] = useState(true);
   const [scopeValue, setScopeValue] = useState('all');
   const [shareOutput, setShareOutput] = useState<string | null>(null);
   const [shareInput, setShareInput] = useState('');
   const [shareItems, setShareItems] = useState<ShareItem[] | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [dest, setDest] = useState('__new__');
+  const [withTags, setWithTags] = useState(true);
 
   const scope = useMemo(() => parseScope(scopeValue), [scopeValue]);
   const scopeResult = useMemo(() => collectShareItems(index, meta, scope), [index, meta, scope]);
+  const existingKeys = useMemo(() => new Set(index.bookmarks.map((b) => b.urlKey).filter(Boolean)), [index]);
   const tags = useMemo(() => {
     const set = new Set<string>();
     for (const entry of Object.values(meta)) for (const tag of entry.tags ?? []) set.add(tag);
@@ -47,10 +50,19 @@ export function SharePage() {
   }, [meta]);
   const folders = useMemo(() => [...index.folders].sort((a, b) => a.path.localeCompare(b.path)), [index]);
 
-  const sharePreview = useMemo(
-    () => (shareItems ? previewImport(shareItems.map((it) => ({ title: it.title, url: it.url })), index) : null),
-    [shareItems, index],
+  const existingCount = useMemo(
+    () => (shareItems ? shareItems.filter((it) => { const k = urlKey(it.url); return k !== null && existingKeys.has(k); }).length : 0),
+    [shareItems, existingKeys],
   );
+  const newSelected = useMemo(() => {
+    if (!shareItems) return 0;
+    let n = 0;
+    for (const i of selected) {
+      const k = urlKey(shareItems[i].url);
+      if (!k || !existingKeys.has(k)) n++;
+    }
+    return n;
+  }, [shareItems, selected, existingKeys]);
 
   const currentItems = () => {
     if (scopeResult.items.length === 0) {
@@ -98,52 +110,78 @@ export function SharePage() {
     try {
       const items = await decodeShareInput(shareInput);
       setShareItems(items);
+      const def = new Set<number>();
+      items.forEach((it, i) => {
+        const k = urlKey(it.url);
+        if (!k || !existingKeys.has(k)) def.add(i);
+      });
+      setSelected(def);
       pushToast(t('解析出 {v0} 条书签', { v0: items.length }));
     } catch {
       setShareItems(null);
+      setSelected(new Set());
       pushToast(t('分享码或文本清单无效'));
     }
   };
 
+  const toggleSel = (i: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+  };
+
+  const selectAll = () => {
+    if (shareItems) setSelected(new Set(shareItems.map((_, i) => i)));
+  };
+
+  const selectNewOnly = () => {
+    if (!shareItems) return;
+    const next = new Set<number>();
+    shareItems.forEach((it, i) => {
+      const k = urlKey(it.url);
+      if (!k || !existingKeys.has(k)) next.add(i);
+    });
+    setSelected(next);
+  };
+
   const doShareImport = () => {
-    if (!shareItems || !sharePreview) return;
-    const targetCount = onlyNew ? sharePreview.newCount : sharePreview.total;
-    if (targetCount === 0) {
-      pushToast(t('没有需要导入的书签'));
+    if (!shareItems) return;
+    const targets = shareItems.filter((_, i) => selected.has(i));
+    if (targets.length === 0) {
+      pushToast(t('请选择要导入的书签'));
       return;
     }
-    askConfirm(t('导入分享码 {v0} 个书签到「导入的书签」？导入前会自动创建恢复点。', { v0: targetCount }), () => {
+    const destLabel = dest === '__new__' ? t('新建文件夹「导入的书签」') : (index.foldersById.get(dest)?.path ?? '');
+    askConfirm(t('导入 {v0} 个书签到「{v1}」？导入前会自动创建恢复点。', { v0: targets.length, v1: destLabel }), () => {
       void (async () => {
         await snapshotBeforeChange('导入书签前');
-        const existingKeys = new Set(index.bookmarks.map((b) => b.urlKey).filter(Boolean));
-        const planned: ShareItem[] = [];
-        for (const item of shareItems) {
-          const key = urlKey(item.url);
-          if (onlyNew && key && existingKeys.has(key)) continue;
-          if (key) existingKeys.add(key);
-          planned.push(item);
-        }
-        if (planned.length === 0) {
-          pushToast(t('没有需要导入的书签'));
-          return;
-        }
         const barId = await firstRootFolderId();
         const affected: { bookmarkId?: string; folderId?: string; before: unknown; after: unknown }[] = [];
-        const rootName = t('导入的书签');
-        let rootFolder = await findChildFolder(barId, rootName);
-        if (!rootFolder) {
-          rootFolder = await createFolder(barId, rootName);
-          affected.push({ folderId: rootFolder, before: { parentId: barId, title: rootName, isFolder: true }, after: null });
+        let rootFolder: string;
+        if (dest === '__new__') {
+          const rootName = t('导入的书签');
+          const found = await findChildFolder(barId, rootName);
+          if (found) {
+            rootFolder = found;
+          } else {
+            rootFolder = await createFolder(barId, rootName);
+            affected.push({ folderId: rootFolder, before: { parentId: barId, title: rootName, isFolder: true }, after: null });
+          }
+        } else {
+          rootFolder = dest;
         }
         const merged = { ...meta };
         const tagAffected: { before: { urlKey: string; tags: string[] }; after: { urlKey: string; tags: string[] } }[] = [];
         let imported = 0;
-        for (const item of planned) {
+        for (const item of targets) {
           const id = await createBookmark(rootFolder, item.title, item.url);
           imported++;
           affected.push({ bookmarkId: id, before: null, after: { url: item.url, title: item.title } });
           const key = urlKey(item.url);
-          if (!key || item.tags.length === 0) continue;
+          if (!withTags || !key || item.tags.length === 0) continue;
           const before = merged[key]?.tags ?? [];
           const after = [...new Set([...before, ...item.tags])];
           if (after.length === before.length) continue;
@@ -171,6 +209,7 @@ export function SharePage() {
         await pushAudit({ at: Date.now(), action: 'import', count: imported, summary: rec.summary });
         await reload();
         setShareItems(null);
+        setSelected(new Set());
         setShareInput('');
         pushToast(t('已导入分享码 {v0} 个书签', { v0: imported }));
       })();
@@ -253,23 +292,84 @@ export function SharePage() {
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn btn-sm" disabled={!shareInput.trim()} onClick={() => void doParseShareCode()}>
                 {t('解析分享码')}</button>
-              {sharePreview && (
-                <>
-                  <label className="flex items-center gap-1.5 text-xs">
-                    <input type="checkbox" className="accent-[var(--accent)]" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
-                    {t('只导入没有的')}</label>
+              {shareItems && (
+                <span className="text-xs text-[var(--text-3)]">
+                  {t('共 {v0} 条，已存在 {v1} 条', { v0: shareItems.length, v1: existingCount })}</span>
+              )}
+            </div>
+            {shareItems && (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className="btn btn-sm" onClick={selectAll}>
+                    {t('全选')}</button>
+                  <button type="button" className="btn btn-sm" onClick={selectNewOnly}>
+                    {t('只选新增')}</button>
+                  <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>
+                    {t('取消全选')}</button>
+                </div>
+                <div className="panel max-h-64 overflow-y-auto">
+                  {shareItems.slice(0, 200).map((it, i) => {
+                    const key = urlKey(it.url);
+                    const exists = key !== null && existingKeys.has(key);
+                    return (
+                      <label key={i} className="row cursor-pointer !py-2">
+                        <input
+                          type="checkbox"
+                          className="accent-[var(--accent)]"
+                          checked={selected.has(i)}
+                          onChange={() => toggleSel(i)}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm">{it.title || it.url}</span>
+                          <span className="block truncate text-xs text-[var(--text-3)]">
+                            {it.url}{it.tags.length > 0 ? ` · ${it.tags.join(' / ')}` : ''}
+                          </span>
+                        </span>
+                        <span className={`badge shrink-0 ${exists ? 'badge-accent' : 'badge-ok'}`}>
+                          {exists ? t('已存在') : t('新增')}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {shareItems.length > 200 && (
                   <span className="text-xs text-[var(--text-3)]">
-                    {t('共 {v0} 条，已存在 {v1} 条', { v0: sharePreview.total, v1: sharePreview.existing })}</span>
+                    {t('仅显示前 {v0} 条，共 {v1} 条', { v0: 200, v1: shareItems.length })}</span>
+                )}
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <label className="flex items-center gap-2">
+                    <span className="text-[var(--text-3)]">{t('导入位置')}</span>
+                    <select className="input !w-auto max-w-72 text-sm" value={dest} onChange={(e) => setDest(e.target.value)}>
+                      <option value="__new__">{t('新建文件夹「导入的书签」')}</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.path}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <input type="checkbox" className="accent-[var(--accent)]" checked={withTags} onChange={(e) => setWithTags(e.target.checked)} />
+                    {t('同时导入标签')}
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-[var(--text-3)]">
+                    {t('已选 {v0} 条（新增 {v1}，已存在 {v2}）', {
+                      v0: selected.size,
+                      v1: newSelected,
+                      v2: selected.size - newSelected,
+                    })}
+                  </span>
                   <button
                     type="button"
                     className="btn btn-sm btn-primary ml-auto"
-                    disabled={(onlyNew ? sharePreview.newCount : sharePreview.total) === 0}
+                    disabled={selected.size === 0}
                     onClick={doShareImport}
                   >
-                    {t('导入 {v0} 条', { v0: onlyNew ? sharePreview.newCount : sharePreview.total })}</button>
-                </>
-              )}
-            </div>
+                    {t('导入 {v0} 条', { v0: selected.size })}</button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
