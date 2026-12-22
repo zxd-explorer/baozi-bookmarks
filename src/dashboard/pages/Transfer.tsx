@@ -12,7 +12,7 @@ import { buildChangeListMarkdown, buildExportDiff, detectImportSource, summarize
 import { countDuplicateExtras } from '../../core/dedupe';
 import { findEmptyFolders } from '../../core/folder';
 import { downloadText } from '../lib/download';
-import { createBookmark, createFolder, findOrCreateFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
+import { createBookmark, createFolder, findChildFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { PageHeader } from '../components/PageHeader';
 import { Section, Steps } from '../components/Guide';
@@ -85,25 +85,37 @@ export function Transfer() {
           return;
         }
         const barId = await firstRootFolderId();
-        const affected: { bookmarkId?: string; before: unknown; after: unknown }[] = [];
+        const affected: { bookmarkId?: string; folderId?: string; before: unknown; after: unknown }[] = [];
         const folderIds = new Map<string, string>();
-        let rootFolder: string | null = null;
+        const rootName = t('导入的书签');
+        let rootFolder = await findChildFolder(barId, rootName);
+        if (!rootFolder) {
+          rootFolder = await createFolder(barId, rootName);
+          affected.push({ folderId: rootFolder, before: { parentId: barId, title: rootName, isFolder: true }, after: null });
+        }
+        let importedBookmarks = 0;
         let doneCount = 0;
         let lastReport = 0;
         setImportProgress({ done: 0, total: planned.length });
         for (const item of planned) {
-          if (!rootFolder) rootFolder = await findOrCreateFolder(barId, t('导入的书签'));
           let parentId = rootFolder;
           for (let i = 0; i < item.folders.length; i++) {
             const key = JSON.stringify(item.folders.slice(0, i + 1));
             let folderId = folderIds.get(key);
             if (!folderId) {
-              folderId = await createFolder(parentId, item.folders[i]);
+              const createdParentId = parentId;
+              folderId = await createFolder(createdParentId, item.folders[i]);
               folderIds.set(key, folderId);
+              affected.push({
+                folderId,
+                before: { parentId: createdParentId, title: item.folders[i], isFolder: true },
+                after: null,
+              });
             }
             parentId = folderId;
           }
           const id = await createBookmark(parentId, item.title, item.url);
+          importedBookmarks++;
           doneCount++;
           const now = Date.now();
           if (doneCount === planned.length || now - lastReport >= 100) {
@@ -116,16 +128,16 @@ export function Transfer() {
           id: newOpId(),
           at: Date.now(),
           action: 'import' as const,
-          summary: t('导入 {v0} 个书签', { v0: affected.length }),
+          summary: t('导入 {v0} 个书签', { v0: importedBookmarks }),
           affected,
         };
         await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'import', count: affected.length, summary: rec.summary });
+        await pushAudit({ at: Date.now(), action: 'import', count: importedBookmarks, summary: rec.summary });
         await reload();
         setParsed(null);
         setSource(null);
         setImportProgress(null);
-        pushToast(t('已导入 {v0} 个书签', { v0: affected.length }));
+        pushToast(t('已导入 {v0} 个书签', { v0: importedBookmarks }));
       })();
     });
   };

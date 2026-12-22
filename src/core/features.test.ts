@@ -12,6 +12,7 @@ import { buildMarkdownReport } from './report';
 import { findDormant, findStaleBookmarks } from './dormant';
 import { barTopLevelCount, isBarPolluted } from './pollute';
 import { planFlatten } from './flatten';
+import { summarizeChanges } from './changes';
 import { flattenTree } from './tree';
 import { setLang } from './i18n';
 import type { Rule, Snapshot, TreeNode } from './types';
@@ -424,6 +425,25 @@ describe('dormant, pollute, flatten', () => {
     expect(moves.length).toBe(1);
     expect(moves[0].bookmark.id).toBe('200');
     expect(moves[0].tag).toBe('前端');
+  });
+});
+
+describe('change summary', () => {
+  it('counts only bookmarks in import ops', () => {
+    const summary = summarizeChanges([
+      {
+        id: 'i1',
+        at: 1,
+        action: 'import',
+        summary: 'import',
+        affected: [
+          { folderId: 'root', before: null, after: null },
+          { bookmarkId: 'b1', before: null, after: null },
+          { bookmarkId: 'b2', before: null, after: null },
+        ],
+      },
+    ]);
+    expect(summary.imports).toBe(2);
   });
 });
 

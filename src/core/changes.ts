@@ -35,7 +35,7 @@ export function summarizeChanges(ops: OpRecord[]): ChangeSummary {
     } else if (op.action === 'move') summary.movedBookmarks += op.affected.length;
     else if (op.action === 'update' || op.action === 'rename') summary.updatedBookmarks += op.affected.length;
     else if (op.action === 'tag') summary.taggedBookmarks += op.affected.length;
-    else if (op.action === 'import') summary.imports += op.affected.length;
+    else if (op.action === 'import') summary.imports += op.affected.filter((item) => item.bookmarkId).length;
   }
   return summary;
 }

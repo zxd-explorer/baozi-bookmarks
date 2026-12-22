@@ -214,6 +214,10 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResu
         await removeBookmark(item.bookmarkId).catch(() => {});
       }
     }
+    const createdFolders = rec.affected.filter((item) => item.folderId);
+    for (let i = createdFolders.length - 1; i >= 0; i--) {
+      await removeFolderTree(createdFolders[i].folderId!).catch(() => {});
+    }
   } else if (rec.action === 'create') {
     for (const item of rec.affected) {
       if (item.bookmarkId) await removeBookmark(item.bookmarkId).catch(() => {});
