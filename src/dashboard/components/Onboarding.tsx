@@ -188,7 +188,7 @@ export function Onboarding() {
                   type="button"
                   role="tab"
                   aria-selected={i === step}
-                  aria-label={t('第 {v0} 步：{v1}', { v0: i + 1, v1: s.eyebrow })}
+                  aria-label={t('第 {v0} 步：{v1}', { v0: i + 1, v1: t(s.eyebrow) })}
                   onClick={() => setStep(i)}
                   className={`onboard-dot-btn ${i === step ? 'onboard-dot-btn-active' : ''}`}
                 />
