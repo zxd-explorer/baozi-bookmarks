@@ -65,7 +65,8 @@ export function aiEligible<T extends { url: string }>(items: T[]): T[] {
 
 function formatItems(items: { url: string; title: string }[], privacy: boolean): string {
   return items
-    .map((it, i) => `${i + 1}. ${it.title} | ${aiSafeUrl(it.url, privacy) ?? redactUrl(it.url)}`)
+    .filter((it) => !isIntranet(it.url))
+    .map((it, i) => `${i + 1}. ${it.title} | ${aiSafeUrl(it.url, privacy) ?? ''}`)
     .join('\n');
 }
 

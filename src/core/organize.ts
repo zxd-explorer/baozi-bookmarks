@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { aiEligible, aiSafeUrl, extractJson, redactUrl } from './ai/providers';
+import { aiEligible, aiSafeUrl, extractJson } from './ai/providers';
 import type { FlatBookmark } from './types';
 
 export interface TaxonomyNode {
@@ -36,8 +36,9 @@ export function estimateTokens(text: string): number {
 
 /** 书签行：隐私开时只发标题和域名（不含路径/参数）；关时发完整网址。 */
 export function bookmarkLine(b: { id: string; title: string; url: string }, privacy = true): string {
-  if (!privacy) return `${b.id} | ${b.title} | ${b.url}`;
-  const safe = aiSafeUrl(b.url, privacy) ?? redactUrl(b.url);
+  const safe = aiSafeUrl(b.url, privacy);
+  if (!safe) return '';
+  if (!privacy) return `${b.id} | ${b.title} | ${safe}`;
   let host = safe;
   try {
     host = new URL(safe).host;
@@ -49,8 +50,9 @@ export function bookmarkLine(b: { id: string; title: string; url: string }, priv
 
 export function buildOrganizePrompt(bookmarks: FlatBookmark[], privacy = true, depth = 3): string {
   const maxDepth = clampDepth(depth);
-  const lines = aiEligible(bookmarks)
+  const lines = bookmarks
     .map((b) => bookmarkLine(b, privacy))
+    .filter(Boolean)
     .join('\n');
   return [
     t('你是一个书签整理助手。请把下面的书签按主题重新整理成清晰的分类体系。'),
@@ -99,8 +101,9 @@ export function sampleForTaxonomy(bookmarks: FlatBookmark[], max = ORGANIZE_SAMP
 
 export function buildTaxonomyPrompt(sample: FlatBookmark[], privacy = true, depth = 3): string {
   const maxDepth = clampDepth(depth);
-  const lines = aiEligible(sample)
+  const lines = sample
     .map((b) => bookmarkLine(b, privacy))
+    .filter(Boolean)
     .join('\n');
   return [
     t('你是一个书签整理助手。请根据下面的抽样书签设计一套主题分类树（先不分配书签）。'),
@@ -114,8 +117,9 @@ export function buildTaxonomyPrompt(sample: FlatBookmark[], privacy = true, dept
 
 /** 两阶段第二步：把一批书签分配到已有分类路径。 */
 export function buildAssignPrompt(items: FlatBookmark[], paths: string[], privacy = true): string {
-  const lines = aiEligible(items)
+  const lines = items
     .map((b) => bookmarkLine(b, privacy))
+    .filter(Boolean)
     .join('\n');
   return [
     t('把下面的书签分配到已有分类路径中，每条书签选一个最合适的路径；不确定就留空，不要发明新路径。'),

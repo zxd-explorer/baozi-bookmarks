@@ -12,6 +12,7 @@ import { buildMarkdownReport } from './report';
 import { findDormant, findStaleBookmarks } from './dormant';
 import { barTopLevelCount, isBarPolluted } from './pollute';
 import { planFlatten } from './flatten';
+import { bookmarkLine } from './organize';
 import { buildChangeListMarkdown, summarizeChanges } from './changes';
 import { flattenTree } from './tree';
 import { setLang } from './i18n';
@@ -122,6 +123,18 @@ describe('ai providers', () => {
   it('never sends intranet urls to ai', () => {
     expect(aiSafeUrl('http://192.168.1.2/x', true)).toBeNull();
     expect(aiEligible([{ url: 'http://localhost:3000' }, { url: 'https://example.com' }]).length).toBe(1);
+    expect(bookmarkLine({ id: '1', title: 'LAN', url: 'http://192.168.1.2/x' }, true)).toBe('');
+    expect(bookmarkLine({ id: '1', title: 'LAN', url: 'http://192.168.1.2/x' }, false)).toBe('');
+    const prompt = buildTagPrompt(
+      [
+        { title: 'LAN', url: 'http://localhost:3000/x' },
+        { title: 'Example', url: 'https://example.com/a' },
+      ],
+      false,
+    );
+    expect(prompt).not.toContain('localhost');
+    expect(prompt).not.toContain('192.168');
+    expect(prompt).toContain('1. Example | https://example.com/a');
   });
 
   it('adds OpenCode Go session header only for OpenCode endpoints', () => {
