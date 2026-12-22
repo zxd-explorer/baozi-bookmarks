@@ -1148,4 +1148,6 @@ export const EN: Record<string, string> = {
   "网址无效，需要以 http:// 或 https:// 开头": "Invalid URL: must start with http:// or https://",
   "已保存修改": "Changes saved",
   "清除已更新链接的检查结果": "Cleared check result for updated link",
+  "分享给别人": "Share with others",
+  "导入别人的分享码": "Import someone else’s share code",
 };

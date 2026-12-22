@@ -131,36 +131,47 @@ export function SharePage() {
     <div className="page">
       <PageHeader title={t('离线分享码')} subtitle={t('把书签压成一串文本发给别人，纯本地不上传')} />
       <section className="card">
-        <div className="card-body flex flex-col gap-4">
+        <div className="card-body flex flex-col gap-6">
           <p className="text-xs leading-5 text-[var(--text-3)]">
             {t('把书签压成一串文本发给别人；自动跳过内网地址、带登录凭据与已忽略书签，并去掉跟踪参数。')}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => void doGenerateShareCode()}>
-              {t('生成分享码')}</button>
+          <div className="flex flex-col gap-3">
+            <h3 className="text-sm font-medium">{t('分享给别人')}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void doGenerateShareCode()}>
+                {t('生成分享码')}</button>
+              {shareCode && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void navigator.clipboard?.writeText(shareCode).then(() => pushToast(t('已复制分享码')))}
+                >
+                  {t('复制分享码')}</button>
+              )}
+              {shareStats && (
+                <span className="text-xs text-[var(--text-3)]">
+                  {t('共 {v0} 条；跳过隐私 {v1} 条，跳过已忽略 {v2} 条，合并重复 {v3} 条', {
+                    v0: shareStats.total,
+                    v1: shareStats.skippedPrivate,
+                    v2: shareStats.skippedIgnored,
+                    v3: shareStats.collapsedDuplicates,
+                  })}
+                </span>
+              )}
+            </div>
             {shareCode && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => void navigator.clipboard?.writeText(shareCode).then(() => pushToast(t('已复制分享码')))}
-              >
-                {t('复制分享码')}</button>
-            )}
-            {shareStats && (
-              <span className="text-xs text-[var(--text-3)]">
-                {t('共 {v0} 条；跳过隐私 {v1} 条，跳过已忽略 {v2} 条，合并重复 {v3} 条', {
-                  v0: shareStats.total,
-                  v1: shareStats.skippedPrivate,
-                  v2: shareStats.skippedIgnored,
-                  v3: shareStats.collapsedDuplicates,
-                })}
-              </span>
+              <textarea
+                readOnly
+                className="input !min-h-40 w-full resize-y break-all text-xs leading-6"
+                aria-label={t('生成分享码')}
+                value={shareCode}
+              />
             )}
           </div>
-          {shareCode && <textarea readOnly className="input min-h-24 w-full resize-y text-xs leading-5" value={shareCode} />}
-          <div className="flex flex-col gap-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex flex-col gap-3 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
+            <h3 className="text-sm font-medium">{t('导入别人的分享码')}</h3>
             <textarea
-              className="input min-h-24 w-full resize-y text-xs leading-5"
+              className="input !min-h-32 w-full resize-y break-all text-xs leading-6"
               placeholder={t('粘贴对方的分享码')}
               value={shareInput}
               onChange={(e) => setShareInput(e.target.value)}
