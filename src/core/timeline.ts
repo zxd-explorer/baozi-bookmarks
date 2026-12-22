@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { localeTag, t } from './i18n';
 import type { BookmarkIndex, FlatBookmark } from './types';
 
 export interface TimelineGroup {
@@ -8,6 +8,7 @@ export interface TimelineGroup {
 }
 
 export function groupTimeline(index: BookmarkIndex): TimelineGroup[] {
+  const monthFormat = new Intl.DateTimeFormat(localeTag(), { year: 'numeric', month: 'long' });
   const map = new Map<string, FlatBookmark[]>();
   for (const b of index.bookmarks) {
     const d = b.dateAdded ? new Date(b.dateAdded) : null;
@@ -18,9 +19,16 @@ export function groupTimeline(index: BookmarkIndex): TimelineGroup[] {
   }
   return [...map.entries()]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([key, bookmarks]) => ({
-      key,
-      label: key === 'unknown' ? t('未知时间') : key.replace('-', t('年')) + t('月'),
-      bookmarks: bookmarks.sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0)),
-    }));
+    .map(([key, bookmarks]) => {
+      let label = t('未知时间');
+      if (key !== 'unknown') {
+        const [year, month] = key.split('-').map(Number);
+        label = monthFormat.format(new Date(year, month - 1, 1));
+      }
+      return {
+        key,
+        label,
+        bookmarks: bookmarks.sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0)),
+      };
+    });
 }

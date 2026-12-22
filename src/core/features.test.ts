@@ -13,6 +13,7 @@ import { findDormant, findStaleBookmarks } from './dormant';
 import { barTopLevelCount, isBarPolluted } from './pollute';
 import { planFlatten } from './flatten';
 import { flattenTree } from './tree';
+import { setLang } from './i18n';
 import type { Rule, Snapshot, TreeNode } from './types';
 
 const tree: TreeNode[] = [
@@ -51,6 +52,7 @@ const tree: TreeNode[] = [
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  setLang('zh');
 });
 
 describe('storage', () => {
@@ -339,11 +341,18 @@ describe('smart folders', () => {
 });
 
 describe('timeline and habits', () => {
-  it('groups by month newest first', () => {
+  it('groups by month newest first with localized labels', () => {
     const index = flattenTree(tree);
     const groups = groupTimeline(index);
     expect(groups[0].key).toBe('2025-06');
     expect(groups.length).toBe(2);
+    expect(groups[0].label).toBe('2025年6月');
+    setLang('en');
+    expect(groupTimeline(index)[0].label).toBe('June 2025');
+    setLang('es');
+    expect(groupTimeline(index)[0].label).toBe('junio de 2025');
+    setLang('ja');
+    expect(groupTimeline(index)[0].label).toBe('2025年6月');
   });
 
   it('computes habits', () => {
