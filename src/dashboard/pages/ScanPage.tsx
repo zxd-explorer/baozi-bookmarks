@@ -5,16 +5,16 @@ import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
 import { useUiStore } from '../store/ui';
 import { requestScanPermissions } from '../lib/permissions';
-import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
+import { deleteBookmarksWithRecord, updateBookmarkUrlWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classify';
-import { hostOf, parseHttpUrl, urlKey } from '../../core/url';
+import { hostOf, parseHttpUrl } from '../../core/url';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
-import type { CheckResult, FlatBookmark, MetaMap } from '../../core/types';
+import type { CheckStatus, FlatBookmark, MetaMap } from '../../core/types';
 
 type Group = 'dead' | 'redirected' | 'needs-review';
 
@@ -39,6 +39,9 @@ export function ScanPage() {
   const [expandedSites, setExpandedSites] = useState<Set<string>>(new Set());
   const [otherOpen, setOtherOpen] = useState(false);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const focus = useUiStore((s) => s.focus);
+  const setFocus = useUiStore((s) => s.setFocus);
 
   const idToKey = useMemo(() => new Map(index.bookmarks.map((b) => [b.id, b.urlKey])), [index]);
 
@@ -102,6 +105,26 @@ export function ScanPage() {
 
   const groupItems = (g: Group): FlatBookmark[] => (g === 'needs-review' ? needsReviewItems : byStatus[g]);
 
+  useEffect(() => {
+    if (!focus || focus.kind !== 'scan-group') return;
+    const g = focus.group;
+    const items = g === 'needs-review' ? needsReviewItems : byStatus[g];
+    const keys = new Set<string>();
+    for (const b of items) keys.add(`${g}:${hostOf(b.url) || t('其他网站')}`);
+    setExpandedSites((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) next.add(k);
+      return next;
+    });
+    setHighlight(`scan-${g}`);
+    requestAnimationFrame(() => {
+      document.getElementById(`scan-${g}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    const timer = window.setTimeout(() => setHighlight(null), 1400);
+    setFocus(null);
+    return () => window.clearTimeout(timer);
+  }, [focus, byStatus, needsReviewItems, setFocus]);
+
   const siteDown = useMemo(() => {
     const totalByHost = new Map<string, number>();
     const forDead = new Map<string, number>();
@@ -129,9 +152,13 @@ export function ScanPage() {
   };
 
   const scanItems = async (items: FlatBookmark[]) => {
+    const valid = items.filter((b) => b.urlKey);
+    const before: Record<string, CheckStatus | undefined> = {};
+    for (const b of valid) before[b.id] = meta[b.urlKey]?.check?.status;
     await scan.start(
-      items.filter((b) => b.urlKey).map((b) => ({ id: b.id, url: b.url })),
+      valid.map((b) => ({ id: b.id, url: b.url })),
       config,
+      before,
     );
   };
 
@@ -173,8 +200,7 @@ export function ScanPage() {
 
   const selectedBookmarks = (g: Group) => groupItems(g).filter((b) => selected.has(b.id));
 
-  const removeSelected = () => {
-    const targets = selectedBookmarks('dead');
+  const removeTargets = (targets: FlatBookmark[]) => {
     if (targets.length === 0) return;
     const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? t('等 {v0} 条', { v0: targets.length }) : '');
     askConfirm(t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: names }), () => {
@@ -185,49 +211,24 @@ export function ScanPage() {
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
         setSelected(new Set());
         await reload();
-        pushToast(t('已删除 {v0} 个书签', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) });
+        pushToast(t('已删除 {v0} 个书签', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
+  const removeSelected = () => removeTargets(selectedBookmarks('dead'));
 
   /** 更新书签标题/网址；网址变了就清理旧 urlKey 的检查结果（否则同一 urlKey 会一直留在问题列表）。 */
   const applyUpdate = async (b: FlatBookmark, changes: { title?: string; url?: string }, verifiedOk: boolean) => {
-    const rec = await updateBookmarkWithRecord(b, changes);
-    if (changes.url !== undefined && changes.url !== b.url) {
-      const oldKey = b.urlKey;
-      const newKey = urlKey(changes.url) ?? oldKey;
-      const prevOld = meta[oldKey]?.check ?? null;
-      const prevNew = meta[newKey]?.check ?? null;
-      const nextCheck: CheckResult | null = verifiedOk ? { status: 'ok', checkedAt: Date.now() } : null;
-      const affected: { before: { urlKey: string; check: CheckResult | null }; after: { urlKey: string; check: CheckResult | null } }[] = [];
-      if (oldKey === newKey) {
-        if (JSON.stringify(prevOld) !== JSON.stringify(nextCheck)) {
-          affected.push({ before: { urlKey: oldKey, check: prevOld }, after: { urlKey: oldKey, check: nextCheck } });
-        }
-      } else {
-        if (prevOld) affected.push({ before: { urlKey: oldKey, check: prevOld }, after: { urlKey: oldKey, check: null } });
-        if (JSON.stringify(prevNew) !== JSON.stringify(nextCheck)) {
-          affected.push({ before: { urlKey: newKey, check: prevNew }, after: { urlKey: newKey, check: nextCheck } });
-        }
+    let rec;
+    if (changes.url !== undefined) {
+      const res = await updateBookmarkUrlWithRecord(b, changes.url, { meta, verifiedOk, title: changes.title });
+      rec = res.updateRec;
+      if (res.metaRec) {
+        await setMeta(res.meta);
+        await pushOp(res.metaRec);
       }
-      if (affected.length > 0) {
-        const nextMeta = { ...meta };
-        for (const item of affected) {
-          const entry = { ...(nextMeta[item.after.urlKey] ?? {}) };
-          if (item.after.check) entry.check = item.after.check;
-          else delete entry.check;
-          if (Object.keys(entry).length === 0) delete nextMeta[item.after.urlKey];
-          else nextMeta[item.after.urlKey] = entry;
-        }
-        await setMeta(nextMeta);
-        await pushOp({
-          id: newOpId(),
-          at: Date.now(),
-          action: 'meta',
-          summary: t('清除已更新链接的检查结果'),
-          affected,
-        });
-      }
+    } else {
+      rec = await updateBookmarkWithRecord(b, changes);
     }
     await pushOp(rec);
     await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
@@ -252,8 +253,7 @@ export function ScanPage() {
     pushToast(t('已保存修改'));
   };
 
-  const updateSelected = () => {
-    const targets = selectedBookmarks('redirected');
+  const updateTargets = (targets: FlatBookmark[]) => {
     if (targets.length === 0) return;
     askConfirm(t('把 {v0} 个网址更新为新地址？', { v0: targets.length }), () => {
       void (async () => {
@@ -271,6 +271,7 @@ export function ScanPage() {
       })();
     });
   };
+  const updateSelected = () => updateTargets(selectedBookmarks('redirected'));
 
   const markUsable = (b: FlatBookmark) => {
     const prevCheck = liveMeta[b.urlKey]?.check ?? null;
@@ -313,8 +314,7 @@ export function ScanPage() {
     })();
   };
 
-  const ignoreSelected = (g: Group) => {
-    const targets = selectedBookmarks(g);
+  const ignoreTargets = (targets: FlatBookmark[]) => {
     if (targets.length === 0) return;
     const nextMeta = { ...meta };
     const affected: { before: { urlKey: string; ignored: boolean }; after: { urlKey: string; ignored: boolean } }[] = [];
@@ -342,6 +342,7 @@ export function ScanPage() {
       pushToast(rec.summary, { label: t('撤销'), run: () => void undo(rec.id) });
     })();
   };
+  const ignoreSelected = (g: Group) => ignoreTargets(selectedBookmarks(g));
 
   const recheckSelected = async (g: Group) => {
     const targets = selectedBookmarks(g);
@@ -512,7 +513,7 @@ export function ScanPage() {
     const siteEntries = [...sites.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
 
     return (
-      <div key={g} id={`scan-${g}`} className="scroll-mt-4">
+      <div key={g} id={`scan-${g}`} className={`scroll-mt-4 ${highlight === `scan-${g}` ? 'row-highlight' : ''}`}>
         <Section
           title={t('{v0} {v1} 条', { v0: title, v1: items.length })}
           action={
@@ -644,6 +645,50 @@ export function ScanPage() {
                   <span>{config.checkIntranet ? t('检查内网') : t('跳过内网')}</span>
                   <span>{config.followRedirects ? t('跟随跳转') : t('不跟随跳转')}</span>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {scan.lastDiff && scan.lastDiffIds && (
+            <div className="card">
+              <div className="card-body flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs text-[var(--text-3)]">{t('本次扫描结果')}</div>
+                  <div className="text-sm font-semibold">
+                    {t('新增失效 {v0} · 网址已搬家 {v1} · 待确认 {v2} · 已恢复 {v3}', {
+                      v0: scan.lastDiff.newDead,
+                      v1: scan.lastDiff.newRedirected,
+                      v2: scan.lastDiff.newNeedsReview,
+                      v3: scan.lastDiff.recovered,
+                    })}
+                  </div>
+                </div>
+                {scan.lastDiffIds.dead.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => removeTargets(scan.lastDiffIds!.dead.map((id) => index.bookmarksById.get(id)).filter((b): b is FlatBookmark => !!b))}
+                  >
+                    {t('删除 {v0} 条打不开', { v0: scan.lastDiffIds.dead.length })}</button>
+                )}
+                {scan.lastDiffIds.redirected.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => updateTargets(scan.lastDiffIds!.redirected.map((id) => index.bookmarksById.get(id)).filter((b): b is FlatBookmark => !!b))}
+                  >
+                    {t('更新 {v0} 条搬家', { v0: scan.lastDiffIds.redirected.length })}</button>
+                )}
+                {scan.lastDiffIds.needsReview.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => ignoreTargets(scan.lastDiffIds!.needsReview.map((id) => index.bookmarksById.get(id)).filter((b): b is FlatBookmark => !!b))}
+                  >
+                    {t('忽略 {v0} 条待确认', { v0: scan.lastDiffIds.needsReview.length })}</button>
+                )}
+                <button type="button" className="btn btn-sm" onClick={() => scrollToGroup(scan.lastDiffIds!.dead.length > 0 ? 'dead' : scan.lastDiffIds!.redirected.length > 0 ? 'redirected' : scan.lastDiffIds!.needsReview.length > 0 ? 'needs-review' : 'other')}>
+                  {t('查看详情')}</button>
               </div>
             </div>
           )}

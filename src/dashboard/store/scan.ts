@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import type { CheckResult, MetaMap } from '../../core/types';
+import type { CheckResult, CheckStatus, MetaMap } from '../../core/types';
 import { STORAGE_KEYS, getStored, setStored } from '../../core/storage';
 import type { ScanConfig } from '../../worker/scan.worker';
 import { hasWebRequestPermission, startRedirectTracker, type RedirectTracker } from '../lib/redirect-chain';
+import { summarizeScanDiff, type ScanDiff } from '../../core/scan-diff';
 
 export interface ScanState {
   status: 'idle' | 'running' | 'paused' | 'done';
@@ -10,8 +11,13 @@ export interface ScanState {
   total: number;
   currentUrl: string;
   results: Record<string, CheckResult>;
+  /** 本次扫描开始前各书签的检查状态，用于完成后的变化摘要。 */
+  before: Record<string, CheckStatus | undefined>;
+  /** 最近一次扫描的变化摘要与新增问题书签 id（扫描完成后保留到下次开始）。 */
+  lastDiff: ScanDiff | null;
+  lastDiffIds: { dead: string[]; redirected: string[]; needsReview: string[] } | null;
   hydrate: () => Promise<void>;
-  start: (items: { id: string; url: string }[], config: ScanConfig) => Promise<void>;
+  start: (items: { id: string; url: string }[], config: ScanConfig, before?: Record<string, CheckStatus | undefined>) => Promise<void>;
   pause: () => void;
   resume: () => void;
   cancel: () => Promise<void>;
@@ -130,6 +136,9 @@ export const useScanStore = create<ScanState>((set, get) => ({
   total: 0,
   currentUrl: '',
   results: {},
+  before: {},
+  lastDiff: null,
+  lastDiffIds: null,
 
   hydrate: async () => {
     const current = get();
@@ -142,13 +151,13 @@ export const useScanStore = create<ScanState>((set, get) => ({
     set({ status: 'paused', done: saved.done, total: saved.total, results: saved.results ?? {} });
   },
 
-  start: async (items, config) => {
+  start: async (items, config, before) => {
     activeWorker?.terminate();
     stopTracker();
     clearPending();
     scanConfig = config;
     pendingItems = [...items];
-    set({ status: 'running', done: 0, total: items.length, results: {}, currentUrl: '' });
+    set({ status: 'running', done: 0, total: items.length, results: {}, currentUrl: '', before: before ?? {}, lastDiff: null, lastDiffIds: null });
     await prepareTracker(items);
     if (get().status !== 'running') return;
     spawnWorker(items, set, get);
@@ -183,13 +192,21 @@ export const useScanStore = create<ScanState>((set, get) => ({
     activeWorker = null;
     pendingItems = [];
     await setStored(STORAGE_KEYS.scanState, null);
-    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '' });
+    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '', before: {} });
   },
 
   acknowledge: () => {
     clearPending();
     stopTracker();
-    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '' });
+    const state = get();
+    const diff = summarizeScanDiff(state.before, state.results);
+    const ids: { dead: string[]; redirected: string[]; needsReview: string[] } = { dead: [], redirected: [], needsReview: [] };
+    for (const [id, r] of Object.entries(state.results)) {
+      if (r.status === 'dead' && state.before[id] !== 'dead') ids.dead.push(id);
+      else if (r.status === 'redirected' && state.before[id] !== 'redirected') ids.redirected.push(id);
+      else if (r.status === 'needs-review' && state.before[id] !== 'needs-review') ids.needsReview.push(id);
+    }
+    set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '', before: {}, lastDiff: diff, lastDiffIds: ids });
   },
 
   applyResults: (meta, idToKey) => {

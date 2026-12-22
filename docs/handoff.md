@@ -3,7 +3,8 @@
 > 唯一 handoff：当前状态、未完成、发布清单、坑、最近 10 条记录。已完成版本变更归档在 `../CHANGELOG.md`；功能契约见 `contracts.md`；模块与决策见 `architecture.md`。
 
 ## 当前状态（2026-12-22）
-- 版本 `0.9.0`；`dist/` 可加载到 Edge 开发者模式测试；主仓库与 `baozi-privacy` 均已提交并推送（`main`）。
+- 版本 `0.10.0`；`dist/` 可加载到 Edge 开发者模式测试；主仓库与 `baozi-privacy` 均已提交并推送（`main`）。
+- `0.10.0` 新增（阶段 1）：B1 跳转定位+高亮（`ui.focus` / `FocusTarget`）；A1 总览「下一步」卡（`core/next-step.ts` + `lib/scan-start.ts`）；D1 toast 计时移入组件 + 8s/3.2s + 进度条 + 悬停暂停 + `undoAll` 补齐批量撤销；D2 toast 第二行「已自动创建恢复点」提示；E1 扫描完成摘要卡（`core/scan-diff.ts` + `store/scan.lastDiff/lastDiffIds`）；C1 网址优化页批量替换 URL（`core/url-replace.ts` + `lib/ops.updateBookmarkUrlWithRecord`）。测试 20 文件 171 项。
 - `0.9.0` 新增：分享码导入前预览清单（逐条勾选、新增/已存在标记、全选/只选新增/取消全选、已选计数）；导入位置可选（新建「导入的书签」或任意现有文件夹）；「同时导入标签」开关；10 条四语词条。
 - `0.8.0` 调整：导入导出与恢复与撤销合并为「备份与恢复」单页（`#/transfer`，旧 `#/safety` 映射；导航 18 页；两列紧凑布局、恢复点/操作记录限高滚动）；根目录精简（删 `index.html`、`scripts/dev.mjs`，bench 配置移入 `bench/vitest.config.ts`）；「恢复与撤销」文案统一改「备份与恢复」。
 - `0.7.0` 新增：离线分享支持范围选择（全部/文件夹含子文件夹/标签）+ 三种输出（分享码/纯文本清单/导出 .html）；`decodeShareInput` 自动识别码或文本清单；新增 12 条四语词条与范围/文本解析单测。
@@ -110,7 +111,7 @@
 
 ## 未完成（集中，给下一个 session）
 - **用户手工验收**：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML、拖拽移动、撤销/恢复、离线分享码生成/解析/导入；未验收前不要打 tag。
-- **正式发版**：验收后打 `v0.9.0` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；隐私政策 URL 已写入 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），商店后台还需手动填写同一 URL，并同步隐私站版本 chip（`release/privacy-site/` 嵌套仓，不在主仓提交）。
+- **正式发版**：验收后打 `v0.10.0` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；隐私政策 URL 已写入 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），商店后台还需手动填写同一 URL，并同步隐私站版本 chip（`release/privacy-site/` 嵌套仓，不在主仓提交）。
 - **Firefox（暂停）**：用户明确要求暂不做，等确认后再做；脚本 `npm run build:firefox` 保留未动。
 - **其他 backlog**：手机端触屏拖拽替代（当前以按钮操作为主）；云端短码（可选，基于 `BZ1-` 码加云存储索引）。
 - **开发约束**：不新增零散 md（只维护本文件、`contracts.md`、`architecture.md`、`docs/store/`）；版本号 `0.0.0` 加功能第二位 +1、修 bug 第三位 +1（同步 package/manifest/config/CHANGELOG/商店文案/隐私页 chip）；权限保持最小化（`history`/`webRequest`/`<all_urls>` 仅 optional）；破坏性操作必须有确认 + 恢复点 + op + audit；用户要求修复 bug 时先记录新发现的问题、整体完成后再统一处理。
@@ -152,6 +153,8 @@
 - 文档只维护 3 个文件 + `docs/store/`；改行为同步 `docs/contracts.md`，改状态/坑/待办同步本文件，不新增零散 md。
 - 根目录入口：`dashboard.html` 是唯一 HTML 入口（dev `/` 由 `vite.config.ts` 中间件重写到 `/dashboard.html`）；`npm run bench` 用 `bench/vitest.config.ts`。
 - 备份与恢复页（`Transfer.tsx`）已合并原恢复与撤销页；`#/safety` 旧链接由 `parseRoute` 映射到 `transfer`。
+- toast 计时只在 `Toast.tsx`（`pushToast` 不再 setTimeout）；新增 toast 操作后别忘了 `{ label: t('撤销'), run }` 与可选 hint；改网址统一用 `updateBookmarkUrlWithRecord`。
+- `ui.focus` 由任务卡/跳转按钮设置（`nonce` 区分重复点击），页面消费后 `setFocus(null)`；`folder` 焦点用 `__bar__` 指文件夹页「批量收起」区域。
 - `webRequest` 仅 optional（扫描时与 host 一起申请，拒绝仍可扫描但无跳转链）；拼音首字母依赖 `Intl.Collator`（Edge/Node 正常，无 ICU 时仅 ASCII 首字母）；>20k 增量索引某事件失败自动回落全量 `reload`。
 - `ignored` 书签现在全局排除在重复分组/重复计数/任务/报告/安全清理之外；扫描忽略与设置页取消忽略都会写 `meta` op + audit（可撤销）。新增任何统计/清理逻辑必须先过滤 `meta[urlKey].ignored`。
 - 扫描完成结果由 App 全局 effect 统一写回 `meta.check`（不依赖 ScanPage 挂载）；扫描起点在 TopbarScan 与 ScanPage，两处都走 `requestScanPermissions()`（host + optional webRequest）。
@@ -165,13 +168,13 @@
 
 ## 最近 10 条记录
 
-0. **0.9.0 分享码导入预览与选择**：解析后条目清单（前 200 条渲染 + 总数提示、新增/已存在徽标、逐条勾选、默认勾新增、全选/只选新增/取消全选、已选计数）；导入位置下拉（新建「导入的书签」或现有文件夹）；同时导入标签开关；确认框显示目标；10 条四语词条；dev 实测解析 51 条→选 2 条导入、选「书签栏」为目标导入 51 条均成功
-1. **0.8.0 合并页面 + 根目录精简**：导入导出与恢复与撤销合并为「备份与恢复」（`#/transfer`，`#/safety` 映射；导航 18 页）；紧凑两列布局（导入/导出差异预览、恢复点/可撤销记录限高滚动、导出按钮两列、差异预览 3 列）；删 `index.html`（dev 中间件重写）与 `scripts/dev.mjs`、bench 配置移入 `bench/vitest.config.ts`；「恢复与撤销」文案统一改「备份与恢复」；新增 `parseRoute` 映射单测
-2. **0.7.0 离线分享范围选择 + 三种输出**：`collectShareItems` 支持 `ShareScope`（all/folder/tag，文件夹含子文件夹）；`SharePage` 顶部范围下拉 + 本范围计数；同一范围可生成 `BZ1-` 分享码、复制纯文本清单（`buildShareText`）、导出 `.html`（`serializeBookmarkListHtml`）；导入框 `decodeShareInput` 同时接受分享码与文本清单（宽松解析、去重）；12 条四语词条；单测 144 项通过；dev 实测文件夹范围 51→25 条、文本清单解析预览正常
-3. **0.6.4 总览统计行多语言换行**：`.stat-tile .footer` 加 `flex-wrap` + `gap: 4px 12px`；总览扣分统计行、无待处理横幅、链接检查设置摘要行去掉 `meta-sep` 改可换行 flex；en/es 桌面 + 390 移动端截图确认无挤压
-4. **0.6.3 引导弹窗多语言适配**：`.onboard-stats` 改 flex 换行（西语统计胶囊不再溢出）、`.onboard-mock-head` 允许换行、`.onboard-float` 允许折行并重排到顶部/底部两端（不再压住欢迎页 logo）、弹窗 `max-height: 92vh` 可滚动、≤700px 隐藏浮动标签；4 语言 × 3 步 × 1280/390 截图走查
-5. **0.6.2 离线分享页布局**：生成/导入分区 + 小标题（「分享给别人」/「导入别人的分享码」），生成码框 `!min-h-40`（160px，之前 `.input` 的 min-height 压过 Tailwind `min-h-*` 导致只有 68px）、导入框 `!min-h-32`（128px），长码自动换行；新增 2 条四语词条；dev 截图确认
-6. **0.6.1 交互与多语言修复**：离线分享独立页 `SharePage`（`#/share`，导航 19 页）；链接检查行内编辑（标题/网址）+ 更新/编辑后清旧检查结果（meta op）；导入导出页加「创建恢复点」（`takeSnapshotNow`）；顶栏 `.kbd` 不换行、搜索占位与上次扫描文案缩短、链接检查左列 168px 不截断、恢复点日期行可换行、全部书签列宽调整（标题列 99→更宽）、快照 summary/changes 显示时 `t()`；dev mock 书签事件补参数；4 语言 × 19 页 × 1280/390 无横向溢出（headless 走查）
-7. **0.6.0 离线分享码 MVP + 商店多语言**：新增 `core/share-code.ts`（`collectShareItems` 跳过 ignored/内网/凭据、去跟踪参数、按 urlKey 合并；`encodeShareCode` 输出 `BZ1-z<base64url>` deflate-raw；`decodeShareCode` 校验并丢弃非 http 地址）+ `share-code.test.ts`；导入导出页「离线分享码」区（生成/复制/解析预览/只导入没有的/确认导入走恢复点 + import op + tag op + audit）；i18n 新增 14 条四语；`docs/store/` listing/partner-center-copy/privacy-policy.md/html 补英/西/日版本，版本同步 0.6.0。Firefox 按用户要求暂停。
-8. **0.5.2 Bug 修复批次**：P0 书签状态筛选稳定码、GuidePage/预设/时间线/报告 i18n、ignored 重复书签与安全清理、扫描忽略/取消忽略 op+audit；P1 选择态清空、后台扫描结果全局回写、时间线本地化、AI 密钥切换清空；P2 导入撤销删新建目录、标签 customTags 撤销、规则 NL 保存/sanitize、恢复点按 id 校准保留 dateAdded；低风险：跳转链重入/竞态、AI 内网 URL 硬过滤、分类总数 30；另修复记录中的 Onboarding aria、同步首次开启 seed、AI 标签预览 op、重复清理最长标题
-9. **0.5.1 移动端页面与代码优化**：顶栏移动端两行 grid（143→101px，桌面 65px 不变）；page-actions 移动端均分整行；Section 操作区/标题可折行；修复重复书签卡片头重叠与元信息截断；恢复与撤销快照行可换行；移动端卡片内边距/间距收紧；扫描统计末项跨列；触控目标加大；320/360/390/768/1280 无溢出，桌面截图回归正常
+0. **0.10.0 阶段 1 体验改进**：B1 focus/highlight（ScanPage 展开分组、BookmarksPage 定位虚拟行、Folders/Duplicates 定位高亮）；A1 `core/next-step.ts` + Overview 行动卡 + `lib/scan-start.ts` 复用；D1 Toast 计时迁入组件、8s/3.2s、进度条、暂停、`undoAll` 与各页撤销/提示补齐；D2 toast hint；E1 `core/scan-diff.ts` + `store/scan.before/lastDiff` + 扫描摘要卡一键处理；C1 `core/url-replace.ts` + UrlCleanPage 批量替换 + `ops.updateBookmarkUrlWithRecord`（ScanPage 复用）；新增 next-step/scan-diff/url-replace/undo-many 测试（171 项）；dev 实测下一步卡、网址替换 17 条 + 撤销 + 备份提示
+1. **0.9.0 分享码导入预览与选择**：解析后条目清单（前 200 条渲染 + 总数提示、新增/已存在徽标、逐条勾选、默认勾新增、全选/只选新增/取消全选、已选计数）；导入位置下拉（新建「导入的书签」或现有文件夹）；同时导入标签开关；确认框显示目标；10 条四语词条；dev 实测解析 51 条→选 2 条导入、选「书签栏」为目标导入 51 条均成功
+2. **0.8.0 合并页面 + 根目录精简**：导入导出与恢复与撤销合并为「备份与恢复」（`#/transfer`，`#/safety` 映射；导航 18 页）；紧凑两列布局（导入/导出差异预览、恢复点/可撤销记录限高滚动、导出按钮两列、差异预览 3 列）；删 `index.html`（dev 中间件重写）与 `scripts/dev.mjs`、bench 配置移入 `bench/vitest.config.ts`；「恢复与撤销」文案统一改「备份与恢复」；新增 `parseRoute` 映射单测
+3. **0.7.0 离线分享范围选择 + 三种输出**：`collectShareItems` 支持 `ShareScope`（all/folder/tag，文件夹含子文件夹）；`SharePage` 顶部范围下拉 + 本范围计数；同一范围可生成 `BZ1-` 分享码、复制纯文本清单（`buildShareText`）、导出 `.html`（`serializeBookmarkListHtml`）；导入框 `decodeShareInput` 同时接受分享码与文本清单（宽松解析、去重）；12 条四语词条；单测 144 项通过；dev 实测文件夹范围 51→25 条、文本清单解析预览正常
+4. **0.6.4 总览统计行多语言换行**：`.stat-tile .footer` 加 `flex-wrap` + `gap: 4px 12px`；总览扣分统计行、无待处理横幅、链接检查设置摘要行去掉 `meta-sep` 改可换行 flex；en/es 桌面 + 390 移动端截图确认无挤压
+5. **0.6.3 引导弹窗多语言适配**：`.onboard-stats` 改 flex 换行（西语统计胶囊不再溢出）、`.onboard-mock-head` 允许换行、`.onboard-float` 允许折行并重排到顶部/底部两端（不再压住欢迎页 logo）、弹窗 `max-height: 92vh` 可滚动、≤700px 隐藏浮动标签；4 语言 × 3 步 × 1280/390 截图走查
+6. **0.6.2 离线分享页布局**：生成/导入分区 + 小标题（「分享给别人」/「导入别人的分享码」），生成码框 `!min-h-40`（160px，之前 `.input` 的 min-height 压过 Tailwind `min-h-*` 导致只有 68px）、导入框 `!min-h-32`（128px），长码自动换行；新增 2 条四语词条；dev 截图确认
+7. **0.6.1 交互与多语言修复**：离线分享独立页 `SharePage`（`#/share`，导航 19 页）；链接检查行内编辑（标题/网址）+ 更新/编辑后清旧检查结果（meta op）；导入导出页加「创建恢复点」（`takeSnapshotNow`）；顶栏 `.kbd` 不换行、搜索占位与上次扫描文案缩短、链接检查左列 168px 不截断、恢复点日期行可换行、全部书签列宽调整（标题列 99→更宽）、快照 summary/changes 显示时 `t()`；dev mock 书签事件补参数；4 语言 × 19 页 × 1280/390 无横向溢出（headless 走查）
+8. **0.6.0 离线分享码 MVP + 商店多语言**：新增 `core/share-code.ts`（`collectShareItems` 跳过 ignored/内网/凭据、去跟踪参数、按 urlKey 合并；`encodeShareCode` 输出 `BZ1-z<base64url>` deflate-raw；`decodeShareCode` 校验并丢弃非 http 地址）+ `share-code.test.ts`；导入导出页「离线分享码」区（生成/复制/解析预览/只导入没有的/确认导入走恢复点 + import op + tag op + audit）；i18n 新增 14 条四语；`docs/store/` listing/partner-center-copy/privacy-policy.md/html 补英/西/日版本，版本同步 0.6.0。Firefox 按用户要求暂停。
+9. **0.5.2 Bug 修复批次**：P0 书签状态筛选稳定码、GuidePage/预设/时间线/报告 i18n、ignored 重复书签与安全清理、扫描忽略/取消忽略 op+audit；P1 选择态清空、后台扫描结果全局回写、时间线本地化、AI 密钥切换清空；P2 导入撤销删新建目录、标签 customTags 撤销、规则 NL 保存/sanitize、恢复点按 id 校准保留 dateAdded；低风险：跳转链重入/竞态、AI 内网 URL 硬过滤、分类总数 30；另修复记录中的 Onboarding aria、同步首次开启 seed、AI 标签预览 op、重复清理最长标题

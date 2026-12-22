@@ -9,6 +9,7 @@ import { planRule } from '../../core/rules';
 import { newOpId, type AffectedItem } from '../../core/undo';
 import { ensureAiReady, isAiReady } from '../lib/permissions';
 import { updateBookmarkWithRecord, tagBookmarksWithRecord } from '../lib/ops';
+import { undoAll } from '../lib/undo-many';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
@@ -279,16 +280,18 @@ export function TagsPage() {
     askConfirm(t('把 {v0} 条书签改成 AI 建议的标题？可以在操作记录里撤销。', { v0: selected.length }), () => {
       void (async () => {
         let count = 0;
+        const opIds: string[] = [];
         for (const row of selected) {
           const rec = await updateBookmarkWithRecord(row.bookmark, { title: row.newTitle });
           rec.action = 'rename';
           await pushOp(rec);
+          opIds.push(rec.id);
           count++;
         }
         await pushAudit({ at: Date.now(), action: 'rename', count, summary: t('AI 重命名 {v0} 条', { v0: count }) });
         await reload();
         setRenamePreview(null);
-        pushToast(t('已重命名 {v0} 条书签', { v0: count }));
+        pushToast(t('已重命名 {v0} 条书签', { v0: count }), { label: t('撤销'), run: () => void undoAll(opIds) });
       })();
     });
   };
@@ -304,15 +307,17 @@ export function TagsPage() {
     }
     let nextMeta = { ...meta };
     let tagged = 0;
+    const opIds: string[] = [];
     for (const { rule, targets } of planned) {
       const res = await tagBookmarksWithRecord(targets, nextMeta, rule.action.tag!);
       nextMeta = res.meta;
       await pushOp(res.record);
+      opIds.push(res.record.id);
       tagged += res.record.affected.length;
     }
     await setMeta(nextMeta);
     await pushAudit({ at: Date.now(), action: 'tag', count: tagged, summary: t('按规则打标签 {v0} 条', { v0: tagged }) });
-    pushToast(t('已按规则打标签 {v0} 条', { v0: tagged }));
+    pushToast(t('已按规则打标签 {v0} 条', { v0: tagged }), { label: t('撤销'), run: () => void undoAll(opIds) });
   };
 
   const createTag = async () => {

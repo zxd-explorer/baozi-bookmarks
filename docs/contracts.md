@@ -97,6 +97,9 @@
 
 ## 规则 / 智能文件夹 / 导入导出 / 恢复与设置
 
+### 网址优化
+- 批量替换（`core/url-replace.ts`）：前缀替换（from/to 均 http(s) 前缀，`to + slice`）或域名替换（精确或含子域，保留 path/query/hash）；`planUrlReplace` 跳过 ignored、不匹配、替换后无效或未变化并计数；网址优化页「把旧地址改成新地址」实时预览影响条数与前 20 条对照；执行前确认 + 恢复点，逐条走 `updateBookmarkUrlWithRecord`（清旧 urlKey 检查结果，记 update + meta op）+ audit + toast 撤销 + 已自动备份提示。
+
 ### 规则
 - 结构：`{ match: { domain?, keyword?, urlContains? }, action: { tag?, folder? }, enabled }`；至少一个 match 与 action。
 - 匹配：domain 按 host 相等或子域；keyword 按标题+URL 包含；urlContains 按 URL 包含（均大小写不敏感）。
@@ -156,7 +159,8 @@
 - 响应式：<1024px 侧栏变左侧抽屉（汉堡开关、路由切换自动关闭、带遮罩）；<640px 主区左右 12px；触屏下悬停才出现的按钮常显（`.hover-reveal` 与 `.group .opacity-0`）。
 - 移动端布局（≤640px，桌面不变）：顶栏 grid 两行（第一行汉堡 + 整理度/扫描/主题、第二行搜索框占满；`topbar-lastscan` 隐藏，`topbar-score-label` 在 ≤380px 隐藏，桌面仍保留上次扫描文字）；顶栏高度约 101px（桌面 65px）。`.tab-strip` 单行横向滚动不折行（小屏按钮紧凑内边距 + min-height 30px）；<768px 隐藏 `Ctrl K`；`.card-head/.card-body` 移动端内边距 15/16px、`page` 间距 18px；`.page-actions` 移动端占满一行、直接按钮 `flex: 1 1 auto` 均分；`Section` 标题与操作区可折行（扫描分组按钮不挤压标题）；重复书签卡片头移动端换行、操作按钮独占一行、优化建议可换行，条目元信息（URL/目录/时间）移动端折行显示（`.meta-wrap`）；恢复与撤销快照/记录行文本可换行、操作按钮不缩；全部书签左侧文件夹列表移动端 `max-height: 38vh`；扫描统计最后一格奇数时跨两列；侧栏底部版本/反馈按钮抽屉态 min-height 32px。`display: contents` 用于移动端顶栏左右组内的元素参与 grid 排布。
 - 移动端走查记录（0.5.1）：无头浏览器 320/360/390/768/1280 宽遍历 18 页，无横向溢出/控制台错误；390px 截图走查 + 引导弹窗（367×600）、命令面板/确认框（359 宽）无溢出；桌面 1280 顶栏 65px、侧栏 224px 与原布局一致。
-- 全站页面 `max-width: 1120px` 居中，`main { scrollbar-gutter: stable }`；页头固定最小高度避免切页跳动；toast 最多 5 条且同文案去重；全站禁止选中/复制（输入框与弹窗输入框除外）。
+- 全站页面 `max-width: 1120px` 居中，`main { scrollbar-gutter: stable }`；页头固定最小高度避免切页跳动；toast 最多 5 条且同文案去重；toast 计时在组件内（挂载开始、悬停/聚焦暂停），有操作按钮 8s / 普通 3.2s，操作 toast 带进度条（reduced-motion 关闭动画）；toast 支持第二行 hint（如「已自动创建恢复点，可在『备份与恢复』还原」）；全站禁止选中/复制（输入框与弹窗输入框除外）。
+- 跳转定位：`ui.focus`（`FocusTarget`）由任务卡/按钮设置，目标页消费后清空；`.row-highlight` 1.2s 淡出，reduced-motion 下静态描边。
 
 ## 测试映射
 
@@ -169,6 +173,10 @@
 | `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |
 | `src/core/share-code.test.ts` | 分享码收集过滤/编码往返/100 条码长/损坏码/非 http 过滤/范围过滤/文本清单往返与宽松解析 |
 | `src/core/i18n.test.ts` | 四语词典覆盖/占位符/预设名/无残留中文 |
+| `src/core/next-step.test.ts` | 下一步优先级 10 分支 + 全清空 null |
+| `src/core/scan-diff.test.ts` | 扫描前后状态变化统计 |
+| `src/core/url-replace.test.ts` | 前缀/域名替换、保留路径查询、跳过 ignored/无效/未变化 |
+| `src/dashboard/lib/undo-many.test.ts` | 逆序撤销、失败继续并汇总 |
 | `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致 |
 | `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |
 | `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落） |

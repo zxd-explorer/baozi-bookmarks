@@ -4,14 +4,19 @@ import { Scissors, Wand2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { planUrlCleanup } from '../../core/url-clean';
-import { updateBookmarkWithRecord } from '../lib/ops';
+import { updateBookmarkWithRecord, updateBookmarkUrlWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
+import { undoAll } from '../lib/undo-many';
+import { isHostname, isHttpPrefix, planUrlReplace, type UrlReplaceRule } from '../../core/url-replace';
+import { Section } from '../components/Guide';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ThreeState } from '../components/ThreeState';
 
 export function UrlCleanPage() {
   const index = useAppStore((s) => s.index);
+  const meta = useAppStore((s) => s.meta);
+  const setMeta = useAppStore((s) => s.setMeta);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
@@ -21,8 +26,55 @@ export function UrlCleanPage() {
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
+  const [replaceMode, setReplaceMode] = useState<'prefix' | 'host'>('prefix');
+  const [replaceFrom, setReplaceFrom] = useState('');
+  const [replaceTo, setReplaceTo] = useState('');
+  const [includeSubdomains, setIncludeSubdomains] = useState(false);
 
   const plan = useMemo(() => planUrlCleanup(index), [index]);
+  const replaceRule = useMemo<UrlReplaceRule | null>(() => {
+    const from = replaceFrom.trim();
+    const to = replaceTo.trim();
+    if (!from || !to) return null;
+    if (replaceMode === 'prefix') return isHttpPrefix(from) && isHttpPrefix(to) ? { mode: 'prefix', from, to } : null;
+    return isHostname(from) && isHostname(to) ? { mode: 'host', from, to, includeSubdomains } : null;
+  }, [replaceMode, replaceFrom, replaceTo, includeSubdomains]);
+  const replacePlan = useMemo(
+    () => (replaceRule ? planUrlReplace(index, meta, replaceRule) : null),
+    [index, meta, replaceRule],
+  );
+
+  const applyReplace = () => {
+    if (!replaceRule || !replacePlan || replacePlan.changes.length === 0) return;
+    const names =
+      replacePlan.changes.slice(0, 3).map((c) => `「${c.title}」`).join('、') +
+      (replacePlan.changes.length > 3 ? t('等 {v0} 条', { v0: replacePlan.changes.length }) : '');
+    askConfirm(t('把 {v0} 条书签的网址批量替换（{v1}）？执行前会自动创建恢复点，可撤销。', { v0: replacePlan.changes.length, v1: names }), () => {
+      void (async () => {
+        await snapshotBeforeChange('替换网址前');
+        let nextMeta = meta;
+        const opIds: string[] = [];
+        let count = 0;
+        for (const ch of replacePlan.changes) {
+          const b = index.bookmarksById.get(ch.id);
+          if (!b) continue;
+          const res = await updateBookmarkUrlWithRecord(b, ch.after, { meta: nextMeta, verifiedOk: false });
+          nextMeta = res.meta;
+          if (res.metaRec) {
+            await pushOp(res.metaRec);
+            opIds.push(res.metaRec.id);
+          }
+          await pushOp(res.updateRec);
+          opIds.push(res.updateRec.id);
+          count++;
+        }
+        if (nextMeta !== meta) await setMeta(nextMeta);
+        await pushAudit({ at: Date.now(), action: 'update', count, summary: t('批量替换网址 {v0} 条', { v0: count }) });
+        await reload();
+        pushToast(t('已替换 {v0} 条网址', { v0: count }), { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+      })();
+    }, true);
+  };
   const selected = useMemo(() => plan.filter((p) => !unchecked.has(p.bookmark.id)), [plan, unchecked]);
 
   const toggle = (id: string) => {
@@ -63,14 +115,7 @@ export function UrlCleanPage() {
         }
         await pushAudit({ at: Date.now(), action: 'update', count: selected.length, summary: t('优化网址 {v0} 条', { v0: selected.length }) });
         await reload();
-        pushToast(t('已优化 {v0} 条网址', { v0: selected.length }), {
-          label: t('撤销'),
-          run: () => {
-            void (async () => {
-              for (const id of opIds) await undo(id);
-            })();
-          },
-        });
+        pushToast(t('已优化 {v0} 条网址', { v0: selected.length }), { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     });
   };
@@ -143,6 +188,84 @@ export function UrlCleanPage() {
           </div>
         )}
       </ThreeState>
+      <Section title={t('把旧地址改成新地址')}>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {(['prefix', 'host'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={replaceMode === m}
+                className={`btn btn-sm ${replaceMode === m ? 'btn-primary' : ''}`}
+                onClick={() => setReplaceMode(m)}
+              >
+                {m === 'prefix' ? t('前缀替换') : t('域名替换')}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className="input max-w-80 text-sm"
+              value={replaceFrom}
+              onChange={(e) => setReplaceFrom(e.target.value)}
+              placeholder={replaceMode === 'prefix' ? t('旧地址（如 https://old.example.com/）') : t('旧域名（如 old.example.com）')}
+              aria-label={t('旧地址')}
+            />
+            <span className="text-[var(--text-3)]">→</span>
+            <input
+              className="input max-w-80 text-sm"
+              value={replaceTo}
+              onChange={(e) => setReplaceTo(e.target.value)}
+              placeholder={replaceMode === 'prefix' ? t('新地址（如 https://new.example.com/）') : t('新域名（如 new.example.com）')}
+              aria-label={t('新地址')}
+            />
+            {replaceMode === 'host' && (
+              <label className="flex items-center gap-1.5 text-xs">
+                <input
+                  type="checkbox"
+                  className="accent-[var(--accent)]"
+                  checked={includeSubdomains}
+                  onChange={(e) => setIncludeSubdomains(e.target.checked)}
+                />
+                {t('包含子域名')}
+              </label>
+            )}
+          </div>
+          {replacePlan && (
+            <>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-3)]">
+                <span>{t('影响 {v0} 条', { v0: replacePlan.changes.length })}</span>
+                {replacePlan.skippedIgnored > 0 && <span>{t('跳过已忽略 {v0} 条', { v0: replacePlan.skippedIgnored })}</span>}
+                {replacePlan.skippedInvalid > 0 && <span>{t('跳过无效或未变化 {v0} 条', { v0: replacePlan.skippedInvalid })}</span>}
+              </div>
+              {replacePlan.changes.length > 0 && (
+                <>
+                  <div className="panel max-h-56 overflow-y-auto">
+                    {replacePlan.changes.slice(0, 20).map((c) => (
+                      <div key={c.id} className="row !py-1.5 text-xs">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[var(--text-2)]">{c.title}</span>
+                          <span className="block truncate text-[var(--text-3)] line-through">{c.before}</span>
+                          <span className="block truncate" style={{ color: 'var(--ok)' }}>→ {c.after}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {replacePlan.changes.length > 20 && (
+                    <span className="text-xs text-[var(--text-3)]">
+                      {t('仅显示前 {v0} 条，共 {v1} 条', { v0: 20, v1: replacePlan.changes.length })}</span>
+                  )}
+                  <div>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={applyReplace}>
+                      {t('替换 {v0} 条网址', { v0: replacePlan.changes.length })}</button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </Section>
     </div>
   );
 }

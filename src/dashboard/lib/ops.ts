@@ -1,7 +1,8 @@
 import { t } from '../../core/i18n';
 import type { AffectedItem, OpRecord } from '../../core/undo';
 import { newOpId } from '../../core/undo';
-import type { BookmarkIndex, FlatBookmark, MetaMap } from '../../core/types';
+import type { BookmarkIndex, CheckResult, FlatBookmark, MetaMap } from '../../core/types';
+import { urlKey } from '../../core/url';
 import { collectFolderTree, topmostFolders } from '../../core/folder';
 import { createBookmark, createFolder, moveBookmark, removeBookmark, removeFolderTree, updateBookmark } from './chrome-bookmarks';
 
@@ -95,6 +96,64 @@ export async function updateBookmarkWithRecord(
     summary: t('修改「{v0}」', { v0: b.title }),
     affected: [{ bookmarkId: b.id, before, after: changes }],
   };
+}
+
+export interface UrlUpdateResult {
+  updateRec: OpRecord;
+  metaRec: OpRecord | null;
+  meta: MetaMap;
+}
+
+/** 网址变化后清理旧 urlKey 的检查结果（跳转更新给新 key 写 ok；手动改地址清空），返回新 meta 与 meta op。 */
+export function clearCheckForUrlChange(
+  meta: MetaMap,
+  oldKey: string,
+  newUrl: string,
+  verifiedOk: boolean,
+): { meta: MetaMap; record: OpRecord | null } {
+  const newKey = urlKey(newUrl) ?? oldKey;
+  const prevOld = meta[oldKey]?.check ?? null;
+  const prevNew = meta[newKey]?.check ?? null;
+  const nextCheck: CheckResult | null = verifiedOk ? { status: 'ok', checkedAt: Date.now() } : null;
+  const affected: AffectedItem[] = [];
+  if (oldKey === newKey) {
+    if (JSON.stringify(prevOld) !== JSON.stringify(nextCheck)) {
+      affected.push({ before: { urlKey: oldKey, check: prevOld }, after: { urlKey: oldKey, check: nextCheck } });
+    }
+  } else {
+    if (prevOld) affected.push({ before: { urlKey: oldKey, check: prevOld }, after: { urlKey: oldKey, check: null } });
+    if (JSON.stringify(prevNew) !== JSON.stringify(nextCheck)) {
+      affected.push({ before: { urlKey: newKey, check: prevNew }, after: { urlKey: newKey, check: nextCheck } });
+    }
+  }
+  if (affected.length === 0) return { meta, record: null };
+  const nextMeta = { ...meta };
+  for (const item of affected) {
+    const after = item.after as { urlKey: string; check: CheckResult | null };
+    const entry = { ...(nextMeta[after.urlKey] ?? {}) };
+    if (after.check) entry.check = after.check;
+    else delete entry.check;
+    if (Object.keys(entry).length === 0) delete nextMeta[after.urlKey];
+    else nextMeta[after.urlKey] = entry;
+  }
+  return {
+    meta: nextMeta,
+    record: { id: newOpId(), at: Date.now(), action: 'meta', summary: t('清除已更新链接的检查结果'), affected },
+  };
+}
+
+/** 更新书签网址（可同时改标题）并返回需要清理的检查结果 meta op。 */
+export async function updateBookmarkUrlWithRecord(
+  b: FlatBookmark,
+  newUrl: string,
+  opts: { meta: MetaMap; verifiedOk?: boolean; title?: string },
+): Promise<UrlUpdateResult> {
+  const changes: { title?: string; url?: string } = { url: newUrl };
+  if (opts.title !== undefined) changes.title = opts.title;
+  const updateRec = await updateBookmarkWithRecord(b, changes);
+  if (newUrl === b.url) return { updateRec, metaRec: null, meta: opts.meta };
+  const res = clearCheckForUrlChange(opts.meta, b.urlKey, newUrl, opts.verifiedOk ?? false);
+  return { updateRec, metaRec: res.record, meta: res.meta };
 }
 
 export async function tagBookmarksWithRecord(

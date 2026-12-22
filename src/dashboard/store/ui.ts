@@ -86,10 +86,23 @@ export interface OrganizeDraft {
   pendingDeletes: string[] | null;
 }
 
+export type FocusTarget =
+  | { kind: 'scan-group'; group: 'dead' | 'redirected' | 'needs-review'; nonce: number }
+  | { kind: 'bookmark'; id: string; nonce: number }
+  | { kind: 'folder'; id: string; nonce: number }
+  | { kind: 'dup-group'; key: string; nonce: number };
+
 export interface ToastItem {
   id: number;
   text: string;
   action?: ToastAction;
+  hint?: string;
+  duration?: number;
+}
+
+/** 有操作按钮的 toast 停留 8 秒，普通 toast 3.2 秒。 */
+export function toastDuration(action?: ToastAction): number {
+  return action ? 8000 : 3200;
 }
 
 const MAX_TOASTS = 5;
@@ -120,9 +133,11 @@ export interface UiState {
   organizeTurns: OrganizeTurn[];
   organizeDraft: OrganizeDraft;
   confirm: ConfirmState | null;
+  focus: FocusTarget | null;
+  setFocus: (f: FocusTarget | null) => void;
   paletteOpen: boolean;
   setRoute: (r: Route) => void;
-  pushToast: (text: string, action?: ToastAction) => void;
+  pushToast: (text: string, action?: ToastAction, hint?: string) => void;
   dismissToast: (id: number) => void;
   pushOrganizeTurn: (turn: OrganizeTurn) => number;
   patchOrganizeTurn: (index: number, patch: Partial<OrganizeTurn>) => void;
@@ -163,6 +178,8 @@ export const useUiStore = create<UiState>((set, get) => ({
     pendingDeletes: null,
   },
   confirm: null,
+  focus: null,
+  setFocus: (focus) => set({ focus }),
   paletteOpen: false,
   setRoute: (route) => {
     if (route === get().route) return;
@@ -171,10 +188,9 @@ export const useUiStore = create<UiState>((set, get) => ({
       location.hash = toHash(route);
     }
   },
-  pushToast: (text, action) => {
+  pushToast: (text, action, hint) => {
     const id = toastSeq++;
-    set({ toasts: appendToast(get().toasts, { id, text, action }) });
-    setTimeout(() => get().dismissToast(id), action ? 6000 : 3200);
+    set({ toasts: appendToast(get().toasts, { id, text, action, hint, duration: toastDuration(action) }) });
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   pushOrganizeTurn: (turn) => {

@@ -5,7 +5,7 @@ import { useAppStore } from './store/app';
 import { useScanStore } from './store/scan';
 import { useUiStore, parseRoute } from './store/ui';
 import { computeOverviewData } from '../core/overview';
-import { requestScanPermissions } from './lib/permissions';
+import { startFullScan } from './lib/scan-start';
 import { Sidebar } from './components/Sidebar';
 import { Toasts } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -184,40 +184,14 @@ function ThemeSwitch() {
 
 function TopbarScan() {
   const index = useAppStore((s) => s.index);
-  const meta = useAppStore((s) => s.meta);
-  const settings = useAppStore((s) => s.settings);
-  const setRoute = useUiStore((s) => s.setRoute);
-  const pushToast = useUiStore((s) => s.pushToast);
   const status = useScanStore((s) => s.status);
   const done = useScanStore((s) => s.done);
   const total = useScanStore((s) => s.total);
-  const start = useScanStore((s) => s.start);
   const pause = useScanStore((s) => s.pause);
   const resume = useScanStore((s) => s.resume);
 
   const begin = async () => {
-    const perm = await requestScanPermissions();
-    if (!perm.host) {
-      pushToast(t('没有拿到访问网站的权限，扫描没法开始'));
-      return;
-    }
-    const eligible = index.bookmarks.filter((b) => b.urlKey && !meta[b.urlKey]?.ignored);
-    const pending = eligible.filter((b) => !meta[b.urlKey]?.check || meta[b.urlKey]?.check?.status === 'pending');
-    const items = pending.length > 0 ? pending : eligible;
-    if (items.length === 0) {
-      pushToast(t('没有可以扫描的书签'));
-      return;
-    }
-    setRoute('scan');
-    start(
-      items.map((b) => ({ id: b.id, url: b.url })),
-      {
-        concurrency: settings.scan.concurrency,
-        timeout: settings.scan.timeout,
-        checkIntranet: settings.scan.checkIntranet,
-        followRedirects: settings.scan.followRedirects,
-      },
-    );
+    await startFullScan();
   };
 
   if (status === 'running') {

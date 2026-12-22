@@ -20,6 +20,7 @@ export function SmartFolders() {
   const setSmartFolders = useAppStore((s) => s.setSmartFolders);
   const setMeta = useAppStore((s) => s.setMeta);
   const pushOp = useAppStore((s) => s.pushOp);
+  const undo = useAppStore((s) => s.undo);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
   const loading = useAppStore((s) => s.loading);
@@ -73,7 +74,7 @@ export function SmartFolders() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: targets.length, summary: rec.summary });
         await reload();
-        pushToast(t('已移动 {v0} 条', { v0: targets.length }));
+        pushToast(t('已移动 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     });
   };
@@ -86,7 +87,7 @@ export function SmartFolders() {
     await pushOp(res.record);
     await pushAudit({ at: Date.now(), action: 'tag', count: res.record.affected.length, summary: res.record.summary });
     setBatchTag({ ...batchTag, [folderId]: '' });
-    pushToast(t('已给 {v0} 条打标签「{v1}」', { v0: res.record.affected.length, v1: value }));
+    pushToast(t('已给 {v0} 条打标签「{v1}」', { v0: res.record.affected.length, v1: value }), { label: t('撤销'), run: () => void undo(res.record.id) });
   };
 
   const batchDelete = (folderName: string, targets: typeof index.bookmarks) => {
@@ -98,7 +99,7 @@ export function SmartFolders() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
         await reload();
-        pushToast(t('已删除 {v0} 条', { v0: targets.length }));
+        pushToast(t('已删除 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };

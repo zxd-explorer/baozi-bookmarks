@@ -211,7 +211,7 @@ export function SharePage() {
         setShareItems(null);
         setSelected(new Set());
         setShareInput('');
-        pushToast(t('已导入分享码 {v0} 个书签', { v0: imported }));
+        pushToast(t('已导入分享码 {v0} 个书签', { v0: imported }), { label: t('撤销'), run: () => void useAppStore.getState().undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     });
   };

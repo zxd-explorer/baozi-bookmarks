@@ -190,7 +190,7 @@ export function Transfer() {
         setParsed(null);
         setSource(null);
         setImportProgress(null);
-        pushToast(t('已导入 {v0} 个书签', { v0: importedBookmarks }));
+        pushToast(t('已导入 {v0} 个书签', { v0: importedBookmarks }), undefined, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     });
   };

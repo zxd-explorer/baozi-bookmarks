@@ -1,5 +1,5 @@
 import { t } from '../../core/i18n';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FolderMinus, GitMerge, Layers } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
@@ -10,6 +10,7 @@ import { planFolderMerges } from '../../core/similar-folders';
 import { moveBookmark, removeFolderTree } from '../lib/chrome-bookmarks';
 import { deleteFolderTreesWithRecord, moveBookmarksWithRecord, tagBookmarksWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
+import { undoAll } from '../lib/undo-many';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
@@ -18,6 +19,9 @@ import { EmptyState } from '../components/EmptyState';
 import type { FlatBookmark } from '../../core/types';
 
 export function Folders() {
+  const focus = useUiStore((s) => s.focus);
+  const setFocus = useUiStore((s) => s.setFocus);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const index = useAppStore((s) => s.index);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
@@ -56,8 +60,8 @@ export function Folders() {
         setSelectedEmpty(new Set());
         await reload();
         const failedText = result.failed > 0 ? t('，{v0} 个失败', { v0: result.failed }) : '';
-        const lastRec = result.records[result.records.length - 1];
-        pushToast(t('已删除 {v0} 个空文件夹{v1}', { v0: result.deleted, v1: failedText }), lastRec ? { label: t('撤销'), run: () => void undo(lastRec.id) } : undefined);
+        const opIds = result.records.map((r) => r.id);
+        pushToast(t('已删除 {v0} 个空文件夹{v1}', { v0: result.deleted, v1: failedText }), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -80,12 +84,14 @@ export function Folders() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: rec.summary });
         const result = await deleteFolderTreesWithRecord(index, [folderId]);
+        const opIds = [rec.id];
         for (const delRec of result.records) {
           await pushOp(delRec);
+          opIds.push(delRec.id);
           await pushAudit({ at: Date.now(), action: 'delete', count: 1, summary: delRec.summary });
         }
         await reload();
-        pushToast(t('已合并到上级文件夹'));
+        pushToast(t('已合并到上级文件夹'), { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -96,6 +102,7 @@ export function Folders() {
     askConfirm(t('把「{v0}」合并到「{v1}」？执行前会自动创建恢复点。', { v0: group.folders.map((f) => f.title).join('、'), v1: keep.title }), () => {
       void (async () => {
         await snapshotBeforeChange('合并同义文件夹前');
+        const opIds: string[] = [];
         let moved = 0;
         for (const f of group.folders) {
           if (f.id === keep.id) continue;
@@ -103,6 +110,7 @@ export function Folders() {
           if (bookmarks.length > 0) {
             const rec = await moveBookmarksWithRecord(bookmarks, keep.id);
             await pushOp(rec);
+            opIds.push(rec.id);
             moved += bookmarks.length;
           }
           const subs = index.folders.filter((s) => s.parentId === f.id);
@@ -112,13 +120,15 @@ export function Folders() {
               await moveBookmark(sub.id, keep.id);
               affected.push({ bookmarkId: sub.id, parentId: f.id, before: { parentId: f.id }, after: { parentId: keep.id } });
             }
-            await pushOp({
+            const subRec = {
               id: newOpId(),
               at: Date.now(),
-              action: 'move',
+              action: 'move' as const,
               summary: t('移动 {v0} 个文件夹到「{v1}」', { v0: subs.length, v1: keep.title }),
               affected,
-            });
+            };
+            await pushOp(subRec);
+            opIds.push(subRec.id);
           }
           try {
             await removeFolderTree(f.id);
@@ -136,6 +146,7 @@ export function Folders() {
               ],
             };
             await pushOp(rec);
+            opIds.push(rec.id);
             await pushAudit({ at: Date.now(), action: 'delete', count: 1, summary: rec.summary });
           } catch {
             pushToast(t('删除文件夹「{v0}」失败', { v0: f.title }));
@@ -143,7 +154,7 @@ export function Folders() {
         }
         await pushAudit({ at: Date.now(), action: 'merge-folders', count: moved, summary: t('合并同义文件夹 {v0} 个', { v0: group.folders.length }) });
         await reload();
-        pushToast(t('已合并 {v0} 个文件夹，移动 {v1} 条书签', { v0: group.folders.length, v1: moved }));
+        pushToast(t('已合并 {v0} 个文件夹，移动 {v1} 条书签', { v0: group.folders.length, v1: moved }), { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -162,11 +173,12 @@ export function Folders() {
     }
     askConfirm(t('把书签栏顶层的 {v0} 条书签移到「{v1}」？', { v0: barBookmarks.length, v1: other.title }), () => {
       void (async () => {
+        await snapshotBeforeChange('批量收起前');
         const rec = await moveBookmarksWithRecord(barBookmarks, other.id);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: barBookmarks.length, summary: rec.summary });
         await reload();
-        pushToast(t('已收起 {v0} 条书签', { v0: barBookmarks.length }));
+        pushToast(t('已收起 {v0} 条书签', { v0: barBookmarks.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     });
   };
@@ -176,6 +188,7 @@ export function Folders() {
     askConfirm(t('把 {v0} 条层级太深的书签移到最外层文件夹，并把原文件夹名记成标签？执行前会自动创建恢复点，可撤销。', { v0: flattenMoves.length }), () => {
       void (async () => {
         await snapshotBeforeChange();
+        const opIds: string[] = [];
         let nextMeta = { ...meta };
         const byTarget = new Map<string, typeof flattenMoves>();
         const byTag = new Map<string, FlatBookmark[]>();
@@ -190,11 +203,15 @@ export function Folders() {
         for (const [toFolderId, moves] of byTarget) {
           const rec = await moveBookmarksWithRecord(moves.map((m) => m.bookmark), toFolderId);
           await pushOp(rec);
+          opIds.push(rec.id);
         }
         for (const [tag, bookmarks] of byTag) {
           const res = await tagBookmarksWithRecord(bookmarks, nextMeta, tag);
           nextMeta = res.meta;
-          if (res.record.affected.length > 0) await pushOp(res.record);
+          if (res.record.affected.length > 0) {
+            await pushOp(res.record);
+            opIds.push(res.record.id);
+          }
         }
         await setMeta(nextMeta);
         await reload();
@@ -212,21 +229,35 @@ export function Folders() {
         const result = await deleteFolderTreesWithRecord(after, emptied.map((f) => f.id));
         for (const delRec of result.records) {
           await pushOp(delRec);
+          opIds.push(delRec.id);
           await pushAudit({ at: Date.now(), action: 'delete', count: delRec.affected.length, summary: delRec.summary });
         }
         if (result.deleted > 0) await reload();
         await pushAudit({ at: Date.now(), action: 'flatten', count: flattenMoves.length, summary: t('整理层级太深的书签 {v0} 条，清理 {v1} 个空文件夹', { v0: flattenMoves.length, v1: result.deleted }) });
-        pushToast(t('已把 {v0} 条书签移到最外层并记成标签，清理 {v1} 个空文件夹', { v0: flattenMoves.length, v1: result.deleted }));
+        pushToast(t('已把 {v0} 条书签移到最外层并记成标签，清理 {v1} 个空文件夹', { v0: flattenMoves.length, v1: result.deleted }), { label: t('撤销'), run: () => void undoAll(opIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
+
+  useEffect(() => {
+    if (!focus || focus.kind !== 'folder') return;
+    setHighlightId(focus.id);
+    const el =
+      focus.id === '__bar__'
+        ? document.getElementById('folders-archive-bar')
+        : (document.querySelector(`[data-folder-id="${focus.id}"]`) ?? document.getElementById('folders-archive-bar'));
+    requestAnimationFrame(() => el?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    const timer = window.setTimeout(() => setHighlightId(null), 1400);
+    setFocus(null);
+    return () => window.clearTimeout(timer);
+  }, [focus, setFocus]);
 
   return (
     <div className="page">
       <PageHeader title={t('文件夹')} subtitle={t('清理空文件夹、合并单条书签文件夹、整理过深目录')} />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         {polluted && (
-          <div className="card card-sub">
+          <div id="folders-archive-bar" className={`card card-sub ${highlightId === '__bar__' ? 'row-highlight' : ''}`}>
             <div className="card-body flex items-center justify-between gap-4">
               <div>
                 <div className="text-sm font-semibold" style={{ color: 'var(--accent-ink)' }}>
@@ -272,7 +303,7 @@ export function Folders() {
             ) : (
               <div className="panel">
                 {emptyFolders.map((f) => (
-                  <div key={f.id} className="row">
+                  <div key={f.id} data-folder-id={f.id} className={`row ${highlightId === f.id ? 'row-highlight' : ''}`}>
                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
@@ -296,7 +327,7 @@ export function Folders() {
             ) : (
               <div className="panel">
                 {singleFolders.map((f) => (
-                  <div key={f.id} className="row">
+                  <div key={f.id} data-folder-id={f.id} className={`row ${highlightId === f.id ? 'row-highlight' : ''}`}>
                     <span className="truncate text-sm">{f.path}</span>
                     <button type="button" className="btn btn-sm" onClick={() => mergeSingle(f.id, f.parentId)}>
                       {t('合并到「')}{index.foldersById.get(f.parentId)?.title ?? t('上级')}」

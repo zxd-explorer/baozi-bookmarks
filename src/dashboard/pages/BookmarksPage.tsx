@@ -83,6 +83,8 @@ export function BookmarksPage() {
   const askConfirm = useUiStore((s) => s.askConfirm);
   const pendingFilter = useUiStore((s) => s.bookmarkFilter);
   const setBookmarkFilter = useUiStore((s) => s.setBookmarkFilter);
+  const focus = useUiStore((s) => s.focus);
+  const setFocus = useUiStore((s) => s.setFocus);
 
   const [folderId, setFolderId] = useState<string | null>(null);
   const [search, setSearch] = useState(pendingFilter?.search ?? '');
@@ -94,6 +96,7 @@ export function BookmarksPage() {
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null);
   const [batchTag, setBatchTag] = useState('');
   const [creating, setCreating] = useState<{ title: string; url: string; folderId: string } | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const parentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -135,6 +138,28 @@ export function BookmarksPage() {
     estimateSize: () => 76,
     overscan: 8,
   });
+
+  useEffect(() => {
+    if (!focus || focus.kind !== 'bookmark') return;
+    const b = index.bookmarksById.get(focus.id);
+    if (b) {
+      setFolderId(b.folderId);
+      setSearch('');
+      setDomainFilter('');
+      setTagFilter('');
+      setStatusFilter('all');
+      setHighlightId(b.id);
+    }
+    setFocus(null);
+  }, [focus, index, setFocus]);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const idx = list.findIndex((b) => b.id === highlightId);
+    if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'center' });
+    const timer = window.setTimeout(() => setHighlightId(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [highlightId, list, virtualizer]);
 
   const folders = index.folders;
 
@@ -233,7 +258,7 @@ export function BookmarksPage() {
         await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: rec.summary });
         await reload();
         setMoving(null);
-        pushToast(t('已移动到「{v0}」', { v0: target.path }));
+        pushToast(t('已移动到「{v0}」', { v0: target.path }), { label: t('撤销'), run: () => void undo(rec.id) });
         const domain = hostOf(b.url);
         if (domain) {
           askConfirm(t('要把「{v0} → {v1}」保存为规则吗？下次自动归类。', { v0: domain, v1: target.title }), () => {
@@ -259,7 +284,7 @@ export function BookmarksPage() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: 1, summary: rec.summary });
         await reload();
-        pushToast(t('已删除'));
+        pushToast(t('已删除'), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -277,7 +302,7 @@ export function BookmarksPage() {
         setSelected(new Set());
         setMoving(null);
         await reload();
-        pushToast(t('已移动 {v0} 条', { v0: targets.length }));
+        pushToast(t('已移动 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     });
   };
@@ -293,7 +318,7 @@ export function BookmarksPage() {
       await pushAudit({ at: Date.now(), action: 'tag', count: res.record.affected.length, summary: res.record.summary });
       setBatchTag('');
       setSelected(new Set());
-      pushToast(t('已给 {v0} 条书签打标签「{v1}」', { v0: res.record.affected.length, v1: tag }));
+      pushToast(t('已给 {v0} 条书签打标签「{v1}」', { v0: res.record.affected.length, v1: tag }), { label: t('撤销'), run: () => void undo(res.record.id) });
     })();
   };
 
@@ -308,7 +333,7 @@ export function BookmarksPage() {
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
         setSelected(new Set());
         await reload();
-        pushToast(t('已删除 {v0} 条', { v0: targets.length }));
+        pushToast(t('已删除 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -573,7 +598,7 @@ export function BookmarksPage() {
                             ref={virtualizer.measureElement}
                             draggable={!isEditing}
                             onDragStart={(e) => e.dataTransfer.setData('application/x-baozi', JSON.stringify({ type: 'bookmark', id: b.id }))}
-                            className={`bookmark-row grid items-start gap-3 px-4 py-2.5 ${
+                            className={`bookmark-row grid items-start gap-3 px-4 py-2.5 ${highlightId === b.id ? 'row-highlight' : ''} ${
                               isEditing
                                 ? 'grid-cols-1'
                                 : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_112px_104px_72px_100px]'

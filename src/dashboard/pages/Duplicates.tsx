@@ -7,6 +7,7 @@ import { groupDuplicates, pickKeep } from '../../core/dedupe';
 import { keepReason } from '../../core/changes';
 import { deleteBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
+import { undoAll } from '../lib/undo-many';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
@@ -15,6 +16,9 @@ import type { FlatBookmark } from '../../core/types';
 type KeepRule = 'visits' | 'earliest' | 'latest';
 
 export function Duplicates() {
+  const focus = useUiStore((s) => s.focus);
+  const setFocus = useUiStore((s) => s.setFocus);
+  const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
   const visits = useAppStore((s) => s.visits);
@@ -25,11 +29,21 @@ export function Duplicates() {
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
-  const undo = useAppStore((s) => s.undo);
   const [keepRule, setKeepRule] = useState<KeepRule>('visits');
   const [keepChoice, setKeepChoice] = useState<Record<string, string>>({});
 
   const groups = useMemo(() => groupDuplicates(index, meta), [index, meta]);
+
+  useEffect(() => {
+    if (!focus || focus.kind !== 'dup-group') return;
+    setHighlightKey(focus.key);
+    requestAnimationFrame(() => {
+      document.getElementById(`dup-${encodeURIComponent(focus.key)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    const timer = window.setTimeout(() => setHighlightKey(null), 1400);
+    setFocus(null);
+    return () => window.clearTimeout(timer);
+  }, [focus, setFocus]);
 
   const defaultKeep = (group: FlatBookmark[]): FlatBookmark => {
     if (keepRule === 'visits') return pickKeep(group, visits);
@@ -69,12 +83,6 @@ export function Duplicates() {
     return rename.id;
   };
 
-  const undoAll = (ids: string[]) => {
-    void (async () => {
-      for (const id of [...ids].reverse()) await undo(id);
-    })();
-  };
-
   const deleteOthers = (key: string, group: FlatBookmark[]) => {
     const keepId = resolveKeepId(key, group);
     const keep = group.find((b) => b.id === keepId) ?? group[0];
@@ -90,7 +98,7 @@ export function Duplicates() {
         const renameId = await applyLongestTitle(group, keep);
         if (renameId) undoIds.push(renameId);
         await reload();
-        pushToast(t('已删除 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => undoAll(undoIds) });
+        pushToast(t('已删除 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -123,7 +131,7 @@ export function Duplicates() {
           if (renameId) undoIds.push(renameId);
         }
         await reload();
-        pushToast(t('已清理 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => undoAll(undoIds) });
+        pushToast(t('已清理 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -162,7 +170,7 @@ export function Duplicates() {
               g.bookmarks.map((b) => visits[b.id]),
             );
             return (
-              <section key={g.key} className="card">
+              <section key={g.key} id={`dup-${encodeURIComponent(g.key)}`} className={`card ${highlightKey === g.key ? 'row-highlight' : ''}`}>
                 <div className="card-head dup-card-head">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

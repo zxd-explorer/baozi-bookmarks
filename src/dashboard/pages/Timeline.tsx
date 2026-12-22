@@ -25,6 +25,7 @@ export function Timeline() {
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
   const pushOp = useAppStore((s) => s.pushOp);
+  const undo = useAppStore((s) => s.undo);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
@@ -79,7 +80,7 @@ export function Timeline() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: t('删除很久没打开的书签：{v0}', { v0: rec.summary }) });
         await reload();
-        pushToast(t('已删除 {v0} 条', { v0: targets.length }));
+        pushToast(t('已删除 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };

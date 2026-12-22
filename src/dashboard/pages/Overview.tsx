@@ -12,6 +12,12 @@ import { groupDuplicates, pickKeep } from '../../core/dedupe';
 import { findEmptyFolders } from '../../core/folder';
 import { deleteBookmarksWithRecord, deleteFolderTreesWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
+import { pickNextStep } from '../../core/next-step';
+import { startFullScan } from '../lib/scan-start';
+import { undoAll } from '../lib/undo-many';
+import { downloadText } from '../lib/download';
+import { buildMarkdownReport } from '../../core/report';
+import type { FocusTarget } from '../store/ui';
 
 export function Overview() {
   const index = useAppStore((s) => s.index);
@@ -25,6 +31,7 @@ export function Overview() {
   const setRoute = useUiStore((s) => s.setRoute);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const setFocus = useUiStore((s) => s.setFocus);
   const visits = useAppStore((s) => s.visits);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
@@ -87,12 +94,14 @@ export function Overview() {
       () => {
         void (async () => {
           await snapshotBeforeChange('安全清理前');
+          const opIds: string[] = [];
           let deleted = 0;
           let updated = 0;
           let folders = 0;
           if (dupToDelete.length > 0) {
             const rec = await deleteBookmarksWithRecord(dupToDelete);
             await pushOp(rec);
+            opIds.push(rec.id);
             deleted = dupToDelete.length;
           }
           for (const b of redirected) {
@@ -100,22 +109,40 @@ export function Overview() {
             if (!finalUrl) continue;
             const rec = await updateBookmarkWithRecord(b, { url: finalUrl });
             await pushOp(rec);
+            opIds.push(rec.id);
             updated++;
           }
           if (empty.length > 0) {
             const res = await deleteFolderTreesWithRecord(index, empty.map((f) => f.id));
-            for (const r of res.records) await pushOp(r);
+            for (const r of res.records) {
+              await pushOp(r);
+              opIds.push(r.id);
+            }
             folders = res.deleted;
           }
           await pushAudit({ at: Date.now(), action: 'safe-clean', count: deleted + updated + folders, summary: t('安全清理：删 {v0} 条重复、{v1} 个空文件夹、更新 {v2} 条网址', { v0: deleted, v1: folders, v2: updated }) });
           await reload();
-          pushToast(t('安全清理完成：删 {v0} 条重复、{v1} 个空文件夹、更新 {v2} 条网址', { v0: deleted, v1: folders, v2: updated }));
+          pushToast(t('安全清理完成：删 {v0} 条重复、{v1} 个空文件夹、更新 {v2} 条网址', { v0: deleted, v1: folders, v2: updated }), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined, t('已自动创建恢复点，可在「备份与恢复」还原'));
         })();
       },
       true,
     );
   };
   const noBookmarks = data.ov.bookmarkCount === 0;
+  const nextStep = useMemo(() => (noBookmarks ? null : pickNextStep(index, meta)), [noBookmarks, index, meta]);
+  const runNextStep = () => {
+    if (!nextStep) return;
+    if (nextStep.action === 'scan') {
+      void startFullScan();
+      return;
+    }
+    if (nextStep.focus) {
+      const f: FocusTarget = { ...nextStep.focus, nonce: Date.now() } as FocusTarget;
+      setFocus(f);
+    }
+    setRoute(nextStep.route);
+  };
+  const nextActionLabel = nextStep?.action === 'scan' ? t('开始扫描') : nextStep?.action === 'archive-bar' ? t('批量收起') : t('去处理');
 
   useEffect(() => {
     if (!loaded || noBookmarks || data.ov.score !== 100 || settings.ui.perfect100) return;
@@ -191,6 +218,35 @@ export function Overview() {
       </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
+        {!noBookmarks && (
+          <section className="card">
+            <div className="card-body flex flex-wrap items-center gap-3">
+              {nextStep ? (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs text-[var(--text-3)]">{t('下一步')}</div>
+                    <div className="text-sm font-semibold">
+                      {nextStep.label}（{t('{v0} 条', { v0: nextStep.count })}）</div>
+                    <div className="text-xs text-[var(--text-3)]">{nextStep.reason}</div>
+                  </div>
+                  <button type="button" className="btn btn-primary btn-sm shrink-0" onClick={runNextStep}>
+                    {nextActionLabel}</button>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 text-sm">{t('已整理干净，没有待处理项')}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm shrink-0"
+                    onClick={() => downloadText(t('包子书签报告.md'), buildMarkdownReport({ index, meta }), 'text/markdown')}
+                  >
+                    {t('导出整理报告')}</button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
         {data.ov.bookmarkCount > 0 && pendingSteps.length > 0 && (
           <div className="card">
             <div className="card-body">

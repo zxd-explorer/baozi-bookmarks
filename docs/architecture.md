@@ -18,12 +18,13 @@ src/
     pollute.ts / similar-folders.ts / bookmarks-view.ts / organize.ts
     tags.ts / rules.ts / smart-folders.ts / timeline.ts / habits.ts / dormant.ts
     importexport.ts / changes.ts / snapshots.ts / report.ts / undo.ts / audit.ts
+    next-step.ts / scan-diff.ts / url-replace.ts
     scanner/classify.ts / ai/providers.ts
   worker/scan.worker.ts
   dashboard/
     main.tsx / App.tsx
     store/            app.ts（主状态）/ scan.ts（扫描 Worker）/ ui.ts（路由/弹窗/toast/整理草稿）
-    lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain
+    lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain / scan-start / undo-many
     components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice
     pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、备份与恢复、离线分享、AI 助手、设置、使用指南）
   dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建
@@ -37,7 +38,7 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 ## 数据流
 1. 启动：`store.load()` 并行读 storage + `chrome.bookmarks.getTree()` → `flattenTree` 建内存索引；若当天无恢复点且有书签，自动建每日恢复点。
 2. 变更监听：`chrome.bookmarks` 的 created/removed/changed/moved 事件 200ms 防抖收集事件队列；书签数 <20k 时 `reload()` 全量重建；≥20k 时 `applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新索引与树，某事件无法应用则回落全量 `reload()`；导入结束/子节点重排强制全量。
-3. 写操作：`lib/ops.ts` 捕获 before/after → 执行 chrome 调用 → 返回 `OpRecord` → `pushOp` 持久化 → `pushAudit` → `reload()`；破坏性操作前 `snapshotBeforeChange()` 自动建恢复点。
+3. 写操作：`lib/ops.ts` 捕获 before/after → 执行 chrome 调用 → 返回 `OpRecord` → `pushOp` 持久化 → `pushAudit` → `reload()`；破坏性操作前 `snapshotBeforeChange()` 自动建恢复点；改网址统一走 `updateBookmarkUrlWithRecord`（清旧 urlKey 检查结果并返回 meta op）；多个 op 用 `lib/undo-many.ts` 的 `undoAll` 逆序撤销。toast 计时在 `Toast.tsx` 组件内（悬停/聚焦暂停），store 只入队。
 4. 扫描：`ScanPage` 申请 `<all_urls>` + optional `webRequest` → `useScanStore.start()` 起 Worker（有 `webRequest` 时 `lib/redirect-chain.ts` 旁路记录跳转链）→ 结果（含 `redirectChain`）50ms 批量写入 → 完成后写 `meta[urlKey].check`。
 5. AI：`callChat` 直连用户配置的 OpenAI 兼容 `/chat/completions`，遵守脱敏与内网过滤；流式 SSE 增量追加到 ui store 的 `organizeTurns`。
 

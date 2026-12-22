@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { undoRecord } from './ops';
+import { clearCheckForUrlChange, undoRecord, updateBookmarkUrlWithRecord } from './ops';
 import type { OpRecord } from '../../core/undo';
 
 afterEach(() => {
@@ -57,5 +57,28 @@ describe('undo import ops', () => {
     await undoRecord(op, {});
     expect(remove).toHaveBeenCalledWith('b1');
     expect(removeTree.mock.calls.map((c) => c[0])).toEqual(['child', 'root']);
+  });
+});
+
+describe('url update clears stale check', () => {
+  it('clears old key and marks new key ok when verified', async () => {
+    const update = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('chrome', { bookmarks: { update } });
+    const b = { id: 'b1', parentId: 'p', title: 'A', url: 'https://old.example.com/x', urlKey: 'old.example.com/x', folderId: 'f', folderPath: 'p', folderDepth: 1 };
+    const meta = { 'old.example.com/x': { check: { status: 'dead' as const, checkedAt: 1 } } };
+    const res = await updateBookmarkUrlWithRecord(b, 'https://new.example.com/x', { meta, verifiedOk: true });
+    expect(update).toHaveBeenCalledWith('b1', { url: 'https://new.example.com/x' });
+    expect(res.metaRec).not.toBeNull();
+    expect(res.meta['old.example.com/x']).toBeUndefined();
+    expect(res.meta['new.example.com/x']?.check?.status).toBe('ok');
+  });
+
+  it('same urlKey clears check for manual edits and can be undone via meta op', async () => {
+    const meta = { 'example.com/x': { check: { status: 'dead' as const, checkedAt: 1 } } };
+    const res = clearCheckForUrlChange(meta, 'example.com/x', 'https://example.com/x', false);
+    expect(res.record).not.toBeNull();
+    expect(res.meta['example.com/x']).toBeUndefined();
+    const undone = await undoRecord(res.record!, res.meta);
+    expect(undone.meta['example.com/x']?.check?.status).toBe('dead');
   });
 });

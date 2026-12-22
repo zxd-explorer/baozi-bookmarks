@@ -1440,3 +1440,49 @@ html.dark .badge-purple {
     grid-column: span 2;
   }
 }
+
+/* ---------- row highlight (focus target) ---------- */
+@keyframes rowHighlight {
+  from {
+    background: var(--accent-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+.row-highlight {
+  animation: rowHighlight 1.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-highlight {
+    animation: none;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+/* ---------- toast progress ---------- */
+.toast-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: toastShrink linear forwards;
+}
+@keyframes toastShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-progress {
+    animation: none;
+    opacity: 0;
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendToast, parseRoute, toHash } from './ui';
+import { appendToast, parseRoute, toHash, toastDuration, useUiStore } from './ui';
 
 describe('route', () => {
   it('parses known routes', () => {
@@ -34,5 +34,28 @@ describe('merged restore route', () => {
   it('maps legacy #/safety to transfer', () => {
     expect(parseRoute('#/safety')).toBe('transfer');
     expect(parseRoute('#/transfer')).toBe('transfer');
+  });
+});
+
+describe('toast duration and focus', () => {
+  it('action toasts last longer', () => {
+    expect(toastDuration({ label: '撤销', run: () => {} })).toBe(8000);
+    expect(toastDuration(undefined)).toBe(3200);
+  });
+
+  it('pushToast stores duration and hint without scheduling dismissal', () => {
+    useUiStore.getState().pushToast('done', { label: '撤销', run: () => {} }, '已自动创建恢复点');
+    const toast = useUiStore.getState().toasts.at(-1);
+    expect(toast?.duration).toBe(8000);
+    expect(toast?.hint).toBe('已自动创建恢复点');
+    useUiStore.getState().dismissToast(toast!.id);
+    expect(useUiStore.getState().toasts.some((x) => x.id === toast!.id)).toBe(false);
+  });
+
+  it('stores and clears focus target', () => {
+    useUiStore.getState().setFocus({ kind: 'scan-group', group: 'dead', nonce: 1 });
+    expect(useUiStore.getState().focus).toEqual({ kind: 'scan-group', group: 'dead', nonce: 1 });
+    useUiStore.getState().setFocus(null);
+    expect(useUiStore.getState().focus).toBeNull();
   });
 });

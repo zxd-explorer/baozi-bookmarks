@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "包子书签整理",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "把散落的书签归置整齐：本地整理、检查失效、清理重复。",
   "action": {
     "default_title": "包子书签整理"

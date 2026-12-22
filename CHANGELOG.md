@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0
+
+### 新功能（阶段 1）
+- **B1 跳转定位 + 一次性高亮**：`ui.ts` 新增 `FocusTarget`（scan-group / bookmark / folder / dup-group）与 `focus` 状态；扫描页自动展开目标分组并滚动、全部书签页定位到虚拟行、文件夹页定位批量收起/目录行、重复页定位分组；`.row-highlight` 1.2s 淡出，reduced-motion 下改静态描边
+- **A1 总览「下一步」行动卡**：新增 `core/next-step.ts`（`pickNextStep` 固定优先级：扫描 → 打不开 → 搬家 → 重复 → 文件夹 → 顶层收起 → 深层扁平 → 未归类 → 待确认 → null）；总览顶部显示数量 + 理由 + 主按钮（开始扫描 / 批量收起 / 去处理）；全清空显示已整理干净 + 导出报告；扫描启动逻辑抽为 `lib/scan-start.ts` 与顶栏共用
+- **D1 撤销 toast 完整化**：计时移到 `Toast.tsx`（挂载计时、悬停/聚焦暂停）；有操作按钮 8s、普通 3.2s（`toastDuration`）；操作 toast 底部进度条（reduced-motion 关闭动画）；新增 `lib/undo-many.ts`（`undoAll` 逆序撤销，失败汇总）；补齐 Folders 收起/合并/扁平、Overview 安全清理、BookmarksPage 移动/删除/打标签、Timeline、SmartFolders、TagsPage 批量、SharePage 导入的撤销入口
+- **D2「已自动备份」可见反馈**：`ToastItem.hint` + 第二行绿色提示「已自动创建恢复点，可在『备份与恢复』还原」，用于批量删除/合并/收起/清理/导入/替换等 toast
+- **E1 扫描完成摘要 + 一键处理**：`store/scan.ts` 记录扫描前状态与最近一次 `lastDiff/lastDiffIds`；新增 `core/scan-diff.ts`（新增失效/搬家/待确认/已恢复）；扫描页摘要卡显示数量并提供「删除 N 条打不开 / 更新 N 条搬家 / 忽略 N 条待确认 / 查看详情」
+- **C1 批量替换 / 迁移 URL**：新增 `core/url-replace.ts`（前缀替换 / 域名替换含子域选项，保留路径查询锚点，跳过已忽略与无效/未变化）；网址优化页新增「把旧地址改成新地址」区块（实时预览影响条数 + 前 20 条对照）；`lib/ops.ts` 抽出 `clearCheckForUrlChange` / `updateBookmarkUrlWithRecord`，ScanPage 改为复用；批量替换走恢复点 + 逐条 op + meta 清理 + audit + toast 撤销
+- 新增测试：`next-step`、`scan-diff`、`url-replace`、`undo-many` 及 `ui`/`ops` 补充（共 20 文件 171 项）
+
 ## 0.9.0
 
 ### 新功能
