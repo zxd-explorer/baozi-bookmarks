@@ -23,9 +23,9 @@ export function ScanPage() {
   const meta = useAppStore((s) => s.meta);
   const settings = useAppStore((s) => s.settings);
   const updateMetaEntry = useAppStore((s) => s.updateMetaEntry);
-  const setMeta = useAppStore((s) => s.setMeta);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
+  const setMeta = useAppStore((s) => s.setMeta);
   const reload = useAppStore((s) => s.reload);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
@@ -33,7 +33,6 @@ export function ScanPage() {
 
   const scan = useScanStore();
   const hydrate = useScanStore((s) => s.hydrate);
-  const acknowledge = useScanStore((s) => s.acknowledge);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [markedOps, setMarkedOps] = useState<Record<string, string>>({});
@@ -77,16 +76,6 @@ export function ScanPage() {
     window.addEventListener('offline', onOffline);
     return () => window.removeEventListener('offline', onOffline);
   }, [pushToast]);
-
-  useEffect(() => {
-    if (scan.status !== 'done') return;
-    const { index: curIndex, meta: curMeta } = useAppStore.getState();
-    const curIdToKey = new Map(curIndex.bookmarks.map((b) => [b.id, b.urlKey]));
-    void setMeta(scan.applyResults(curMeta, curIdToKey));
-    pushToast(t('扫描完成，共检查 {v0} 个链接', { v0: Object.keys(scan.results).length }));
-    acknowledge();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan.status]);
 
   const byStatus = useMemo(() => {
     const groups: Record<string, FlatBookmark[]> = { dead: [], redirected: [], 'needs-review': [], skipped: [], ok: [] };

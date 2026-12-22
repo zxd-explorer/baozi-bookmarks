@@ -99,6 +99,23 @@ function useBookmarkWatcher() {
   }, [applyBookmarkEvents, reload]);
 }
 
+function useScanCompletion() {
+  const status = useScanStore((s) => s.status);
+  useEffect(() => {
+    if (status !== 'done') return;
+    const scanState = useScanStore.getState();
+    const appState = useAppStore.getState();
+    const idToKey = new Map(appState.index.bookmarks.map((b) => [b.id, b.urlKey]));
+    const checked = Object.keys(scanState.results).length;
+    const nextMeta = scanState.applyResults(appState.meta, idToKey);
+    const saved = appState.setMeta(nextMeta);
+    scanState.acknowledge();
+    void saved.then(() => {
+      useUiStore.getState().pushToast(t('扫描完成，共检查 {v0} 个链接', { v0: checked }));
+    });
+  }, [status]);
+}
+
 function useLang(): string {
   const pref = useAppStore((s) => s.settings.ui.lang ?? 'auto');
   const lang = resolveLang(pref, typeof navigator !== 'undefined' ? navigator.language : undefined);
@@ -275,6 +292,7 @@ export function App() {
   }, [route]);
   useBookmarkWatcher();
   useTheme();
+  useScanCompletion();
   const lang = useLang();
 
   useEffect(() => {
