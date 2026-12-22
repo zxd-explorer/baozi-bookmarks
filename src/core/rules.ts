@@ -25,6 +25,26 @@ export function matchRule(rule: Rule, b: FlatBookmark): boolean {
   return Boolean(domain || keyword || urlContains);
 }
 
+export interface NlRuleFilter {
+  site?: string;
+  folder?: string;
+  tag?: string;
+  text?: string;
+  is?: string;
+}
+
+/** 把自然语言指令的 filter 转成规则 match；目录/标签/状态条件无法表达时明确拒绝。 */
+export function ruleMatchFromFilter(filter: NlRuleFilter): { match: Rule['match'] } | { error: 'unsupported' | 'empty' } {
+  if (filter.folder || filter.tag || filter.is) return { error: 'unsupported' };
+  const match: Rule['match'] = {};
+  const site = filter.site?.trim();
+  const text = filter.text?.trim();
+  if (site) match.domain = site;
+  if (text) match.keyword = text;
+  if (!match.domain && !match.keyword) return { error: 'empty' };
+  return { match };
+}
+
 export function planRule(rule: Rule, index: BookmarkIndex): RulePlanItem[] {
   return index.bookmarks.filter((b) => matchRule(rule, b)).map((b) => ({
     bookmark: b,

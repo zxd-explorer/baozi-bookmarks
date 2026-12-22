@@ -233,6 +233,7 @@ export const ES: Record<string, string> = {
   "带登录凭据": "Con credenciales de acceso",
   "带登录凭据的链接，已跳过": "Enlaces con credenciales de inicio de sesión omitidos",
   "带多余跟踪参数的网址会出现在这里": "Las URL con parámetros de seguimiento sobrantes aparecerán aquí",
+  "带目录、标签或状态筛选的指令不适合保存为规则，建议直接执行一次": "Las instrucciones filtradas por carpeta, etiqueta o estado no se pueden guardar como reglas; ejecútalas una vez",
   "待处理一目了然": "Pendientes de un vistazo",
   "待确认": "Pendiente",
   "单条书签文件夹 {v0} 个": "Carpetas con un solo marcador: {v0}",

@@ -233,6 +233,7 @@ export const EN: Record<string, string> = {
   "带登录凭据": "Contains login credentials",
   "带登录凭据的链接，已跳过": "Links with login credentials skipped",
   "带多余跟踪参数的网址会出现在这里": "URLs with extra tracking parameters will appear here",
+  "带目录、标签或状态筛选的指令不适合保存为规则，建议直接执行一次": "Instructions filtered by folder, tag, or status can't be saved as rules; run them once instead",
   "待处理一目了然": "Pending items at a glance",
   "待确认": "Pending",
   "单条书签文件夹 {v0} 个": "Single-bookmark folders: {v0}",

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Download, GripVertical, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { planRule, type RulePlanItem } from '../../core/rules';
+import { planRule, ruleMatchFromFilter, type RulePlanItem } from '../../core/rules';
 import { buildNlCommandPrompt, callChat, parseNlCommand, type NlCommand } from '../../core/ai/providers';
 import { findOrCreateFolderPath, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { moveBookmarksWithRecord, tagBookmarksWithRecord, deleteBookmarksWithRecord } from '../lib/ops';
@@ -294,17 +294,15 @@ export function RulesPage() {
   const saveNlAsRule = async () => {
     if (!nlPreview) return;
     const { cmd } = nlPreview;
-    if (cmd.filter.tag && !cmd.filter.site) {
-      pushToast(t('按标签筛选的指令不适合保存为规则，建议直接执行一次'));
-      return;
-    }
-    const match: Rule['match'] = cmd.filter.site
-      ? { domain: cmd.filter.site }
-      : cmd.filter.text
-        ? { keyword: cmd.filter.text }
-        : {};
-    if (!match.domain && !match.keyword) {
-      pushToast(t('这条指令条件太宽，建议直接用一次执行'));
+    const matched = ruleMatchFromFilter(cmd.filter);
+    if ('error' in matched) {
+      pushToast(
+        t(
+          matched.error === 'unsupported'
+            ? '带目录、标签或状态筛选的指令不适合保存为规则，建议直接执行一次'
+            : '这条指令条件太宽，建议直接用一次执行',
+        ),
+      );
       return;
     }
     const action = cmd.action === 'move' ? { folder: cmd.to } : cmd.action === 'tag' ? { tag: cmd.tag } : null;
@@ -312,7 +310,7 @@ export function RulesPage() {
       pushToast(t('删除类指令不适合保存为规则'));
       return;
     }
-    await setRules([...rules, { id: `rule-${Date.now()}`, match, action, enabled: true }]);
+    await setRules([...rules, { id: `rule-${Date.now()}`, match: matched.match, action, enabled: true }]);
     setNlPreview(null);
     setNl('');
     pushToast(t('已保存为规则'));

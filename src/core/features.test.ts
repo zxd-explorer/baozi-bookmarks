@@ -4,7 +4,7 @@ import { classifyError, classifyHttp, shouldSkipScan, statusLabel } from './scan
 import { applyTags, aiEligible, aiRequestHeaders, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, callChat, isAiConfigured, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
 import { addSnapshot, mergeMetaOnRestore } from './snapshots';
-import { matchRule, planAllRules, planRule } from './rules';
+import { matchRule, planAllRules, planRule, ruleMatchFromFilter } from './rules';
 import { createSmartFolder, evaluateSmartFolder } from './smart-folders';
 import { groupTimeline } from './timeline';
 import { computeHabits } from './habits';
@@ -330,6 +330,16 @@ describe('rules', () => {
     expect(planRule(rules[0], index).length).toBe(2);
     expect(matchRule(rules[2], index.bookmarks[0])).toBe(false);
     expect(planAllRules(rules, index).length).toBe(3);
+  });
+
+  it('converts NL filters to rule matches without dropping conditions', () => {
+    expect(ruleMatchFromFilter({ site: 'github.com', text: '教程' })).toEqual({
+      match: { domain: 'github.com', keyword: '教程' },
+    });
+    expect(ruleMatchFromFilter({ tag: 'x', site: 'github.com' })).toEqual({ error: 'unsupported' });
+    expect(ruleMatchFromFilter({ folder: '开发' })).toEqual({ error: 'unsupported' });
+    expect(ruleMatchFromFilter({ is: 'dead' })).toEqual({ error: 'unsupported' });
+    expect(ruleMatchFromFilter({ text: '   ' })).toEqual({ error: 'empty' });
   });
 });
 
