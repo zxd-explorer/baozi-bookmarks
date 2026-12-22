@@ -38,22 +38,32 @@ export function startRedirectTracker(urls: Iterable<string>): RedirectTracker | 
   const chains = new Map<string, string[]>();
   const filter: chrome.webRequest.RequestFilter = { urls: ['<all_urls>'] };
 
+  const remember = (origin: string, chain: string[]): void => {
+    const normalized = normalizeRedirectChain(chain);
+    if (normalized.length > 1) chains.set(origin, normalized);
+  };
   const onBeforeRequest = (d: chrome.webRequest.OnBeforeRequestDetails): undefined => {
     const origin = byHref.get(d.url);
     if (!origin) return undefined;
+    // Redirect hops can fire onBeforeRequest again with the same requestId;
+    // keep the original request's chain if the hop URL is itself watched.
+    if (active.has(d.requestId)) return undefined;
     active.set(d.requestId, { origin, chain: [d.url] });
     return undefined;
   };
   const onBeforeRedirect = (d: chrome.webRequest.OnBeforeRedirectDetails) => {
     const entry = active.get(d.requestId);
-    if (entry) entry.chain.push(d.redirectUrl);
+    if (!entry) return;
+    entry.chain.push(d.redirectUrl);
+    // Make the chain available as soon as a redirect is observed so the
+    // worker's result message racing with onCompleted still gets it.
+    remember(entry.origin, entry.chain);
   };
   const finish = (d: { requestId: string }) => {
     const entry = active.get(d.requestId);
     if (!entry) return;
     active.delete(d.requestId);
-    const chain = normalizeRedirectChain(entry.chain);
-    if (chain.length > 1) chains.set(entry.origin, chain);
+    remember(entry.origin, entry.chain);
   };
   const onCompleted = (d: chrome.webRequest.OnCompletedDetails) => finish(d);
   const onErrorOccurred = (d: chrome.webRequest.OnErrorOccurredDetails) => finish(d);
