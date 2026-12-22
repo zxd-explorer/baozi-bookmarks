@@ -1,4 +1,5 @@
-import type { BookmarkIndex, FlatBookmark } from './types';
+import type { BookmarkIndex, FlatBookmark, MetaMap } from './types';
+import { isUnclassified } from './tree';
 
 export function displayTitle(b: FlatBookmark, mode: 'title' | 'title_domain' | 'title_url'): string {
   if (mode === 'title') return b.title || b.url;
@@ -43,6 +44,34 @@ export function groupByFolder(index: BookmarkIndex): FolderGroup[] {
       depth: f.depth,
       bookmarks: byFolder.get(f.id) ?? [],
     }));
+}
+
+export type BookmarkStatusFilter = 'all' | 'ok' | 'dead' | 'review' | 'unscanned' | 'dup' | 'untagged';
+
+/** 书签列表状态筛选：用稳定代码判断，不依赖当前界面语言文案。 */
+export function matchesStatusFilter(
+  filter: BookmarkStatusFilter,
+  b: FlatBookmark,
+  meta: MetaMap,
+  dupKeys: Set<string>,
+): boolean {
+  if (filter === 'all') return true;
+  const entry = meta[b.urlKey];
+  const st = entry?.check?.status;
+  switch (filter) {
+    case 'ok':
+      return st === 'ok';
+    case 'dead':
+      return st === 'dead';
+    case 'review':
+      return st === 'needs-review' || st === 'redirected';
+    case 'unscanned':
+      return !st;
+    case 'dup':
+      return dupKeys.has(b.urlKey);
+    case 'untagged':
+      return isUnclassified(b, meta);
+  }
 }
 
 export function bookmarksInFolder(index: BookmarkIndex, folderId: string | null): FlatBookmark[] {

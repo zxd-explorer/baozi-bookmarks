@@ -4,14 +4,13 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { bookmarksInFolder, displayTitle } from '../../core/bookmarks-view';
+import { bookmarksInFolder, displayTitle, matchesStatusFilter, type BookmarkStatusFilter } from '../../core/bookmarks-view';
 import { deleteBookmarksWithRecord, moveBookmarksWithRecord, tagBookmarksWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { createBookmark, firstRootFolderId, moveBookmark } from '../lib/chrome-bookmarks';
 import { hostOf, urlKey } from '../../core/url';
 import { tagColorClass } from '../../core/tags';
 import { groupDuplicates } from '../../core/dedupe';
-import { isUnclassified } from '../../core/tree';
 import { newOpId } from '../../core/undo';
 import { PageHeader } from '../components/PageHeader';
 import { ThreeState } from '../components/ThreeState';
@@ -25,9 +24,22 @@ const MODES: { id: 'title' | 'title_domain' | 'title_url'; label: string }[] = [
   { id: 'title_url', label: '标题 + 网址' },
 ];
 
-const STATUS_OPTIONS = ['全部', '正常', '失效', '待确认', '未扫描', '重复', '未归类'] as const;
+const STATUS_OPTIONS: BookmarkStatusFilter[] = ['all', 'ok', 'dead', 'review', 'unscanned', 'dup', 'untagged'];
 
-type StatusOption = (typeof STATUS_OPTIONS)[number];
+const LEGACY_STATUS_FILTER: Record<string, BookmarkStatusFilter> = {
+  全部: 'all',
+  正常: 'ok',
+  失效: 'dead',
+  待确认: 'review',
+  未扫描: 'unscanned',
+  重复: 'dup',
+  未归类: 'untagged',
+};
+
+function normalizeStatusFilter(value?: string): BookmarkStatusFilter {
+  if (value && (STATUS_OPTIONS as string[]).includes(value)) return value as BookmarkStatusFilter;
+  return (value && LEGACY_STATUS_FILTER[value]) || 'all';
+}
 
 function modeLabel(m: (typeof MODES)[number]): string {
   if (m.id === 'title') return t('仅标题');
@@ -35,21 +47,21 @@ function modeLabel(m: (typeof MODES)[number]): string {
   return t('标题 + 网址');
 }
 
-function statusLabel(s: StatusOption): string {
+function filterStatusLabel(s: BookmarkStatusFilter): string {
   switch (s) {
-    case '全部':
-      return t('全部');
-    case '正常':
+    case 'all':
+      return t('全部状态');
+    case 'ok':
       return t('正常');
-    case '失效':
+    case 'dead':
       return t('失效');
-    case '待确认':
+    case 'review':
       return t('待确认');
-    case '未扫描':
+    case 'unscanned':
       return t('未扫描');
-    case '重复':
+    case 'dup':
       return t('重复');
-    case '未归类':
+    case 'untagged':
       return t('未归类');
   }
 }
@@ -76,7 +88,7 @@ export function BookmarksPage() {
   const [search, setSearch] = useState(pendingFilter?.search ?? '');
   const [domainFilter, setDomainFilter] = useState(pendingFilter?.domain ?? '');
   const [tagFilter, setTagFilter] = useState(pendingFilter?.tag ?? '');
-  const [statusFilter, setStatusFilter] = useState<string>(pendingFilter?.status ?? '全部');
+  const [statusFilter, setStatusFilter] = useState<BookmarkStatusFilter>(() => normalizeStatusFilter(pendingFilter?.status));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; title: string; url: string; tags: string } | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null);
@@ -107,15 +119,7 @@ export function BookmarksPage() {
       if (tagFilter === '__none__') {
         if ((entry?.tags?.length ?? 0) > 0) return false;
       } else if (tagFilter && !(entry?.tags ?? []).includes(tagFilter)) return false;
-      if (statusFilter !== t('全部')) {
-        const st = entry?.check?.status;
-        if (statusFilter === t('正常') && st !== 'ok') return false;
-        if (statusFilter === t('失效') && st !== 'dead') return false;
-        if (statusFilter === t('待确认') && st !== 'needs-review' && st !== 'redirected') return false;
-        if (statusFilter === t('未扫描') && st) return false;
-        if (statusFilter === t('重复') && !dupKeys.has(b.urlKey)) return false;
-        if (statusFilter === t('未归类') && !isUnclassified(b, meta)) return false;
-      }
+      if (!matchesStatusFilter(statusFilter, b, meta, dupKeys)) return false;
       return true;
     });
   }, [index, folderId, search, domainFilter, tagFilter, statusFilter, meta, dupKeys]);
@@ -457,10 +461,15 @@ export function BookmarksPage() {
                     </option>
                   ))}
                 </select>
-                <select className="input !w-28 shrink-0 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label={t('按状态筛选')}>
+                <select
+                  className="input !w-28 shrink-0 text-sm"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(normalizeStatusFilter(e.target.value))}
+                  aria-label={t('按状态筛选')}
+                >
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s} value={s}>
-                      {s === '全部' ? t('全部状态') : statusLabel(s)}
+                      {filterStatusLabel(s)}
                     </option>
                   ))}
                 </select>
@@ -472,7 +481,7 @@ export function BookmarksPage() {
                       setSearch('');
                       setDomainFilter('');
                       setTagFilter('');
-                      setStatusFilter('全部');
+                      setStatusFilter('all');
                       setBookmarkFilter(null);
                     }}
                   >
@@ -644,7 +653,7 @@ export function BookmarksPage() {
                                 <div className="hidden md:block">
                                   <span
                                     className={`badge ${st.tone === 'ok' ? 'badge-ok' : st.tone === 'accent' ? 'badge-accent' : st.tone === 'danger' ? 'badge-danger' : st.tone === 'purple' ? 'badge-purple' : ''}`}
-                                    title={st.text === t('未扫描') ? statusLabel('未扫描') + ' · ' + t('还没检查过') : undefined}
+                                    title={st.text === t('未扫描') ? t('未扫描') + ' · ' + t('还没检查过') : undefined}
                                   >
                                     {st.text}
                                   </span>

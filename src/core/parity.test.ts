@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyHttp, reasonForHttp, reasonForError, reasonLabel } from './scanner/classify';
-import { displayTitle, bookmarksInFolder, groupByFolder } from './bookmarks-view';
+import { displayTitle, bookmarksInFolder, groupByFolder, matchesStatusFilter, type BookmarkStatusFilter } from './bookmarks-view';
 import { buildOrganizePrompt, countTaxonomy, flattenTaxonomyPaths, parseTaxonomy } from './organize';
 import { flattenTree } from './tree';
 import type { TreeNode } from './types';
@@ -60,6 +60,28 @@ describe('bookmarks view', () => {
     expect(displayTitle(b, 'title_domain')).toBe('GitHub · github.com');
     const withQuery = index.bookmarksById.get('101')!;
     expect(displayTitle(withQuery, 'title_url')).toBe('Docs · https://example.com/docs');
+  });
+
+  it('matches status filters with stable codes', () => {
+    const meta = {
+      'github.com/a': { check: { status: 'dead' as const, checkedAt: 1 } },
+      'example.com/docs?token=1': { check: { status: 'ok' as const, checkedAt: 1 } },
+      'loose.example.com': { check: { status: 'needs-review' as const, checkedAt: 1 } },
+    };
+    const dups = new Set(['example.com/docs?token=1']);
+    const [gh, docs, loose] = index.bookmarks;
+    const has = (f: BookmarkStatusFilter, b: typeof gh) => matchesStatusFilter(f, b, meta, dups);
+    expect(has('all', gh)).toBe(true);
+    expect(has('dead', gh)).toBe(true);
+    expect(has('dead', docs)).toBe(false);
+    expect(has('ok', docs)).toBe(true);
+    expect(has('review', loose)).toBe(true);
+    expect(has('dup', docs)).toBe(true);
+    expect(has('dup', gh)).toBe(false);
+    expect(has('unscanned', gh)).toBe(false);
+    const rootBookmark = { ...gh, folderDepth: 0 };
+    expect(matchesStatusFilter('untagged', rootBookmark, meta, dups)).toBe(true);
+    expect(matchesStatusFilter('untagged', rootBookmark, { ...meta, 'github.com/a': { ...meta['github.com/a'], ignored: true } }, dups)).toBe(false);
   });
 
   it('groups and filters by folder', () => {
