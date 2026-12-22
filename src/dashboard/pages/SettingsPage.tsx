@@ -4,6 +4,7 @@ import { useUiStore } from '../store/ui';
 import { useScanStore } from '../store/scan';
 import { STORAGE_KEYS, clearAllStored, setStored } from '../../core/storage';
 import { DEFAULT_SETTINGS } from '../../core/types';
+import { newOpId } from '../../core/undo';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { THEMES } from '../lib/theme';
@@ -17,6 +18,9 @@ export function SettingsPage() {
   const setMeta = useAppStore((s) => s.setMeta);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const pushOp = useAppStore((s) => s.pushOp);
+  const pushAudit = useAppStore((s) => s.pushAudit);
+  const undo = useAppStore((s) => s.undo);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
   const resetAll = () => {
@@ -213,8 +217,22 @@ export function SettingsPage() {
                       type="button"
                       className="btn btn-sm"
                       onClick={() => {
-                        const next: MetaMap = { ...meta, [key]: { ...meta[key], ignored: false } };
-                        void setMeta(next);
+                        const prev = meta[key] ?? {};
+                        if (!prev.ignored) return;
+                        const next: MetaMap = { ...meta, [key]: { ...prev, ignored: false } };
+                        const rec = {
+                          id: newOpId(),
+                          at: Date.now(),
+                          action: 'meta' as const,
+                          summary: t('取消忽略'),
+                          affected: [{ before: { urlKey: key, ignored: true }, after: { urlKey: key, ignored: false } }],
+                        };
+                        void (async () => {
+                          await setMeta(next);
+                          await pushOp(rec);
+                          await pushAudit({ at: Date.now(), action: 'ignore', count: 1, summary: rec.summary });
+                          pushToast(t('取消忽略'), { label: t('撤销'), run: () => void undo(rec.id) });
+                        })();
                       }}
                     >
                       {t('取消忽略')}</button>

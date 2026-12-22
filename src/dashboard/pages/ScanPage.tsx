@@ -265,14 +265,30 @@ export function ScanPage() {
   const ignoreSelected = (g: Group) => {
     const targets = selectedBookmarks(g);
     if (targets.length === 0) return;
+    const nextMeta = { ...meta };
+    const affected: { before: { urlKey: string; ignored: boolean }; after: { urlKey: string; ignored: boolean } }[] = [];
+    for (const b of targets) {
+      if (!b.urlKey) continue;
+      const prev = nextMeta[b.urlKey] ?? {};
+      const prevIgnored = prev.ignored ?? false;
+      if (prevIgnored) continue;
+      nextMeta[b.urlKey] = { ...prev, ignored: true };
+      affected.push({ before: { urlKey: b.urlKey, ignored: false }, after: { urlKey: b.urlKey, ignored: true } });
+    }
+    if (affected.length === 0) return;
+    const rec = {
+      id: newOpId(),
+      at: Date.now(),
+      action: 'meta' as const,
+      summary: t('已忽略 {v0} 条，可在设置页取消', { v0: affected.length }),
+      affected,
+    };
     void (async () => {
-      const nextMeta = { ...meta };
-      for (const b of targets) {
-        nextMeta[b.urlKey] = { ...(nextMeta[b.urlKey] ?? {}), ignored: true };
-      }
       await setMeta(nextMeta);
+      await pushOp(rec);
+      await pushAudit({ at: Date.now(), action: 'ignore', count: affected.length, summary: rec.summary });
       setSelected(new Set());
-      pushToast(t('已忽略 {v0} 条，可在设置页取消', { v0: targets.length }));
+      pushToast(rec.summary, { label: t('撤销'), run: () => void undo(rec.id) });
     })();
   };
 

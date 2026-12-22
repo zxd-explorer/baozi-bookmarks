@@ -191,14 +191,21 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResu
   } else if (rec.action === 'meta') {
     nextMeta = { ...nextMeta };
     for (const item of rec.affected) {
-      const before = item.before as { urlKey?: string; check?: MetaMap[string]['check'] | null } | null;
-      const after = item.after as { urlKey?: string; check?: MetaMap[string]['check'] | null } | null;
+      const before = item.before as { urlKey?: string; check?: MetaMap[string]['check'] | null; ignored?: boolean } | null;
+      const after = item.after as { urlKey?: string; check?: MetaMap[string]['check'] | null; ignored?: boolean } | null;
       if (!before?.urlKey || !after || before.urlKey !== after.urlKey) continue;
       const entry = nextMeta[before.urlKey] ?? {};
-      if (JSON.stringify(entry.check ?? null) !== JSON.stringify(after.check ?? null)) continue;
+      if ('check' in after && JSON.stringify(entry.check ?? null) !== JSON.stringify(after.check ?? null)) continue;
+      if ('ignored' in after && (entry.ignored ?? false) !== (after.ignored ?? false)) continue;
       const restored = { ...entry };
-      if (before.check === null || before.check === undefined) delete restored.check;
-      else restored.check = before.check;
+      if ('check' in before) {
+        if (before.check === null || before.check === undefined) delete restored.check;
+        else restored.check = before.check;
+      }
+      if ('ignored' in before) {
+        if (before.ignored) restored.ignored = true;
+        else delete restored.ignored;
+      }
       nextMeta[before.urlKey] = restored;
     }
   } else if (rec.action === 'import') {
