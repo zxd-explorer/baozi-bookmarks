@@ -1,5 +1,5 @@
 import { localeTag, t } from '../../core/i18n';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -95,6 +95,11 @@ export function BookmarksPage() {
   const [batchTag, setBatchTag] = useState('');
   const [creating, setCreating] = useState<{ title: string; url: string; folderId: string } | null>(null);
   const parentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSelected((prev) => (prev.size === 0 ? prev : new Set()));
+    setMoving((prev) => (prev ? null : prev));
+  }, [folderId, search, domainFilter, tagFilter, statusFilter]);
   const mode = settings.ui.displayMode;
 
   const dupKeys = useMemo(() => new Set(groupDuplicates(index, meta).map((g) => g.key)), [index, meta]);
