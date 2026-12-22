@@ -60,6 +60,21 @@ export function Duplicates() {
     return defaultKeep(group).id;
   };
 
+  const applyLongestTitle = async (group: FlatBookmark[], keep: FlatBookmark): Promise<string | null> => {
+    const longest = group.reduce((best, b) => ((b.title?.length ?? 0) > (best.title?.length ?? 0) ? b : best), keep);
+    if (longest.id === keep.id) return null;
+    const rename = await updateBookmarkWithRecord(keep, { title: longest.title });
+    await pushOp(rename);
+    await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rename.summary });
+    return rename.id;
+  };
+
+  const undoAll = (ids: string[]) => {
+    void (async () => {
+      for (const id of [...ids].reverse()) await undo(id);
+    })();
+  };
+
   const deleteOthers = (key: string, group: FlatBookmark[]) => {
     const keepId = resolveKeepId(key, group);
     const keep = group.find((b) => b.id === keepId) ?? group[0];
@@ -71,24 +86,22 @@ export function Duplicates() {
         const rec = await deleteBookmarksWithRecord(toDelete);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('清理重复：{v0}', { v0: rec.summary }) });
-        if (keep) {
-          const longest = group.reduce((best, b) => ((b.title?.length ?? 0) > (best.title?.length ?? 0) ? b : best), keep);
-          if (longest.id !== keep.id) {
-            const rename = await updateBookmarkWithRecord(keep, { title: longest.title });
-            await pushOp(rename);
-            await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rename.summary });
-          }
-        }
+        const undoIds = [rec.id];
+        const renameId = await applyLongestTitle(group, keep);
+        if (renameId) undoIds.push(renameId);
         await reload();
-        pushToast(t('已删除 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undo(rec.id) });
+        pushToast(t('已删除 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => undoAll(undoIds) });
       })();
     }, true);
   };
 
   const cleanAll = () => {
     const toDelete: FlatBookmark[] = [];
+    const keeps: { group: FlatBookmark[]; keep: FlatBookmark }[] = [];
     for (const g of groups) {
       const keepId = resolveKeepId(g.key, g.bookmarks);
+      const keep = g.bookmarks.find((b) => b.id === keepId) ?? g.bookmarks[0];
+      keeps.push({ group: g.bookmarks, keep });
       for (const b of g.bookmarks) if (b.id !== keepId) toDelete.push(b);
     }
     if (toDelete.length === 0) {
@@ -104,8 +117,13 @@ export function Duplicates() {
         const rec = await deleteBookmarksWithRecord(toDelete);
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: toDelete.length, summary: t('一键清理重复书签：{v0}', { v0: rec.summary }) });
+        const undoIds = [rec.id];
+        for (const { group, keep } of keeps) {
+          const renameId = await applyLongestTitle(group, keep);
+          if (renameId) undoIds.push(renameId);
+        }
         await reload();
-        pushToast(t('已清理 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => void undo(rec.id) });
+        pushToast(t('已清理 {v0} 条重复书签', { v0: toDelete.length }), { label: t('撤销'), run: () => undoAll(undoIds) });
       })();
     }, true);
   };
