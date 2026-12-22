@@ -60,51 +60,64 @@ export function Popup() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void (async () => {
-      const [localSettings, localMeta, tree] = await Promise.all([
-        getStored<Partial<Settings>>(STORAGE_KEYS.settings, {}),
-        getStored<MetaMap>(STORAGE_KEYS.meta, {}),
-        loadTree(),
-      ]);
-      const syncedSettings = localSettings.sync
-        ? await getSynced<Partial<Settings> | null>(STORAGE_KEYS.settings, null)
-        : null;
-      const settings: Settings = {
-        ...DEFAULT_SETTINGS,
-        ...localSettings,
-        ai: {
-          ...DEFAULT_SETTINGS.ai,
-          ...(localSettings.ai ?? {}),
-          ...(syncedSettings?.ai ?? {}),
-          apiKey: localSettings.ai?.apiKey ?? '',
-        },
-        scan: { ...DEFAULT_SETTINGS.scan, ...(localSettings.scan ?? {}), ...(syncedSettings?.scan ?? {}) },
-        ui: { ...DEFAULT_SETTINGS.ui, ...(localSettings.ui ?? {}), ...(syncedSettings?.ui ?? {}) },
-        sync: localSettings.sync ?? false,
-        customTags: syncedSettings?.customTags ?? localSettings.customTags ?? [],
-      };
-      let meta: MetaMap = localMeta;
-      if (localSettings.sync) {
-        const syncedMeta = await getSynced<MetaMap | null>(STORAGE_KEYS.meta, null);
-        if (syncedMeta) meta = syncedMeta;
+    let disposed = false;
+    const load = async () => {
+      try {
+        const [localSettings, localMeta, tree] = await Promise.all([
+          getStored<Partial<Settings>>(STORAGE_KEYS.settings, {}),
+          getStored<MetaMap>(STORAGE_KEYS.meta, {}),
+          loadTree(),
+        ]);
+        const syncedSettings = localSettings.sync
+          ? await getSynced<Partial<Settings> | null>(STORAGE_KEYS.settings, null)
+          : null;
+        const settings: Settings = {
+          ...DEFAULT_SETTINGS,
+          ...localSettings,
+          ai: {
+            ...DEFAULT_SETTINGS.ai,
+            ...(localSettings.ai ?? {}),
+            ...(syncedSettings?.ai ?? {}),
+            apiKey: localSettings.ai?.apiKey ?? '',
+          },
+          scan: { ...DEFAULT_SETTINGS.scan, ...(localSettings.scan ?? {}), ...(syncedSettings?.scan ?? {}) },
+          ui: { ...DEFAULT_SETTINGS.ui, ...(localSettings.ui ?? {}), ...(syncedSettings?.ui ?? {}) },
+          sync: localSettings.sync ?? false,
+          customTags: syncedSettings?.customTags ?? localSettings.customTags ?? [],
+        };
+        let meta: MetaMap = localMeta;
+        if (localSettings.sync) {
+          const syncedMeta = await getSynced<MetaMap | null>(STORAGE_KEYS.meta, null);
+          if (syncedMeta) meta = syncedMeta;
+        }
+        const pref = settings.ui?.lang ?? 'auto';
+        setLang(resolveLang(pref, navigator.language));
+        document.documentElement.lang = localeTag();
+        const theme = settings.ui?.theme ?? 'system';
+        const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        const index = flattenTree(tree);
+        const counts = computeTaskCounts(index, meta);
+        const bar = barTopLevelCount(index);
+        if (disposed) return;
+        setStats({
+          dead: counts.broken,
+          dup: counts.duplicates,
+          empty: counts.emptyFolders,
+          over: Math.max(0, bar - BAR_LIMIT),
+          bookmarks: index.bookmarks.length,
+        });
+      } catch {
+        if (!disposed) setMsg(t('读取书签失败'));
       }
-      const pref = settings.ui?.lang ?? 'auto';
-      setLang(resolveLang(pref, navigator.language));
-      document.documentElement.lang = localeTag();
-      const theme = settings.ui?.theme ?? 'system';
-      const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.classList.toggle('dark', dark);
-      const index = flattenTree(tree);
-      const counts = computeTaskCounts(index, meta);
-      const bar = barTopLevelCount(index);
-      setStats({
-        dead: counts.broken,
-        dup: counts.duplicates,
-        empty: counts.emptyFolders,
-        over: Math.max(0, bar - BAR_LIMIT),
-        bookmarks: index.bookmarks.length,
-      });
-    })();
+    };
+    void load();
+    const onChanged = () => void load();
+    chrome.storage?.onChanged?.addListener(onChanged);
+    return () => {
+      disposed = true;
+      chrome.storage?.onChanged?.removeListener(onChanged);
+    };
   }, []);
 
   const createSnapshot = async () => {
@@ -128,7 +141,8 @@ export function Popup() {
       }
       const summary = '弹窗手动创建';
       const snap = snapshotFromIndex(index, meta, tree, summary, [summary]);
-      await setStored(STORAGE_KEYS.snapshots, addSnapshot(snapshots, snap));
+      const ok = await setStored(STORAGE_KEYS.snapshots, addSnapshot(snapshots, snap));
+      if (!ok) throw new Error('storage failed');
       setMsg(t('已创建恢复点'));
     } catch {
       setMsg(t('创建恢复点失败'));
@@ -145,7 +159,7 @@ export function Popup() {
         {
           key: 'over',
           label: t('顶层超标'),
-          tone: 'var(--accent)',
+          tone: 'var(--accent-ink)',
           onClick: () => openDashboard('folders', stats.over > 0 ? { focus: '__bar__' } : {}),
         },
       ]
@@ -172,12 +186,12 @@ export function Popup() {
               key={tile.key}
               type="button"
               onClick={tile.onClick}
-              className="stat-tile !p-2.5 text-left"
+              className="stat-tile flex min-h-[88px] !flex-col !items-stretch !justify-between !p-2.5 text-left"
               style={{ border: '1px solid var(--border)' }}
             >
-              <div className="label">{tile.label}</div>
+              <div className="label min-h-8 leading-tight">{tile.label}</div>
               <div className="mt-1 flex items-center justify-between gap-1">
-                <span className="text-xl font-bold tabular-nums" style={{ color: stats[tile.key] > 0 ? tile.tone : 'var(--text-3)' }}>
+                <span className="text-xl font-bold leading-none tabular-nums" style={{ color: stats[tile.key] > 0 ? tile.tone : 'var(--text-3)' }}>
                   {stats[tile.key]}
                 </span>
                 <ChevronRight size={14} className="text-[var(--text-3)]" aria-hidden />
@@ -203,7 +217,7 @@ export function Popup() {
         </button>
       </div>
 
-      {msg && <div className="mt-2 text-center text-xs text-[var(--text-3)]">{msg}</div>}
+      {msg && <div className="mt-2 text-center text-xs text-[var(--text-3)]" role="status" aria-live="polite">{msg}</div>}
     </div>
   );
 }

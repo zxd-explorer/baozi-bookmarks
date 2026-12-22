@@ -7,6 +7,7 @@ import { REASONING_EFFORTS, callChat, type ReasoningEffort } from '../../core/ai
 import {
   allFolderPaths,
   buildAssignPrompt,
+  buildRefinePrompt,
   buildOrganizePrompt,
   buildTaxonomyPrompt,
   coverageOf,
@@ -20,6 +21,7 @@ import {
   parseTaxonomy,
   planFromAssignments,
   removePlanPath,
+  remapRowsToTaxonomy,
   renamePlanPath,
   sampleForTaxonomy,
   ORGANIZE_BATCH_SIZE,
@@ -41,7 +43,7 @@ import { ThreeState } from '../components/ThreeState';
 import { AiNotice } from '../components/AiNotice';
 import { Favicon } from '../components/Favicon';
 
-const AI_ROOT = 'AI 整理';
+const AI_ROOT_LEGACY = 'AI 整理';
 
 function turnText(turns: OrganizeTurn[]): string {
   return turns
@@ -59,6 +61,7 @@ export function OrganizePage() {
   const index = useAppStore((s) => s.index);
   const settings = useAppStore((s) => s.settings);
   const pushOp = useAppStore((s) => s.pushOp);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
   const loading = useAppStore((s) => s.loading);
@@ -80,7 +83,6 @@ export function OrganizePage() {
   const setScopeId = (v: string) => setDraft({ scopeId: v });
   const generatedDepth = draft.generatedDepth;
   const setGeneratedDepth = (d: 1 | 2 | 3) => setDraft({ generatedDepth: d });
-  const taxonomy = draft.taxonomy as TaxonomyNode[] | null;
   const setTaxonomy = (v: TaxonomyNode[] | null) => setDraft({ taxonomy: v });
   const rows = draft.rows;
   const setRows = (v: PlanRow[] | null | ((prev: PlanRow[] | null) => PlanRow[] | null)) =>
@@ -101,6 +103,7 @@ export function OrganizePage() {
   const [mergeTarget, setMergeTarget] = useState('');
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const aiReady = isAiReady(settings);
+  const aiRoot = t('AI 整理');
   const abortRef = useRef<AbortController | null>(null);
 
   const folders = useMemo(() => index.folders.filter((f) => f.depth <= 1), [index]);
@@ -285,27 +288,20 @@ export function OrganizePage() {
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
-    const paths = allFolderPaths(taxonomy ?? []);
-    const prompt = [
-      t('当前分类方案：'),
-      JSON.stringify(rows),
-      t('分类路径：{v0}', { v0: paths.join('；') }),
-      t('请按用户要求调整（只调整分类结构，最多 {v0} 层，不要新增书签 id）：{v1}', { v0: generatedDepth, v1: refineText }),
-      t('只输出调整后的 JSON：{"folders":[{"name":"分类","children":[],"bookmarkIds":["id"]}]}，不要输出其他内容。'),
-    ].join('\n');
+    const prompt = buildRefinePrompt(rows, refineText, generatedDepth);
     const turn = pushTurn({ prompt, reply: '' });
     try {
       const content = await callChat(settings.ai, prompt, controller.signal, (chunk) =>
         appendTurnRef.current(turn, chunk),
       );
-      const allowed = new Set(scopeBookmarks.map((b) => b.id));
-      const nodes = parseTaxonomy(content, allowed, generatedDepth);
+      const nodes = parseTaxonomy(content, new Set(), generatedDepth);
       if (nodes.length === 0) {
         patchTurn(turn, { reply: content, summary: t('没有解析出可用方案') });
         pushToast(t('AI 没有返回可用方案，换个说法试试'));
         return;
       }
-      const next = fillUnassigned(flattenPlan(nodes), scopeBookmarks);
+      const remapped = remapRowsToTaxonomy(rows, nodes);
+      const next = fillUnassigned(remapped, scopeBookmarks);
       const counts = countRows(next);
       patchTurn(turn, { reply: content, summary: t('调整后 {v0} 个分类，{v1} 条书签', { v0: counts.folders, v1: counts.bookmarks }) });
       setTaxonomy(nodes);
@@ -338,8 +334,8 @@ export function OrganizePage() {
     const removable = sourceFoldersToEmpty();
     const dirText =
       aiRootAction === 'merge'
-        ? t('并入已有的「{v0}」目录（同名子目录会合并，原有书签留在原处）', { v0: AI_ROOT })
-        : t('新建「{v0}」目录（已存在则自动编号）', { v0: AI_ROOT });
+        ? t('并入已有的「{v0}」目录（同名子目录会合并，原有书签留在原处）', { v0: aiRoot })
+        : t('新建「{v0}」目录（已存在则自动编号）', { v0: aiRoot });
     const cleanText = removable > 0 ? t('；整理后约有 {v0} 个源目录会被移空，稍后单独确认是否清理', { v0: removable }) : '';
     askConfirm(
       t('把 {v0} 条书签分到 {v1} 个分类里，{v2}？执行前会自动创建恢复点{v3}。', { v0: counts.bookmarks, v1: counts.folders, v2: dirText, v3: cleanText }),
@@ -348,18 +344,21 @@ export function OrganizePage() {
           await snapshotBeforeChange();
           const barId = await firstRootFolderId();
           let rootId: string;
+          const findAiRoot = async (): Promise<string | null> =>
+            (await findChildFolder(barId, aiRoot)) ??
+            (aiRoot !== AI_ROOT_LEGACY ? await findChildFolder(barId, AI_ROOT_LEGACY) : null);
           if (aiRootAction === 'merge') {
-            rootId = (await findChildFolder(barId, AI_ROOT)) ?? (await findOrCreateFolder(barId, AI_ROOT));
+            rootId = (await findAiRoot()) ?? (await findOrCreateFolder(barId, aiRoot));
           } else {
-            const existing = await findChildFolder(barId, AI_ROOT);
+            const existing = await findAiRoot();
             if (!existing) {
-              rootId = await findOrCreateFolder(barId, AI_ROOT);
+              rootId = await findOrCreateFolder(barId, aiRoot);
             } else {
               let n = 2;
-              let name = `${AI_ROOT} ${n}`;
+              let name = `${aiRoot} ${n}`;
               while (await findChildFolder(barId, name)) {
                 n++;
-                name = `${AI_ROOT} ${n}`;
+                name = `${aiRoot} ${n}`;
               }
               rootId = await findOrCreateFolder(barId, name);
             }
@@ -412,7 +411,7 @@ export function OrganizePage() {
               (!scope || f.path.startsWith(`${scope.path}/`)),
           );
           const remaining = emptyInScope
-            .filter((f) => f.path !== AI_ROOT && !f.path.startsWith(`${AI_ROOT}/`))
+            .filter((f) => f.path !== aiRoot && f.path !== AI_ROOT_LEGACY && !f.path.startsWith(`${aiRoot}/`) && !f.path.startsWith(`${AI_ROOT_LEGACY}/`))
             .map((f) => f.id);
           await pushAudit({ at: Date.now(), action: 'organize', count: moved, summary: t('AI 整理：移动 {v0} 条书签', { v0: moved }) });
           setRows(null);
@@ -422,7 +421,7 @@ export function OrganizePage() {
           if (remaining.length > 0) {
             pushToast(t('已分配 {v0} 条书签；有 {v1} 个空目录，要清理吗？', { v0: moved, v1: remaining.length }), {
               label: t('清理'),
-              run: () => void cleanupEmptyFolders(remaining),
+              run: () => cleanupEmptyFolders(remaining),
             });
           } else {
             pushToast(t('已分配 {v0} 条书签', { v0: moved }));
@@ -449,22 +448,35 @@ export function OrganizePage() {
     return source.size;
   }
 
-  const cleanupEmptyFolders = async (ids: string[]) => {
-    const after = useAppStore.getState().index;
-    const result = await deleteFolderTreesWithRecord(after, ids);
-    for (const delRec of result.records) {
-      await pushOp(delRec);
-      await pushAudit({ at: Date.now(), action: 'delete', count: delRec.affected.length, summary: delRec.summary });
-    }
-    if (result.deleted > 0) await reload();
-    setPendingDeletes(null);
-    pushToast(t('已清理 {v0} 个空目录', { v0: result.deleted }));
+  const cleanupEmptyFolders = (ids: string[]) => {
+    if (ids.length === 0) return;
+    askConfirm(
+      t('清理 {v0} 个空目录？执行前会自动创建恢复点，可撤销。', { v0: ids.length }),
+      () => {
+        void (async () => {
+          await snapshotBeforeChange('清理空目录前');
+          const after = useAppStore.getState().index;
+          const result = await deleteFolderTreesWithRecord(after, ids);
+          for (const delRec of result.records) {
+            await pushOp(delRec);
+            await pushAudit({ at: Date.now(), action: 'delete', count: delRec.affected.length, summary: delRec.summary });
+          }
+          if (result.deleted > 0) await reload();
+          setPendingDeletes(null);
+          pushToast(t('已清理 {v0} 个空目录', { v0: result.deleted }), undefined, t('已自动创建恢复点，可在「备份与恢复」还原'));
+        })();
+      },
+      false,
+      {
+        bullets: [t('只删除当前已移空的源目录，不动书签'), t('执行前自动创建恢复点，可撤销')],
+      },
+    );
   };
 
   const scopeCard = (
     <Section title={t('整理范围')}>
       <div className="flex flex-wrap items-center gap-2">
-        <select className="input !min-h-9 max-w-60 text-sm" value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
+        <select className="input !min-h-9 max-w-60 text-sm" aria-label={t('整理范围')} value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
           <option value="all">{t('全部书签（{v0} 条）', { v0: index.bookmarks.length })}</option>
           {folders.map((f) => (
             <option key={f.id} value={f.id}>
@@ -518,9 +530,10 @@ export function OrganizePage() {
                 aria-selected={(settings.ai.reasoningEffort ?? 'low') === e}
                 disabled={busy}
                 onClick={() =>
-                  void useAppStore
-                    .getState()
-                    .setSettings({ ...settings, ai: { ...settings.ai, reasoningEffort: e as ReasoningEffort } })
+                  void updateSettings((cur) => ({
+                    ...cur,
+                    ai: { ...cur.ai, reasoningEffort: e as ReasoningEffort },
+                  }))
                 }
               >
                 {e === 'low' ? t('低') : e === 'medium' ? t('中') : t('高')}
@@ -580,6 +593,7 @@ export function OrganizePage() {
                 )}
                 <input
                   className="input ml-auto !min-h-8 min-w-0 flex-1 basis-48 text-xs sm:max-w-sm"
+                  aria-label={t('调整要求')}
                   placeholder={t('不满意？输入调整要求，例如：把设计合并到工具')}
                   value={refineText}
                   onChange={(e) => setRefineText(e.target.value)}
@@ -610,7 +624,7 @@ export function OrganizePage() {
                   <div className="max-h-[360px] space-y-1 overflow-auto pr-1">
                     {(showAll ? groupedPreview : groupedPreview.slice(0, 20)).map((g) => (
                       <div key={g.root}>
-                        <div className="flex items-center gap-1">
+                        <div className="group flex items-center gap-1">
                           <button
                             type="button"
                             className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--sub)]"
@@ -626,7 +640,7 @@ export function OrganizePage() {
                             </span>
                             <span className="shrink-0 tabular-nums text-xs text-[var(--text-3)]">{g.count}</span>
                           </button>
-                          <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                          <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
                             <button
                               type="button"
                               className="icon-btn !h-6 !w-6"
@@ -661,6 +675,7 @@ export function OrganizePage() {
                                 <>
                                   <input
                                     className="input !min-h-7 !py-0.5 max-w-36 text-xs"
+                                    aria-label={t('分类名称')}
                                     value={editName}
                                     onChange={(e) => setEditName(e.target.value)}
                                     autoFocus
@@ -746,7 +761,7 @@ export function OrganizePage() {
                               )}
                               {mergeFrom === r.path && (
                                 <div className="flex w-full items-center gap-1 pt-1">
-                                  <select className="input !min-h-7 max-w-36 text-xs" value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)}>
+                                  <select className="input !min-h-7 max-w-36 text-xs" aria-label={t('选择目标分类')} value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)}>
                                     <option value="">{t('选择目标分类')}</option>
                                     {viewRows
                                       .filter((x) => x.path !== r.path)
@@ -842,10 +857,10 @@ export function OrganizePage() {
                 <span className="text-[var(--text-3)]">{t('AI 整理目录')}</span>
                 <div className="tab-strip" role="tablist" aria-label={t('AI 整理目录策略')}>
                   <button type="button" role="tab" aria-selected={aiRootAction === 'new'} onClick={() => setAiRootAction('new')}>
-                    {t('新建「{v0}」（如已存在则建「{v0} 2」）', { v0: AI_ROOT })}
+                    {t('新建「{v0}」（如已存在则建「{v0} 2」）', { v0: aiRoot })}
                   </button>
                   <button type="button" role="tab" aria-selected={aiRootAction === 'merge'} onClick={() => setAiRootAction('merge')}>
-                    {t('合并到已有「{v0}」', { v0: AI_ROOT })}
+                    {t('合并到已有「{v0}」', { v0: aiRoot })}
                   </button>
                 </div>
               </div>
@@ -860,7 +875,7 @@ export function OrganizePage() {
               <>
                 <button type="button" className="btn btn-sm" onClick={() => setPendingDeletes(null)}>
                   {t('先不清理')}</button>
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => void cleanupEmptyFolders(pendingDeletes)}>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => cleanupEmptyFolders(pendingDeletes)}>
                   {t('清理 {v0} 个空目录', { v0: pendingDeletes.length })}</button>
               </>
             }

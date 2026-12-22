@@ -14,7 +14,7 @@ export function BatchProgress({
 }) {
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <div className="card card-sub">
+    <div className="card card-sub" role="status" aria-live="polite">
       <div className="card-body flex flex-wrap items-center gap-3 !py-3">
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-[var(--text-3)]">

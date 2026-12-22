@@ -1,6 +1,6 @@
 import { localeTag, t } from './i18n';
 import type { BookmarkIndex, MetaMap } from './types';
-import { hasCredentials, isIntranet, stripTracking } from './url';
+import { hasCredentials, isIntranet, parseHttpUrl, stripTracking } from './url';
 import { computeOverviewData, type OverviewData } from './overview';
 
 export interface AiContextItem {
@@ -37,7 +37,7 @@ export function collectAiContext(index: BookmarkIndex, meta: MetaMap, generatedA
       skippedIgnored++;
       continue;
     }
-    if (isIntranet(b.url) || hasCredentials(b.url)) {
+    if (!parseHttpUrl(b.url) || isIntranet(b.url) || hasCredentials(b.url)) {
       skippedPrivate++;
       continue;
     }

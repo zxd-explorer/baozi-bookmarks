@@ -120,3 +120,45 @@ describe('redirect chain', () => {
     ).toEqual(['https://example.com/a', 'https://example.com/b', 'http://example.com/b']);
   });
 });
+
+describe('security host filtering', () => {
+  it('blocks link-local, metadata, cgnat, trailing dots and localhost suffixes', () => {
+    for (const u of [
+      'http://169.254.169.254/latest/meta-data',
+      'http://0.0.0.0/',
+      'http://100.64.0.1/',
+      'http://foo.localhost/',
+      'http://localhost./',
+      'http://nas.local./',
+      'http://[::]/',
+      'http://[::ffff:127.0.0.1]/',
+    ]) {
+      expect(isIntranet(u), u).toBe(true);
+    }
+    expect(isIntranet('https://8.8.8.8/')).toBe(false);
+  });
+
+  it('normalizes trailing dot in urlKey/hostOf', () => {
+    expect(hostOf('https://example.com./x')).toBe('example.com');
+    expect(urlKey('https://example.com./x')).toBe('example.com/x');
+  });
+
+  it('skips ignored bookmarks in url cleanup plan', () => {
+    const index = flattenTree([
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: '书签栏',
+            parentId: '0',
+            children: [{ id: 'a', title: 'A', url: 'https://example.com/a?utm_source=x', parentId: '1' }],
+          },
+        ],
+      },
+    ]);
+    expect(planUrlCleanup(index, { 'example.com/a': { ignored: true } })).toEqual([]);
+    expect(planUrlCleanup(index, { 'example.com/a': { ignored: false } })).toHaveLength(1);
+  });
+});

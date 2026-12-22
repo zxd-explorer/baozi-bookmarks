@@ -1,3 +1,12 @@
+## 0.11.1
+
+### 稳定性、安全与体验修复
+- **存储与实时同步**：`core/storage.ts` 按 key/scope 串行化写入，避免并发读改写乱序覆盖；`setStored/setSynced` 返回成功状态并显示同步配额失败提示；`store/app.ts` 启动加载失败保持未加载态且 `reload` 重试走完整加载，同步加载结果/关闭同步时回写本地；新增 `updateMeta/updateSettings` 原子更新并替换页面渲染闭包整表写回；`App` 通过 `chrome.storage.onChanged` 同步 local+sync 的 settings/meta/ops/audit/rules/smartFolders/snapshots，跨标签页/弹窗实时刷新。
+- **隐私与安全**：`isIntranet` 补齐 `169.254/16`、`0.0.0.0/8`、`100.64/10`、链路本地/云元数据、IPv6、`localhost.`/`.localhost`/尾点；AI 侧无论隐私开关始终跳过含凭据 URL；自定义 AI 接口强制 HTTPS（本机 localhost 例外）；扫描 Worker 改为逐跳手动跟随重定向并每跳复核内网/凭据/循环；分享码增加输入长度/解压字节/条数/字段长度上限，解析保留配对括号 URL 并过滤非 http(s)；JSON 合并只白名单合并标签/备注/别名并校验版本/校验和，走确认+恢复点+op+audit；HTML 导入过滤非 http(s)、复用既有子目录、逐项容错并记录成功项；下载延迟 revoke。
+- **书签整理正确性**：扫描新增 runToken 防止并发 Worker 串写、记录开始时 `urlKey` 映射、落盘成功后 acknowledge、暂停恢复按已完成结果计数；手动标记「其实能用」由 meta 推导跨刷新保留；空目录删除前实时复核确为空；批量移动/删除逐项记录成功项；撤销支持逆序 tag/meta、备注/别名恢复、删除恢复后 bookmark/folder id 回填；恢复点 `check` 按 `checkedAt` 取新、根目录按 id 优先匹配；`pendingFilter` 消费后清空；Organize「让 AI 调整」只发路径/数量并在本地映射新分类；`planUrlCleanup` 排除 ignored；备注/别名保存记 op+audit+撤销；组织清理空目录补确认/恢复点；命令面板空输入不再混入书签。
+- **界面/可访问性**：统一设计 token、断点与对比度/label/输入控件；移动端抽屉补遮罩/ESC/inert/焦点陷阱/滚动锁；BulkBar 改固定底栏并按高度避让 Toast 与页面留白；Toast/Progress/Batch/Scan/Popup 补 aria-live/progressbar；PageHeader/Share 下拉/Transfer 长按钮与差异格/Tags 长标签及移动端吸顶/Organize 根分类操作/Bookmarks 筛选栏与标签搜索键盘可达性修复；触屏合并标签按钮；iOS 输入字号 16px；弹窗统一滚动上限；Onboarding 取消自动聚焦滚动。
+- **i18n/文档/工程**：补齐 50+ 动态与新增四语词条（含快照 summary/JSON 导入/AI 接口校验/UI 标签），修复日语残留中文与 Tags 拆分键译文；版本号 `0.11.1` 同步 package/manifest/config/lock/商店与隐私文案；`package.json` 补 Node engines；移除死代码 `applyTags` 与死 CSS `.mini-steps`；新增安全/分享码/撤销/恢复点/整理/URL 过滤测试，共 30 文件 223 项。
+
 ## 0.11.0
 
 ### 新功能（UX 规格阶段 2 + 阶段 3）

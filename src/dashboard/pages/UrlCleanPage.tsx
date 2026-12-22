@@ -33,7 +33,7 @@ export function UrlCleanPage() {
   const [includeSubdomains, setIncludeSubdomains] = useState(false);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
 
-  const plan = useMemo(() => planUrlCleanup(index), [index]);
+  const plan = useMemo(() => planUrlCleanup(index, meta), [index, meta]);
   const replaceRule = useMemo<UrlReplaceRule | null>(() => {
     const from = replaceFrom.trim();
     const to = replaceTo.trim();
@@ -142,7 +142,11 @@ export function UrlCleanPage() {
   const applyOne = (item: (typeof plan)[number]) => {
     askConfirm(t('把网址里的 {v0} 去掉？可在「备份与恢复」里撤销。', { v0: item.removed.join('、') }), () => {
       void (async () => {
-        const res = await updateBookmarkUrlWithRecord(item.bookmark, item.cleaned, { meta, verifiedOk: false });
+        await snapshotBeforeChange('优化网址前');
+        const res = await updateBookmarkUrlWithRecord(item.bookmark, item.cleaned, {
+          meta: useAppStore.getState().meta,
+          verifiedOk: false,
+        });
         const opIds = [res.updateRec.id];
         await pushOp(res.updateRec);
         if (res.metaRec) {

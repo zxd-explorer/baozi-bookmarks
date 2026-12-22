@@ -10,6 +10,10 @@ import { countExcludedHosts, isHostExcluded } from '../../core/scan-select';
 /** 申请权限并开始扫描未扫描（没有则全部）书签；返回是否已开始。 */
 export async function startFullScan(): Promise<boolean> {
   const pushToast = useUiStore.getState().pushToast;
+  if (useScanStore.getState().status === 'running') {
+    pushToast(t('正在扫描，请先暂停或等待完成'));
+    return false;
+  }
   const perm = await requestScanPermissions();
   if (!perm.host) {
     pushToast(t('没有拿到访问网站的权限，扫描没法开始'));

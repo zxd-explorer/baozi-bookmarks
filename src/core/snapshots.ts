@@ -10,11 +10,22 @@ export function mergeMetaOnRestore(current: MetaMap, snapshotMeta: MetaMap): Met
   const out: MetaMap = { ...current };
   for (const [key, entry] of Object.entries(snapshotMeta)) {
     const prev = out[key] ?? {};
-    out[key] = {
+    const merged = {
       ...prev,
       ...entry,
       tags: [...new Set([...(prev.tags ?? []), ...(entry.tags ?? [])])],
     };
+    // 扫描结果取更新的 checkedAt，避免恢复旧快照把最新失效/正常状态回退
+    if (prev.check && entry.check) {
+      merged.check = (entry.check.checkedAt ?? 0) > (prev.check.checkedAt ?? 0) ? entry.check : prev.check;
+    } else if (prev.check) {
+      merged.check = prev.check;
+    } else if (entry.check) {
+      merged.check = entry.check;
+    } else {
+      delete merged.check;
+    }
+    out[key] = merged;
   }
   return out;
 }

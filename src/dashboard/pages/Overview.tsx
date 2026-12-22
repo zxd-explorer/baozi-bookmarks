@@ -33,7 +33,7 @@ export function Overview() {
   const reload = useAppStore((s) => s.reload);
   const loaded = useAppStore((s) => s.loaded);
   const settings = useAppStore((s) => s.settings);
-  const setSettings = useAppStore((s) => s.setSettings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const setRoute = useUiStore((s) => s.setRoute);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
@@ -413,7 +413,7 @@ export function Overview() {
 
   useEffect(() => {
     if (!loaded || noBookmarks || data.ov.score !== 100 || settings.ui.perfect100) return;
-    void setSettings({ ...settings, ui: { ...settings.ui, perfect100: true } });
+    void updateSettings((cur) => ({ ...cur, ui: { ...cur.ui, perfect100: true } }));
     setCelebrate(true);
     pushToast(t('整理度 100 分，解锁「完美出笼」成就'));
     const timer = window.setTimeout(() => setCelebrate(false), 1800);
@@ -479,7 +479,7 @@ export function Overview() {
           <button type="button" className="btn" onClick={safeClean}>
             {t('安全清理')}</button>
         )}
-        <button type="button" className="btn btn-primary" onClick={() => setRoute('scan')}>
+        <button type="button" className="btn btn-primary" onClick={() => void startFullScan()}>
           <Play size={14} strokeWidth={1.75} aria-hidden />
           {t('开始扫描')}</button>
       </PageHeader>

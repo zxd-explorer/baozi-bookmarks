@@ -10,7 +10,7 @@ import { Section } from '../components/Guide';
 
 export function AiPage() {
   const settings = useAppStore((s) => s.settings);
-  const setSettings = useAppStore((s) => s.setSettings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -18,7 +18,9 @@ export function AiPage() {
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
   const patchAi = (ai: Partial<typeof settings.ai>) => {
-    void setSettings({ ...settings, ai: { ...settings.ai, ...ai } }).then(() => setSavedAt(Date.now()));
+    void updateSettings((cur) => ({ ...cur, ai: { ...cur.ai, ...ai } })).then((ok) => {
+      if (ok) setSavedAt(Date.now());
+    });
   };
 
   const testAi = async () => {

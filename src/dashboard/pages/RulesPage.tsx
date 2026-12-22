@@ -199,27 +199,30 @@ export function RulesPage() {
     askConfirm(t('按规则处理 {v0} 条书签？执行前会自动创建恢复点。', { v0: plans.length }), () => {
       void (async () => {
         await snapshotBeforeChange('应用规则前');
-        let nextMeta = { ...meta };
         let moved = 0;
         let tagged = 0;
         for (const rule of rules) {
           if (!rule.enabled) continue;
-          const items = planRule(rule, index);
+          const items = planRule(rule, useAppStore.getState().index);
           if (items.length === 0) continue;
           if (rule.action.tag) {
-            const res = await tagBookmarksWithRecord(items.map((i) => i.bookmark), nextMeta, rule.action.tag);
-            nextMeta = res.meta;
-            await pushOp(res.record);
-            tagged += res.record.affected.length;
+            const currentMeta = useAppStore.getState().meta;
+            const res = await tagBookmarksWithRecord(items.map((i) => i.bookmark), currentMeta, rule.action.tag);
+            if (res.record.affected.length > 0) {
+              await setMeta(res.meta);
+              await pushOp(res.record);
+              tagged += res.record.affected.length;
+            }
           }
           if (rule.action.folder) {
             const folderId = await resolveRuleFolder(rule.action.folder);
             const rec = await moveBookmarksWithRecord(items.map((i) => i.bookmark), folderId);
-            await pushOp(rec);
-            moved += items.length;
+            if (rec.affected.length > 0) {
+              await pushOp(rec);
+              moved += rec.affected.length;
+            }
           }
         }
-        await setMeta(nextMeta);
         await reload();
         await pushAudit({ at: Date.now(), action: 'rules', count: tagged + moved, summary: t('规则执行：打标签 {v0} 条，移动 {v1} 条', { v0: tagged, v1: moved }) });
         pushToast(t('规则执行完成：打标签 {v0} 条，移动 {v1} 条', { v0: tagged, v1: moved }));
@@ -279,7 +282,7 @@ export function RulesPage() {
           const rec = await moveBookmarksWithRecord(targets, folderId);
           await pushOp(rec);
         } else if (cmd.action === 'tag' && cmd.tag) {
-          const res = await tagBookmarksWithRecord(targets, meta, cmd.tag);
+          const res = await tagBookmarksWithRecord(targets, useAppStore.getState().meta, cmd.tag);
           await setMeta(res.meta);
           await pushOp(res.record);
         } else if (cmd.action === 'delete') {
@@ -391,6 +394,7 @@ export function RulesPage() {
               <div className="flex flex-col gap-3">
                 <input
                   className="input"
+                  aria-label={t('自然语言整理指令')}
                   placeholder={t('例如：把 github 相关的书签都移到 开发 文件夹')}
                   value={nl}
                   onChange={(e) => setNl(e.target.value)}

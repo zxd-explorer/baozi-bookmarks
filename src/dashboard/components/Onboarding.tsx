@@ -128,7 +128,7 @@ function Art({ step }: { step: number }) {
 export function Onboarding() {
   const settings = useAppStore((s) => s.settings);
   const loaded = useAppStore((s) => s.loaded);
-  const setSettings = useAppStore((s) => s.setSettings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const [step, setStep] = useState(0);
   const open = loaded && !settings.ui.onboarded;
   useEffect(() => {
@@ -138,7 +138,7 @@ export function Onboarding() {
   const eyebrow = t(current.eyebrow);
   const title = t(current.title);
   const finish = () => {
-    void setSettings({ ...settings, ui: { ...settings.ui, onboarded: true } });
+    void updateSettings((cur) => ({ ...cur, ui: { ...cur.ui, onboarded: true } }));
   };
   return (
     <Dialog open={open} onClose={finish} label={t('新手引导')} className="dialog-onboarding">
@@ -200,11 +200,11 @@ export function Onboarding() {
                   {t('上一步')}</button>
               )}
               {step < STEPS.length - 1 ? (
-                <button type="button" className="btn btn-primary" autoFocus onClick={() => setStep(step + 1)}>
+                <button type="button" className="btn btn-primary" onClick={() => setStep(step + 1)}>
                   {t('下一步')}<ArrowRight size={14} strokeWidth={1.75} aria-hidden />
                 </button>
               ) : (
-                <button type="button" className="btn btn-primary" autoFocus onClick={finish}>
+                <button type="button" className="btn btn-primary" onClick={finish}>
                   {t('开始整理')}<ArrowRight size={14} strokeWidth={1.75} aria-hidden />
                 </button>
               )}

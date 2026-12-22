@@ -77,7 +77,7 @@ export function BookmarksPage() {
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
   const settings = useAppStore((s) => s.settings);
-  const setSettings = useAppStore((s) => s.setSettings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const setMeta = useAppStore((s) => s.setMeta);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
@@ -135,6 +135,11 @@ export function BookmarksPage() {
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
   const parentRef = useRef<HTMLDivElement>(null);
 
+  // 一次性跳转筛选已用于初始化后立即消费，后续回到 #/bookmarks 不再复活旧筛选
+  useEffect(() => {
+    if (useUiStore.getState().bookmarkFilter) setBookmarkFilter(null);
+  }, [setBookmarkFilter]);
+
   // 筛选状态同步进 URL（replaceState 不触发路由跳转，刷新后保持）
   useEffect(() => {
     if (typeof history === 'undefined' || typeof location === 'undefined') return;
@@ -166,6 +171,7 @@ export function BookmarksPage() {
           setStatusFilter(normalizeStatusFilter(pf.status));
           setFolderId(null);
           setUrlFocus(null);
+          useUiStore.getState().setBookmarkFilter(null);
           return;
         }
       }
@@ -202,10 +208,11 @@ export function BookmarksPage() {
   const commitRecentSearch = (value = search) => {
     const q = value.trim();
     if (!q) return;
-    const current = useAppStore.getState().settings;
-    const next = pushRecent(current.ui.recentSearches ?? [], q, 10);
-    if (JSON.stringify(next) === JSON.stringify(current.ui.recentSearches ?? [])) return;
-    void setSettings({ ...current, ui: { ...current.ui, recentSearches: next } });
+    void useAppStore.getState().updateSettings((current) => {
+      const next = pushRecent(current.ui.recentSearches ?? [], q, 10);
+      if (JSON.stringify(next) === JSON.stringify(current.ui.recentSearches ?? [])) return current;
+      return { ...current, ui: { ...current.ui, recentSearches: next } };
+    });
   };
   const recentSearches = settings.ui.recentSearches ?? [];
 
@@ -669,7 +676,7 @@ export function BookmarksPage() {
               type="button"
               role="tab"
               aria-selected={mode === m.id}
-              onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, displayMode: m.id } })}
+              onClick={() => void updateSettings((cur) => ({ ...cur, ui: { ...cur.ui, displayMode: m.id } }))}
             >
               {modeLabel(m)}
             </button>
@@ -767,28 +774,40 @@ export function BookmarksPage() {
           <div className="flex min-h-0 min-w-0 flex-col gap-4">
             <div className="card shrink-0">
               <div className="card-body flex flex-wrap items-center gap-2 !py-3">
-                <div className="relative w-44 shrink-0">
+                <div className="relative min-w-0 flex-1 basis-48 sm:w-44 sm:flex-none" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setShowRecent(false); commitRecentSearch(); } }}>
                   <input
                     className="input w-full text-sm"
                     placeholder={t('搜索标题、网址、目录…')}
+                    aria-label={t('搜索标题、网址、目录…')}
+                    role="combobox"
+                    aria-expanded={showRecent && recentSearches.length > 0}
+                    aria-controls="recent-search-list"
                     value={search}
                     onFocus={() => setShowRecent(true)}
-                    onBlur={() => {
+                    onBlur={(e) => {
+                      if (e.currentTarget.parentElement?.contains(e.relatedTarget as Node)) return;
                       setShowRecent(false);
                       commitRecentSearch();
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') commitRecentSearch();
+                      if (e.key === 'ArrowDown' && showRecent && recentSearches.length > 0) {
+                        e.preventDefault();
+                        document.getElementById('recent-search-0')?.focus();
+                      }
                       if (e.key === 'Escape') setShowRecent(false);
                     }}
                     onChange={(e) => setSearch(e.target.value)}
                   />
                   {showRecent && recentSearches.length > 0 && (
-                    <div className="card card-sub absolute left-0 top-full z-30 mt-1 w-64 max-w-[80vw] p-1 shadow-lg">
+                    <div id="recent-search-list" role="listbox" aria-label={t('最近搜索')} className="card card-sub absolute left-0 top-full z-30 mt-1 w-64 max-w-[80vw] p-1 shadow-lg">
                       <div className="px-2 py-1 text-[11px] text-[var(--text-3)]">{t('最近搜索')}</div>
-                      {recentSearches.slice(0, 6).map((q) => (
+                      {recentSearches.slice(0, 6).map((q, i) => (
                         <button
+                          id={`recent-search-${i}`}
                           key={q}
+                          role="option"
+                          aria-selected={false}
                           type="button"
                           className="flex w-full items-center rounded px-2 py-1.5 text-left text-xs hover:bg-[var(--sub)]"
                           onMouseDown={(e) => e.preventDefault()}
@@ -804,7 +823,7 @@ export function BookmarksPage() {
                     </div>
                   )}
                 </div>
-                <select className="input !w-32 shrink-0 text-sm" value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} aria-label={t('按域名筛选')}>
+                <select className="input min-w-0 flex-1 basis-28 text-sm sm:w-32 sm:flex-none" value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} aria-label={t('按域名筛选')}>
                   <option value="">{t('全部域名')}</option>
                   {domains.map((d) => (
                     <option key={d} value={d}>
@@ -812,7 +831,7 @@ export function BookmarksPage() {
                     </option>
                   ))}
                 </select>
-                <select className="input !w-28 shrink-0 text-sm" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label={t('按标签筛选')}>
+                <select className="input min-w-0 flex-1 basis-24 text-sm sm:w-28 sm:flex-none" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label={t('按标签筛选')}>
                   <option value="">{t('全部标签')}</option>
                   <option value="__none__">{t('无标签')}</option>
                   {allTags.map((t) => (
@@ -822,7 +841,7 @@ export function BookmarksPage() {
                   ))}
                 </select>
                 <select
-                  className="input !w-28 shrink-0 text-sm"
+                  className="input min-w-0 flex-1 basis-24 text-sm sm:w-28 sm:flex-none"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(normalizeStatusFilter(e.target.value))}
                   aria-label={t('按状态筛选')}
@@ -833,11 +852,12 @@ export function BookmarksPage() {
                     </option>
                   ))}
                 </select>
-                {pendingFilter && (
+                {pendingFilter || folderId || search || domainFilter || tagFilter || statusFilter !== 'all' ? (
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => {
+                      setFolderId(null);
                       setSearch('');
                       setDomainFilter('');
                       setTagFilter('');
@@ -846,7 +866,7 @@ export function BookmarksPage() {
                     }}
                   >
                     {t('清除筛选')}</button>
-                )}
+                ) : null}
                 <span className="ml-auto shrink-0 text-xs tabular-nums text-[var(--text-3)]">{t('{v0} 条', { v0: list.length })}</span>
               </div>
             </div>
@@ -871,8 +891,9 @@ export function BookmarksPage() {
                       ))}
                     </select>
                     <input
-                      className="input !w-28 shrink-0 text-sm"
+                      className="input min-w-0 flex-1 basis-24 text-sm sm:w-28 sm:flex-none"
                       placeholder={t('标签名')}
+                      aria-label={t('标签名')}
                       value={batchTag}
                       onChange={(e) => setBatchTag(e.target.value)}
                     />
@@ -887,8 +908,12 @@ export function BookmarksPage() {
                 <div className="p-4">
                   <EmptyState
                     icon={Pencil}
-                    title={t('没有符合条件的书签')}
-                    action={{ label: t('清除筛选'), onClick: clearFilters }}
+                    title={index.bookmarks.length === 0 ? t('还没有书签') : t('没有符合条件的书签')}
+                    action={
+                      index.bookmarks.length === 0
+                        ? { label: t('导入书签备份'), onClick: () => setRoute('transfer') }
+                        : { label: t('清除筛选'), onClick: clearFilters }
+                    }
                   />
                 </div>
               ) : (
@@ -936,25 +961,29 @@ export function BookmarksPage() {
                               <input
                                 type="checkbox"
                                 className="mt-1 accent-[var(--accent)]"
+                                aria-label={t('选择 {v0}', { v0: b.title || b.url })}
                                 checked={selected.has(b.id)}
                                 onChange={() => toggle(b.id)}
                               />
                               {isEditing ? (
                                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                                   <input
-                                    className="input max-w-52"
+                                    className="input min-w-0 flex-1 basis-40 sm:max-w-52"
+                                    aria-label={t('标题')}
                                     value={editing.title}
                                     onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                                     placeholder={t('标题')}
                                   />
                                   <input
-                                    className="input max-w-72"
+                                    className="input min-w-0 flex-1 basis-48 sm:max-w-72"
+                                    aria-label={t('网址')}
                                     value={editing.url}
                                     onChange={(e) => setEditing({ ...editing, url: e.target.value })}
                                     placeholder={t('网址')}
                                   />
                                   <input
-                                    className="input max-w-40"
+                                    className="input min-w-0 flex-1 basis-32 sm:max-w-40"
+                                    aria-label={t('标签，用逗号分隔')}
                                     value={editing.tags}
                                     onChange={(e) => setEditing({ ...editing, tags: e.target.value })}
                                     placeholder={t('标签，用逗号分隔')}
@@ -974,7 +1003,7 @@ export function BookmarksPage() {
                                   >
                                     {displayTitle(b, mode)}
                                   </a>
-                                  <div className="meta-sep mt-0.5 truncate text-xs text-[var(--text-3)]">
+                                  <div className="meta-sep mt-0.5 overflow-hidden text-xs text-[var(--text-3)]">
                                     <span>{b.url}</span>
                                     {b.dateAdded && <span>{new Date(b.dateAdded).toLocaleDateString(localeTag())}</span>}
                                   </div>
@@ -1055,7 +1084,8 @@ export function BookmarksPage() {
                                 style={{ background: 'var(--sub)' }}
                               >
                                 <select
-                                  className="input !w-64 text-sm"
+                                  className="input min-w-0 flex-1 text-sm sm:max-w-64"
+                                  aria-label={t('批量移动到')}
                                   value={moving.to}
                                   onChange={(e) => setMoving({ ...moving, to: e.target.value })}
                                 >
@@ -1089,8 +1119,9 @@ export function BookmarksPage() {
           <p className="text-xs text-[var(--text-3)]">{t('已选 {v0} 条', { v0: selected.size })}</p>
           <div className="flex flex-wrap items-center gap-2">
             <input
-              className="input !w-40 text-sm"
+              className="input !w-40 max-w-full text-sm"
               placeholder={t('标签名')}
+              aria-label={t('标签名')}
               value={batchTag}
               onChange={(e) => setBatchTag(e.target.value)}
             />

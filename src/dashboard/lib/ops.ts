@@ -6,6 +6,34 @@ import { urlKey } from '../../core/url';
 import { collectFolderTree, topmostFolders } from '../../core/folder';
 import { createBookmark, createFolder, moveBookmark, removeBookmark, removeFolderTree, updateBookmark } from './chrome-bookmarks';
 
+async function isLiveFolderEmpty(id: string): Promise<boolean> {
+  try {
+    const children = await chrome.bookmarks.getChildren(id);
+    for (const child of children) {
+      if (child.url !== undefined) return false;
+      if (!(await isLiveFolderEmpty(child.id))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function existsInBrowser(id: string): Promise<boolean> {
+  if (typeof chrome.bookmarks.get !== 'function') return true;
+  return Boolean(await currentBookmark(id));
+}
+
+async function removeBookmarkIfExists(id: string): Promise<void> {
+  if (!(await existsInBrowser(id))) return;
+  await removeBookmark(id);
+}
+
+async function removeFolderTreeIfExists(id: string): Promise<void> {
+  if (!(await existsInBrowser(id))) return;
+  await removeFolderTree(id);
+}
+
 export async function deleteFolderTreesWithRecord(
   index: BookmarkIndex,
   ids: Iterable<string>,
@@ -16,6 +44,11 @@ export async function deleteFolderTreesWithRecord(
   let failed = 0;
   for (const root of roots) {
     const tree = collectFolderTree(index, [root.id]);
+    // 删除前实时复核：避免调用方快照过期，误删期间新移入/新建书签的目录
+    if (!(await isLiveFolderEmpty(root.id))) {
+      failed++;
+      continue;
+    }
     try {
       await removeFolderTree(root.id);
     } catch {
@@ -40,20 +73,28 @@ export async function deleteFolderTreesWithRecord(
 
 export async function deleteBookmarksWithRecord(bookmarks: FlatBookmark[]): Promise<OpRecord> {
   const affected: AffectedItem[] = [];
+  let failed = 0;
+  let lastError: unknown = null;
   for (const b of bookmarks) {
-    affected.push({
-      bookmarkId: b.id,
-      parentId: b.parentId,
-      before: { parentId: b.parentId, title: b.title, url: b.url, dateAdded: b.dateAdded },
-      after: null,
-    });
-    await removeBookmark(b.id);
+    try {
+      await removeBookmark(b.id);
+      affected.push({
+        bookmarkId: b.id,
+        parentId: b.parentId,
+        before: { parentId: b.parentId, title: b.title, url: b.url, dateAdded: b.dateAdded },
+        after: null,
+      });
+    } catch (err) {
+      failed++;
+      lastError = err;
+    }
   }
+  if (affected.length === 0 && failed > 0) throw lastError instanceof Error ? lastError : new Error(String(lastError));
   return {
     id: newOpId(),
     at: Date.now(),
     action: 'delete',
-    summary: t('删除 {v0} 个书签', { v0: bookmarks.length }),
+    summary: t('删除 {v0} 个书签', { v0: affected.length }),
     affected,
   };
 }
@@ -63,20 +104,29 @@ export async function moveBookmarksWithRecord(
   toFolderId: string,
 ): Promise<OpRecord> {
   const affected: AffectedItem[] = [];
+  let failed = 0;
+  let lastError: unknown = null;
   for (const b of bookmarks) {
-    affected.push({
-      bookmarkId: b.id,
-      parentId: b.parentId,
-      before: { parentId: b.parentId },
-      after: { parentId: toFolderId },
-    });
-    await moveBookmark(b.id, toFolderId);
+    if (b.parentId === toFolderId) continue;
+    try {
+      await moveBookmark(b.id, toFolderId);
+      affected.push({
+        bookmarkId: b.id,
+        parentId: b.parentId,
+        before: { parentId: b.parentId },
+        after: { parentId: toFolderId },
+      });
+    } catch (err) {
+      failed++;
+      lastError = err;
+    }
   }
+  if (affected.length === 0 && failed > 0) throw lastError instanceof Error ? lastError : new Error(String(lastError));
   return {
     id: newOpId(),
     at: Date.now(),
     action: 'move',
-    summary: t('移动 {v0} 个书签到其他目录', { v0: bookmarks.length }),
+    summary: t('移动 {v0} 个书签到其他目录', { v0: affected.length }),
     affected,
   };
 }
@@ -195,11 +245,13 @@ async function currentBookmark(id: string): Promise<chrome.bookmarks.BookmarkTre
 export interface UndoResult {
   meta: MetaMap;
   folderIdMap: Record<string, string>;
+  bookmarkIdMap: Record<string, string>;
 }
 
 export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResult> {
   let nextMeta = meta;
   const folderIdMap: Record<string, string> = {};
+  const bookmarkIdMap: Record<string, string> = {};
   if (rec.action === 'delete') {
     for (const item of rec.affected) {
       const before = item.before as {
@@ -215,7 +267,8 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResu
         const newId = await createFolder(mappedParent, before.title ?? t('未命名'));
         if (oldId) folderIdMap[oldId] = newId;
       } else if (before.url) {
-        await createBookmark(mappedParent, before.title ?? '', before.url);
+        const newId = await createBookmark(mappedParent, before.title ?? '', before.url);
+        if (item.bookmarkId) bookmarkIdMap[item.bookmarkId] = newId;
       }
     }
   } else if (rec.action === 'move') {
@@ -240,16 +293,43 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResu
     }
   } else if (rec.action === 'tag') {
     nextMeta = { ...nextMeta };
-    for (const item of rec.affected) {
-      const before = item.before as { urlKey: string; tags: string[] };
-      const after = item.after as { urlKey: string; tags: string[] } | null;
+    type TagBefore = { urlKey: string; tags?: string[]; note?: string | null; alias?: string | null };
+    const sameValue = (key: 'tags' | 'note' | 'alias', cur: unknown, after: TagBefore): boolean => {
+      if (!(key in after)) return true;
+      if (key === 'tags') return JSON.stringify(cur ?? []) === JSON.stringify(after.tags ?? []);
+      return (cur ?? null) === (after[key] ?? null);
+    };
+    // 逆序处理：同一 urlKey 多次写入时先还原最后一次，再逐步回到最初状态
+    for (let i = rec.affected.length - 1; i >= 0; i--) {
+      const item = rec.affected[i];
+      const before = item.before as TagBefore;
+      const after = item.after as TagBefore | null;
+      if (!before?.urlKey) continue;
       const entry = nextMeta[before.urlKey] ?? {};
-      if (after && JSON.stringify(entry.tags ?? []) !== JSON.stringify(after.tags)) continue;
-      nextMeta[before.urlKey] = { ...entry, tags: before.tags };
+      if (
+        after &&
+        (!sameValue('tags', entry.tags, after) ||
+          !sameValue('note', entry.note, after) ||
+          !sameValue('alias', entry.alias, after))
+      ) {
+        continue;
+      }
+      const restored = { ...entry };
+      if ('tags' in before) restored.tags = before.tags ?? [];
+      if ('note' in before) {
+        if (before.note) restored.note = before.note;
+        else delete restored.note;
+      }
+      if ('alias' in before) {
+        if (before.alias) restored.alias = before.alias;
+        else delete restored.alias;
+      }
+      nextMeta[before.urlKey] = restored;
     }
   } else if (rec.action === 'meta') {
     nextMeta = { ...nextMeta };
-    for (const item of rec.affected) {
+    for (let idx = rec.affected.length - 1; idx >= 0; idx--) {
+      const item = rec.affected[idx];
       const before = item.before as { urlKey?: string; check?: MetaMap[string]['check'] | null; ignored?: boolean } | null;
       const after = item.after as { urlKey?: string; check?: MetaMap[string]['check'] | null; ignored?: boolean } | null;
       if (!before?.urlKey || !after || before.urlKey !== after.urlKey) continue;
@@ -269,20 +349,18 @@ export async function undoRecord(rec: OpRecord, meta: MetaMap): Promise<UndoResu
     }
   } else if (rec.action === 'import') {
     for (const item of rec.affected) {
-      if (item.bookmarkId) {
-        await removeBookmark(item.bookmarkId).catch(() => {});
-      }
+      if (item.bookmarkId) await removeBookmarkIfExists(item.bookmarkId);
     }
     const createdFolders = rec.affected.filter((item) => item.folderId);
     for (let i = createdFolders.length - 1; i >= 0; i--) {
-      await removeFolderTree(createdFolders[i].folderId!).catch(() => {});
+      await removeFolderTreeIfExists(createdFolders[i].folderId!);
     }
   } else if (rec.action === 'create') {
     for (const item of rec.affected) {
-      if (item.bookmarkId) await removeBookmark(item.bookmarkId).catch(() => {});
+      if (item.bookmarkId) await removeBookmarkIfExists(item.bookmarkId);
     }
   } else if (rec.action === 'restore') {
     // restore creates its own safety snapshot before running; nothing to reverse here
   }
-  return { meta: nextMeta, folderIdMap };
+  return { meta: nextMeta, folderIdMap, bookmarkIdMap };
 }

@@ -1,7 +1,7 @@
 import { localeTag, resolveLang, setLang, t } from '../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Menu, Pause, Play, Search } from 'lucide-react';
-import { useAppStore } from './store/app';
+import { mergeSettings, useAppStore } from './store/app';
 import { useScanStore } from './store/scan';
 import { useUiStore, parseRoute } from './store/ui';
 import { computeOverviewData } from '../core/overview';
@@ -32,8 +32,10 @@ import { UrlCleanPage } from './pages/UrlCleanPage';
 import { THEMES } from './lib/theme';
 import type { BookmarkChangeEvent } from '../core/incremental';
 import { pushRecent } from '../core/recent';
-import { STORAGE_KEYS } from '../core/storage';
-import type { Snapshot } from '../core/types';
+import { STORAGE_KEYS, setStored } from '../core/storage';
+import type { AuditEntry } from '../core/audit';
+import type { Rule, Settings, SmartFolder, Snapshot } from '../core/types';
+import type { OpRecord } from '../core/undo';
 
 function useBookmarkWatcher() {
   const applyBookmarkEvents = useAppStore((s) => s.applyBookmarkEvents);
@@ -108,12 +110,13 @@ function useScanCompletion() {
     if (status !== 'done') return;
     const scanState = useScanStore.getState();
     const appState = useAppStore.getState();
-    const idToKey = new Map(appState.index.bookmarks.map((b) => [b.id, b.urlKey]));
     const checked = Object.keys(scanState.results).length;
-    const nextMeta = scanState.applyResults(appState.meta, idToKey);
+    const nextMeta = scanState.applyResults(appState.meta);
     const saved = appState.setMeta(nextMeta);
-    scanState.acknowledge();
     void saved.then(() => {
+      // 落盘完成后才清空扫描结果；期间若已开始新一轮扫描则不清理
+      if (useScanStore.getState().status !== 'done') return;
+      useScanStore.getState().acknowledge();
       useUiStore.getState().pushToast(t('扫描完成，共检查 {v0} 个链接', { v0: checked }));
     });
   }, [status]);
@@ -160,8 +163,7 @@ function useTheme() {
 
 function ThemeSwitch() {
   const theme = useAppStore((s) => s.settings.ui.theme);
-  const settings = useAppStore((s) => s.settings);
-  const setSettings = useAppStore((s) => s.setSettings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   return (
     <div className="tab-strip" role="tablist" aria-label={t('主题')}>
       {THEMES.map((th) => {
@@ -174,7 +176,7 @@ function ThemeSwitch() {
             aria-selected={theme === th.id}
             title={t(th.label)}
             aria-label={t(th.label)}
-            onClick={() => void setSettings({ ...settings, ui: { ...settings.ui, theme: th.id } })}
+            onClick={() => void updateSettings((cur) => ({ ...cur, ui: { ...cur.ui, theme: th.id } }))}
             className="inline-flex items-center gap-1"
           >
             <TIcon size={14} strokeWidth={1.75} aria-hidden />
@@ -199,24 +201,31 @@ function TopbarScan() {
 
   if (status === 'running') {
     return (
-      <button type="button" className="btn btn-sm" onClick={pause}>
+      <button type="button" className="btn btn-sm" onClick={pause} aria-label={t('暂停扫描 {v0}/{v1}', { v0: done, v1: total })}>
         <Pause size={13} strokeWidth={1.75} aria-hidden />
-        {t('暂停扫描 {v0}/{v1}', { v0: done, v1: total })}
+        <span className="topbar-scan-label">{t('暂停扫描 {v0}/{v1}', { v0: done, v1: total })}</span>
       </button>
     );
   }
   if (status === 'paused') {
     return (
-      <button type="button" className="btn btn-sm btn-primary" onClick={resume}>
+      <button type="button" className="btn btn-sm btn-primary" onClick={resume} aria-label={t('继续扫描 {v0}/{v1}', { v0: done, v1: total })}>
         <Play size={13} strokeWidth={1.75} aria-hidden />
-        {t('继续扫描 {v0}/{v1}', { v0: done, v1: total })}
+        <span className="topbar-scan-label">{t('继续扫描 {v0}/{v1}', { v0: done, v1: total })}</span>
       </button>
     );
   }
   return (
-    <button type="button" className="btn btn-sm btn-primary" disabled={index.bookmarks.length === 0} onClick={() => void begin()}>
+    <button
+      type="button"
+      className="btn btn-sm btn-primary"
+      disabled={index.bookmarks.length === 0}
+      onClick={() => void begin()}
+      aria-label={t('开始扫描')}
+    >
       <Play size={13} strokeWidth={1.75} aria-hidden />
-      {t('开始扫描')}</button>
+      <span className="topbar-scan-label">{t('开始扫描')}</span>
+    </button>
   );
 }
 
@@ -264,9 +273,85 @@ export function App() {
   const route = useUiStore((s) => s.route);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
   const [navOpen, setNavOpen] = useState(false);
+  const [compactNav, setCompactNav] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
+  );
+  const navRef = useRef<HTMLDivElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const navWasOpen = useRef(false);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)');
+    const onChange = () => setCompactNav(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
   useEffect(() => {
     setNavOpen(false);
   }, [route]);
+  useEffect(() => {
+    const nav = navRef.current;
+    const main = document.querySelector<HTMLElement>('.page-main');
+    if (!compactNav) {
+      nav?.removeAttribute('inert');
+      nav?.removeAttribute('aria-hidden');
+      main?.removeAttribute('inert');
+      document.body.style.overflow = '';
+      return;
+    }
+    if (!navOpen) {
+      nav?.setAttribute('inert', '');
+      nav?.setAttribute('aria-hidden', 'true');
+      main?.removeAttribute('inert');
+      document.body.style.overflow = '';
+      if (navWasOpen.current) {
+        navWasOpen.current = false;
+        menuBtnRef.current?.focus();
+      }
+      return;
+    }
+    navWasOpen.current = true;
+    nav?.removeAttribute('inert');
+    nav?.setAttribute('aria-hidden', 'false');
+    main?.setAttribute('inert', '');
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusables = () =>
+      Array.from(
+        nav?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((el) => el.getClientRects().length > 0);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setNavOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !nav?.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !nav?.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const raf = requestAnimationFrame(() => focusables()[0]?.focus());
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      main?.removeAttribute('inert');
+    };
+  }, [navOpen, compactNav]);
   useBookmarkWatcher();
   useTheme();
   useScanCompletion();
@@ -276,16 +361,76 @@ export function App() {
     void load();
   }, [load]);
 
-  // 弹窗创建/导入恢复点会直接写 storage；仪表盘打开期间同步到内存，避免后续操作覆盖掉新恢复点
+  // 跨标签页/弹窗/同步存储变化实时反映到内存；自写事件通过 JSON 比对忽略，避免循环
   useEffect(() => {
     if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
+    const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area !== 'local') return;
-      const change = changes[STORAGE_KEYS.snapshots];
-      if (!change) return;
-      const next = Array.isArray(change.newValue) ? (change.newValue as Snapshot[]) : [];
-      if (JSON.stringify(next) !== JSON.stringify(useAppStore.getState().snapshots)) {
-        useAppStore.setState({ snapshots: next });
+      const state = useAppStore.getState();
+      if (area === 'local') {
+        const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
+        const settingsChange = changes[STORAGE_KEYS.settings];
+        if (settingsChange && settingsChange.newValue) {
+          const merged = mergeSettings(settingsChange.newValue as Settings);
+          if (!same(merged, state.settings)) next.settings = merged;
+        }
+        const metaChange = changes[STORAGE_KEYS.meta];
+        if (metaChange && metaChange.newValue !== undefined && !same(metaChange.newValue, state.meta)) {
+          next.meta = (metaChange.newValue ?? {}) as typeof state.meta;
+        }
+        const opsChange = changes[STORAGE_KEYS.ops];
+        if (opsChange && opsChange.newValue !== undefined && !same(opsChange.newValue, state.ops)) {
+          next.ops = (opsChange.newValue ?? []) as OpRecord[];
+        }
+        const auditChange = changes[STORAGE_KEYS.audit];
+        if (auditChange && auditChange.newValue !== undefined && !same(auditChange.newValue, state.audit)) {
+          next.audit = (auditChange.newValue ?? []) as AuditEntry[];
+        }
+        const rulesChange = changes[STORAGE_KEYS.rules];
+        if (rulesChange && rulesChange.newValue !== undefined && !same(rulesChange.newValue, state.rules)) {
+          next.rules = (rulesChange.newValue ?? []) as Rule[];
+        }
+        const smartChange = changes[STORAGE_KEYS.smartFolders];
+        if (smartChange && smartChange.newValue !== undefined && !same(smartChange.newValue, state.smartFolders)) {
+          next.smartFolders = (smartChange.newValue ?? []) as SmartFolder[];
+        }
+        const snapChange = changes[STORAGE_KEYS.snapshots];
+        if (snapChange && snapChange.newValue !== undefined && !same(snapChange.newValue, state.snapshots)) {
+          next.snapshots = (snapChange.newValue ?? []) as Snapshot[];
+        }
+        if (Object.keys(next).length > 0) useAppStore.setState(next);
+      } else if (area === 'sync' && state.settings.sync) {
+        const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
+        const settingsChange = changes[STORAGE_KEYS.settings];
+        if (settingsChange && settingsChange.newValue) {
+          const synced = mergeSettings({
+            ...(settingsChange.newValue as Settings),
+            ai: {
+              ...((settingsChange.newValue as Settings).ai ?? {}),
+              apiKey: state.settings.ai.apiKey,
+            },
+          });
+          if (!same(synced, state.settings)) {
+            next.settings = synced;
+            void setStored(STORAGE_KEYS.settings, synced);
+          }
+        }
+        const metaChange = changes[STORAGE_KEYS.meta];
+        if (metaChange && metaChange.newValue !== undefined && !same(metaChange.newValue, state.meta)) {
+          next.meta = (metaChange.newValue ?? {}) as typeof state.meta;
+          void setStored(STORAGE_KEYS.meta, next.meta);
+        }
+        const rulesChange = changes[STORAGE_KEYS.rules];
+        if (rulesChange && rulesChange.newValue !== undefined && !same(rulesChange.newValue, state.rules)) {
+          next.rules = (rulesChange.newValue ?? []) as Rule[];
+          void setStored(STORAGE_KEYS.rules, next.rules);
+        }
+        const smartChange = changes[STORAGE_KEYS.smartFolders];
+        if (smartChange && smartChange.newValue !== undefined && !same(smartChange.newValue, state.smartFolders)) {
+          next.smartFolders = (smartChange.newValue ?? []) as SmartFolder[];
+          void setStored(STORAGE_KEYS.smartFolders, next.smartFolders);
+        }
+        if (Object.keys(next).length > 0) useAppStore.setState(next);
       }
     };
     chrome.storage.onChanged.addListener(onChanged);
@@ -313,13 +458,30 @@ export function App() {
     void app.setSettings({ ...cur, ui: { ...cur.ui, recentRoutes: next } });
   }, [route]);
 
+  // 页面关闭/刷新时保存扫描断点，避免运行中的进度直接丢失
+  useEffect(() => {
+    const onHide = () => {
+      const scan = useScanStore.getState();
+      if (scan.status === 'running') scan.pause();
+    };
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, []);
+
   return (
     <div key={lang} className="app-shell flex h-full">
+      {compactNav && navOpen && (
+        <button
+          type="button"
+          className="app-nav-backdrop"
+          aria-label={t('关闭导航')}
+          onClick={() => setNavOpen(false)}
+        />
+      )}
       <div
+        id="app-nav"
+        ref={navRef}
         className={`app-nav ${navOpen ? 'app-nav-open' : ''}`}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setNavOpen(false);
-        }}
       >
         <Sidebar />
       </div>
@@ -330,9 +492,11 @@ export function App() {
         >
           <div className="topbar-left flex min-w-0 items-center gap-2">
             <button
+              ref={menuBtnRef}
               type="button"
               className="icon-btn app-menu-btn shrink-0"
               aria-label={t('打开导航菜单')}
+              aria-controls="app-nav"
               aria-expanded={navOpen}
               onClick={() => setNavOpen((v) => !v)}
             >
@@ -361,7 +525,7 @@ export function App() {
             <ThemeSwitch />
           </div>
         </header>
-        <main className="page-main flex-1 overflow-auto px-4 py-5 lg:px-8 lg:py-8">
+        <main className="page-main min-h-0 flex-1 overflow-auto px-4 py-5 lg:px-8 lg:py-8">
           {route === 'overview' && <Overview />}
           {route === 'launcher' && <LauncherPage />}
           {route === 'bookmarks' && <BookmarksPage />}

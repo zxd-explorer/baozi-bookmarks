@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
 import {
   allFolderPaths,
+  buildRefinePrompt,
+  remapRowsToTaxonomy,
   bookmarkLine,
   buildAssignPrompt,
   buildOrganizePrompt,
@@ -227,5 +229,34 @@ describe('organize core', () => {
         { path: '工具', bookmarkIds: ['3', '4'] },
       ], '工具', '4', -1),
     ).toEqual([{ path: '工具', bookmarkIds: ['4', '3'] }]);
+  });
+});
+
+describe('refine prompt safety', () => {
+  it('only sends paths and counts, never bookmark ids', () => {
+    const prompt = buildRefinePrompt([{ path: '开发/前端', bookmarkIds: ['secret-id-1', 'secret-id-2'] }], '合并设计', 2);
+    expect(prompt).not.toContain('secret-id');
+    expect(prompt).not.toContain('bookmarkIds');
+    expect(prompt).toContain('开发/前端');
+    expect(prompt).toContain('"count":2');
+  });
+
+  it('remaps existing rows to returned taxonomy paths', () => {
+    const nodes = parseTaxonomy(
+      JSON.stringify({ folders: [{ name: 'Dev', children: [{ name: '前端', children: [] }] }] }),
+      new Set(),
+      2,
+    );
+    const rows = remapRowsToTaxonomy(
+      [
+        { path: '开发', bookmarkIds: ['1'] },
+        { path: '开发/前端', bookmarkIds: ['2', '3'] },
+      ],
+      nodes,
+    );
+    expect(rows).toEqual([
+      { path: 'Dev', bookmarkIds: ['1'] },
+      { path: 'Dev/前端', bookmarkIds: ['2', '3'] },
+    ]);
   });
 });

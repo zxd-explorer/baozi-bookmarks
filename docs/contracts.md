@@ -172,6 +172,14 @@
 - 全站页面 `max-width: 1120px` 居中，`main { scrollbar-gutter: stable }`；页头固定最小高度避免切页跳动；toast 最多 5 条且同文案去重；toast 计时在组件内（挂载开始、悬停/聚焦暂停），有操作按钮 8s / 普通 3.2s，操作 toast 带进度条（reduced-motion 关闭动画）；toast 支持第二行 hint（如「已自动创建恢复点，可在『备份与恢复』还原」）；全站禁止选中/复制（输入框与弹窗输入框除外）。
 - 跳转定位：`ui.focus`（`FocusTarget`：scan-group / bookmark / folder / dup-group / tag）由任务卡/按钮设置，目标页消费后清空；整理向导的深层跳转定位文件夹页 `#folders-deep`、打标签定位标签页 `#tags-all`；`.row-highlight` 1.2s 淡出，reduced-motion 下静态描边。
 
+## 稳定性 / 安全 / 实时与界面规范（0.11.1）
+- **存储写入与加载**：`core/storage.ts` 本地与同步写入按 key 串行排队，避免并发覆盖；`setStored/setSynced` 返回成功状态，同步失败在设置页提示；`store/app.ts` 提供 `updateMeta(updater)` / `updateSettings(updater)`，页面禁止用渲染闭包整表写 meta/settings；启动加载失败保持 `loaded=false` 且 `reload()` 重试走完整 load；同步数据加载后立即回写本地，关闭同步时把当前内存 meta/rules/smartFolders 落本地；`App` 监听 `storage.onChanged`（local+sync）同步 `settings/meta/ops/audit/rules/smartFolders/snapshots`。
+- **AI / 隐私 / 扫描安全**：`isIntranet` 覆盖 `0.0.0.0/8`、`10/8`、`127/8`、`169.254/16`、`100.64/10`、`172.16/12`、`192.168/16`、`198.18/15`、IPv6 本地/链路本地/唯一本地、`localhost`/`.localhost`/`.local`/`.internal`/`.lan`/`.home.arpa` 及尾点；AI 无论 `privacy` 开关都跳过内网与含账号密码 URL；自定义 AI 接口必须 `https://`（本机 localhost/127.0.0.1/[::1] 可 http）；扫描 Worker 手动逐跳跟随重定向并每跳复检内网/凭据/超过 10 跳循环，读不到 Location 时不盲目跟随。
+- **分享/导入/恢复**：分享码限制输入长度/解压字节/条数/字段长度，纯文本解析保留配对括号 URL 并只收 http(s)；JSON 合并仅白名单合并 tags（并集）与保留的 note/alias，校验 version/checksum，走确认 + 恢复点 + tag op + audit；HTML 导入过滤非 http(s)、复用已有子目录、逐项失败计数并记录成功项；`downloadText` 延迟 revoke；恢复点 `mergeMetaOnRestore` 的 check 取 `checkedAt` 较新值，`restoreSnapshot` 根目录按 id 优先/标题兜底，无匹配根报错；`planUrlCleanup` 跳过 ignored。
+- **整理正确性**：扫描 `runToken` 丢弃旧 Worker 事件、按开始时 `urlKey` 回写、落盘后 `acknowledge`、暂停恢复按已完成结果数计进度、运行中禁止再次全量启动；手动「其实能用」以 meta 无 code 的 ok 判定并可从 op 撤销；删除空目录前实时递归复核；批量移动/删除逐项记录成功项；undo tag/meta 逆序重放并支持 note/alias，删除恢复后回填 folder/bookmark id 映射；`pendingFilter` 消费后清空；Notes/备注保存写 tag op + audit + 撤销；Organize「让 AI 调整」prompt 仅含路径/数量并按返回结构本地映射，新目录名 `AI 整理` 走四语；空目录清理补确认 + 恢复点。
+- **界面与可访问性**：统一 CSS token（颜色对比、`--tap-min`、`--z-*`、焦点环、16px 移动输入）；移动端抽屉带遮罩/Esc/inert/焦点陷阱/滚动锁；BulkBar 固定底栏 + 高度变量避让 Toast 与页面底部留白；Toast `role=status/aria-live`、Progress `role=progressbar`、Batch/Scan/Popup 状态播报；PageHeader 长标题断词、Share 下拉/Transfer 导出按钮与差异格/Tags 长标签与移动端吸顶/Organize 根分类操作/Bookmarks 筛选与最近搜索键盘可达修复；Dialog 统一 max-height 滚动；Onboarding 取消 autoFocus；触屏标签合并按钮。
+- **四语/版本**：补齐动态快照 summary、JSON 导入、AI 接口校验、UI 标签等四语词条；日语清理残留中文与品牌名；版本 `0.11.1` 同步 package/manifest/config/lock/商店/隐私页；`package.json` 增加 Node engines。
+
 ## 测试映射
 
 | 文件 | 覆盖 |
@@ -199,6 +207,7 @@
 | `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见 |
 | `src/core/parity.test.ts` | 另含书签状态筛选（稳定代码） |
 | `src/smoke.test.ts` | 构建产物冒烟、manifest 权限（history/webRequest 仅 optional） |
+| `src/core/security.test.ts` | AI 隐私过滤/HTTPS 端点/畸形指令/快照动态词条 |
 | `src/core/bookmark-query.test.ts` | 书签筛选 URL 往返、缺省/非法值、编码 |
 | `src/core/hash.test.ts` | hash 路由与查询参数编解码 |
 | `src/core/recent.test.ts` | 最近项去重置顶与上限 |

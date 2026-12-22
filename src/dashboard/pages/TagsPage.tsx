@@ -1,6 +1,6 @@
 import { t } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, MessageSquare, Pencil, Plus, Sparkles, Tag, Wand2, X } from 'lucide-react';
+import { Lock, Merge, MessageSquare, Pencil, Plus, Sparkles, Tag, Wand2, X } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { mergeTags, tagColorClass } from '../../core/tags';
@@ -58,7 +58,8 @@ export function TagsPage() {
   const rules = useAppStore((s) => s.rules);
   const settings = useAppStore((s) => s.settings);
   const setMeta = useAppStore((s) => s.setMeta);
-  const setSettings = useAppStore((s) => s.setSettings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateMeta = useAppStore((s) => s.updateMeta);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
@@ -385,7 +386,7 @@ export function TagsPage() {
       pushToast(t('标签「{v0}」已经存在', { v0: name }));
       return;
     }
-    await setSettings({ ...settings, customTags: [...(settings.customTags ?? []), name] });
+    await updateSettings((cur) => ({ ...cur, customTags: [...(cur.customTags ?? []), name] }));
     setNewTag('');
     setNewTagOpen(false);
     pushToast(t('已新建标签「{v0}」', { v0: name }));
@@ -398,10 +399,10 @@ export function TagsPage() {
       void (async () => {
         const { nextMeta, affected } = rewriteTagEntries(useAppStore.getState().meta, oldName, next);
         await setMeta(nextMeta);
-        const custom = settings.customTags ?? [];
-        const nextCustom = custom.includes(oldName) ? [...new Set(custom.map((t) => (t === oldName ? next : t)))] : custom;
+        const custom = useAppStore.getState().settings.customTags ?? [];
+        const nextCustom = custom.includes(oldName) ? [...new Set(custom.map((tagName) => (tagName === oldName ? next : tagName)))] : custom;
         const customChanged = JSON.stringify(custom) !== JSON.stringify(nextCustom);
-        if (customChanged) await setSettings({ ...settings, customTags: nextCustom });
+        if (customChanged) await updateSettings((cur) => ({ ...cur, customTags: nextCustom }));
         const rec = {
           id: newOpId(),
           at: Date.now(),
@@ -422,12 +423,12 @@ export function TagsPage() {
   const deleteTag = (name: string) => {
     askConfirm(t('删除标签「{v0}」？书签本身不受影响。', { v0: name }), () => {
       void (async () => {
-        const { nextMeta, affected } = rewriteTagEntries(meta, name, null);
+        const { nextMeta, affected } = rewriteTagEntries(useAppStore.getState().meta, name, null);
         await setMeta(nextMeta);
-        const custom = settings.customTags ?? [];
-        const nextCustom = custom.includes(name) ? custom.filter((t) => t !== name) : custom;
+        const custom = useAppStore.getState().settings.customTags ?? [];
+        const nextCustom = custom.includes(name) ? custom.filter((tagName) => tagName !== name) : custom;
         const customChanged = JSON.stringify(custom) !== JSON.stringify(nextCustom);
-        if (customChanged) await setSettings({ ...settings, customTags: nextCustom });
+        if (customChanged) await updateSettings((cur) => ({ ...cur, customTags: nextCustom }));
         const rec = {
           id: newOpId(),
           at: Date.now(),
@@ -448,15 +449,15 @@ export function TagsPage() {
     const target = to.trim();
     if (!from || !target || from === target) return;
     void (async () => {
-      const { nextMeta, affected } = rewriteTagEntries(meta, from, target);
+      const { nextMeta, affected } = rewriteTagEntries(useAppStore.getState().meta, from, target);
       await setMeta(nextMeta);
-      const custom = settings.customTags ?? [];
+      const custom = useAppStore.getState().settings.customTags ?? [];
       const nextCustom =
         custom.includes(from) || custom.includes(target)
-          ? [...new Set([...custom.filter((t) => t !== from), target])]
+          ? [...new Set([...custom.filter((tagName) => tagName !== from), target])]
           : custom;
       const customChanged = JSON.stringify(custom) !== JSON.stringify(nextCustom);
-      if (customChanged) await setSettings({ ...settings, customTags: nextCustom });
+      if (customChanged) await updateSettings((cur) => ({ ...cur, customTags: nextCustom }));
       const rec = {
         id: newOpId(),
         at: Date.now(),
@@ -474,10 +475,35 @@ export function TagsPage() {
   };
 
   const saveNote = async (b: FlatBookmark) => {
-    const entry = meta[b.urlKey] ?? {};
-    await setMeta({ ...meta, [b.urlKey]: { ...entry, note: noteDraft || undefined, alias: aliasDraft || undefined } });
+    const currentMeta = useAppStore.getState().meta;
+    const entry = currentMeta[b.urlKey] ?? {};
+    const note = noteDraft.trim() || undefined;
+    const alias = aliasDraft.trim() || undefined;
+    if ((entry.note ?? undefined) === note && (entry.alias ?? undefined) === alias) {
+      setEditingId(null);
+      return;
+    }
+    const rec = {
+      id: newOpId(),
+      at: Date.now(),
+      action: 'tag' as const,
+      summary: t('修改「{v0}」的备注', { v0: b.title || b.url }),
+      affected: [
+        {
+          bookmarkId: b.id,
+          before: { urlKey: b.urlKey, note: entry.note ?? null, alias: entry.alias ?? null },
+          after: { urlKey: b.urlKey, note: note ?? null, alias: alias ?? null },
+        },
+      ],
+    };
+    await updateMeta((prev) => {
+      const prevEntry = prev[b.urlKey] ?? {};
+      return { ...prev, [b.urlKey]: { ...prevEntry, note, alias } };
+    });
+    await pushOp(rec);
+    await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: rec.summary });
     setEditingId(null);
-    pushToast(t('已保存备注'));
+    pushToast(t('已保存备注'), { label: t('撤销'), run: () => void undo(rec.id) });
   };
 
   const applyTagToBookmark = async (b: FlatBookmark, tag: string) => {
@@ -636,7 +662,7 @@ export function TagsPage() {
 
         <Section
           title={t('全部标签 {v0} 个', { v0: tagCounts.length })}
-          className={`origin-top transition-[transform,box-shadow,border-color] duration-[400ms] ease-out ${
+          className={`tags-sticky origin-top transition-[transform,box-shadow,border-color] duration-[400ms] ease-out ${
             mainScrolled ? 'sticky top-2 z-30 shadow-xl' : ''
           }`}
           style={
@@ -722,6 +748,16 @@ export function TagsPage() {
                       type="button"
                       draggable={false}
                       className="icon-btn !h-6 !w-6"
+                      onClick={() => setMergeDialog({ from: name, to: '', name: '' })}
+                      aria-label={t('合并到其他标签')}
+                      title={t('合并到其他标签')}
+                    >
+                      <Merge size={12} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      draggable={false}
+                      className="icon-btn !h-6 !w-6"
                       onClick={() => setRenameDialog({ from: name, name })}
                       aria-label={t('重命名标签 {v0}', { v0: name })}
                     >
@@ -767,7 +803,7 @@ export function TagsPage() {
 
           {filterTag && (
             <div className="mt-3 flex items-center gap-2 text-xs text-[var(--text-3)]">
-              <span>{t('正在只看「')}{filterTag}」</span>
+              <span>{t('正在只看「{v0}」', { v0: filterTag })}</span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilterTag(null)}>
                 {t('查看全部')}</button>
             </div>
@@ -832,8 +868,8 @@ export function TagsPage() {
                       if (tag) void applyTagToBookmark(b, tag);
                     }}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 basis-48">
                         <a
                           href={b.url}
                           target="_blank"
@@ -849,9 +885,9 @@ export function TagsPage() {
                         <div className="mt-0.5 truncate text-xs text-[var(--text-3)]">{b.folderPath || t('根目录')}</div>
                         {entry.note && <div className="mt-1 truncate text-xs text-[var(--text-2)]">{t('备注：')}{entry.note}</div>}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
                         {(entry.tags ?? []).map((t) => (
-                          <span key={t} className={`tag-chip ${tagColorClass(t)}`}>
+                          <span key={t} className={`tag-chip max-w-full break-all ${tagColorClass(t)}`}>
                             {t}
                           </span>
                         ))}
@@ -871,8 +907,8 @@ export function TagsPage() {
                     </div>
                     {editing && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <input className="input max-w-48" placeholder={t('别名')} value={aliasDraft} onChange={(e) => setAliasDraft(e.target.value)} />
-                        <input className="input max-w-64" placeholder={t('备注')} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
+                        <input className="input max-w-48" aria-label={t('别名')} placeholder={t('别名')} value={aliasDraft} onChange={(e) => setAliasDraft(e.target.value)} />
+                        <input className="input max-w-64" aria-label={t('备注')} placeholder={t('备注')} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveNote(b)}>
                           {t('保存')}</button>
                       </div>
@@ -897,6 +933,7 @@ export function TagsPage() {
           <h2 className="text-base font-bold">{t('新建标签')}</h2>
           <input
             className="input"
+            aria-label={t('标签名称')}
             placeholder={t('标签名称')}
             value={newTag}
             autoFocus
@@ -918,9 +955,10 @@ export function TagsPage() {
         {renameDialog && (
           <div className="space-y-4 p-6">
             <h2 className="text-base font-bold">{t('重命名标签')}</h2>
-            <p className="text-sm text-[var(--text-2)]">{t('把「')}{renameDialog.from}{t('」改名为：')}</p>
+            <p className="text-sm text-[var(--text-2)]">{t('把「{v0}」改名为：', { v0: renameDialog.from })}</p>
             <input
               className="input"
+              aria-label={t('标签名称')}
               value={renameDialog.name}
               autoFocus
               onChange={(e) => setRenameDialog({ ...renameDialog, name: e.target.value })}
@@ -948,12 +986,15 @@ export function TagsPage() {
           <div className="space-y-4 p-6">
             <h2 className="text-base font-bold">{t('合并标签')}</h2>
             <p className="text-sm text-[var(--text-2)]">
-              {t('把「')}{mergeDialog.from}{t('」合并到「')}{mergeDialog.to}」
+              {mergeDialog.to
+                ? t('把「{v0}」合并到「{v1}」', { v0: mergeDialog.from, v1: mergeDialog.to })
+                : t('把「{v0}」合并到其他标签', { v0: mergeDialog.from })}
             </p>
             <label className="block">
               <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('合并后的标签名称')}</span>
               <input
                 className="input"
+                aria-label={t('合并后的标签名称')}
                 value={mergeDialog.name}
                 autoFocus
                 onChange={(e) => setMergeDialog({ ...mergeDialog, name: e.target.value })}

@@ -22,6 +22,8 @@
 
 ## 开发
 
+需要 Node.js `22.12+` / `24.x` / `26+`。
+
 ```bash
 npm install
 npm test          # vitest

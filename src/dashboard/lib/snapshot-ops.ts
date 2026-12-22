@@ -86,10 +86,22 @@ export async function restoreSnapshot(snap: Snapshot, currentMeta: Snapshot['met
     if (node.children) collectIds(node.children, snapshotIds);
   }
 
+  const snapshotRoots = (snap.tree[0]?.children ?? []).filter((c) => !c.url);
   const matchedRoots: { live: TreeNode; snap: TreeNode }[] = [];
-  for (const snapRoot of (snap.tree[0]?.children ?? []).filter((c) => !c.url)) {
-    const target = currentRoots.find((c) => c.title === snapRoot.title);
-    if (target) matchedRoots.push({ live: target, snap: snapRoot });
+  const usedLive = new Set<string>();
+  for (const snapRoot of snapshotRoots) {
+    // 优先按根节点 id 匹配（同一浏览器跨语言仍稳定），标题只作兜底
+    let target = currentRoots.find((c) => c.id === snapRoot.id && !usedLive.has(c.id));
+    if (!target) {
+      target = currentRoots.find((c) => c.title === snapRoot.title && !usedLive.has(c.id));
+    }
+    if (target) {
+      usedLive.add(target.id);
+      matchedRoots.push({ live: target, snap: snapRoot });
+    }
+  }
+  if (snapshotRoots.length > 0 && matchedRoots.length === 0) {
+    throw new Error('snapshot-root-mismatch');
   }
   for (const { live } of matchedRoots) {
     await pruneExtraNodes(live.children ?? [], snapshotIds);

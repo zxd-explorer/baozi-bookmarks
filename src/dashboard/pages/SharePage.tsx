@@ -13,10 +13,12 @@ import {
   type ShareScope,
 } from '../../core/share-code';
 import { newOpId } from '../../core/undo';
+import { undoAll } from '../lib/undo-many';
 import { downloadText } from '../lib/download';
 import { createBookmark, createFolder, findChildFolder, firstRootFolderId } from '../lib/chrome-bookmarks';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { PageHeader } from '../components/PageHeader';
+import { ThreeState } from '../components/ThreeState';
 
 function parseScope(value: string): ShareScope {
   if (value.startsWith('folder:')) return { type: 'folder', folderId: value.slice('folder:'.length) };
@@ -27,6 +29,8 @@ function parseScope(value: string): ShareScope {
 export function SharePage() {
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
+  const loading = useAppStore((s) => s.loading);
+  const error = useAppStore((s) => s.error);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
@@ -173,20 +177,47 @@ export function SharePage() {
         } else {
           rootFolder = dest;
         }
-        const merged = { ...meta };
-        const tagAffected: { before: { urlKey: string; tags: string[] }; after: { urlKey: string; tags: string[] } }[] = [];
         let imported = 0;
         for (const item of targets) {
           const id = await createBookmark(rootFolder, item.title, item.url);
           imported++;
           affected.push({ bookmarkId: id, before: null, after: { url: item.url, title: item.title } });
-          const key = urlKey(item.url);
-          if (!withTags || !key || item.tags.length === 0) continue;
-          const before = merged[key]?.tags ?? [];
-          const after = [...new Set([...before, ...item.tags])];
-          if (after.length === before.length) continue;
-          merged[key] = { ...(merged[key] ?? {}), tags: after };
-          tagAffected.push({ before: { urlKey: key, tags: before }, after: { urlKey: key, tags: after } });
+        }
+        const tagAffected: { before: { urlKey: string; tags: string[] }; after: { urlKey: string; tags: string[] } }[] = [];
+        let tagOpId: string | null = null;
+        if (withTags) {
+          const incoming = new Map<string, string[]>();
+          for (const item of targets) {
+            const key = urlKey(item.url);
+            if (!key || item.tags.length === 0) continue;
+            incoming.set(key, [...new Set([...(incoming.get(key) ?? []), ...item.tags])]);
+          }
+          if (incoming.size > 0) {
+            await useAppStore.getState().updateMeta((prev) => {
+              const next = { ...prev };
+              for (const [key, tags] of incoming) {
+                const entry = next[key] ?? {};
+                const before = entry.tags ?? [];
+                const after = [...new Set([...before, ...tags])];
+                if (JSON.stringify(before) === JSON.stringify(after)) continue;
+                next[key] = { ...entry, tags: after };
+                tagAffected.push({ before: { urlKey: key, tags: before }, after: { urlKey: key, tags: after } });
+              }
+              return tagAffected.length > 0 ? next : prev;
+            });
+            if (tagAffected.length > 0) {
+              const tagRec = {
+                id: newOpId(),
+                at: Date.now(),
+                action: 'tag' as const,
+                summary: t('导入分享码时写入标签 {v0} 条', { v0: tagAffected.length }),
+                affected: tagAffected,
+              };
+              tagOpId = tagRec.id;
+              await pushOp(tagRec);
+              await pushAudit({ at: Date.now(), action: 'tag', count: tagAffected.length, summary: tagRec.summary });
+            }
+          }
         }
         const rec = {
           id: newOpId(),
@@ -195,23 +226,14 @@ export function SharePage() {
           summary: t('导入分享码 {v0} 个书签', { v0: imported }),
           affected,
         };
-        if (tagAffected.length > 0) {
-          await pushOp({
-            id: newOpId(),
-            at: Date.now(),
-            action: 'tag',
-            summary: t('导入分享码 {v0} 个书签', { v0: imported }),
-            affected: tagAffected,
-          });
-          await useAppStore.getState().setMeta(merged);
-        }
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'import', count: imported, summary: rec.summary });
         await reload();
         setShareItems(null);
         setSelected(new Set());
         setShareInput('');
-        pushToast(t('已导入分享码 {v0} 个书签', { v0: imported }), { label: t('撤销'), run: () => void useAppStore.getState().undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+        const undoIds = tagOpId ? [tagOpId, rec.id] : [rec.id];
+        pushToast(t('已导入分享码 {v0} 个书签', { v0: imported }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     });
   };
@@ -219,15 +241,16 @@ export function SharePage() {
   return (
     <div className="page">
       <PageHeader title={t('离线分享码')} subtitle={t('把书签压成一串文本发给别人，纯本地不上传')} />
+      <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
       <section className="card">
         <div className="card-body flex flex-col gap-6">
           <p className="text-xs leading-5 text-[var(--text-3)]">
             {t('先选分享范围，再生成分享码、复制文本清单或导出书签文件；自动跳过内网地址、带登录凭据与已忽略书签，并去掉跟踪参数。')}
           </p>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <label className="flex items-center gap-2">
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <span className="text-xs text-[var(--text-3)]">{t('分享范围')}</span>
-              <select className="input !w-auto min-w-56 text-sm" value={scopeValue} onChange={(e) => setScopeValue(e.target.value)}>
+              <select className="input min-w-0 w-full max-w-full text-sm sm:w-auto sm:min-w-56 sm:max-w-96" value={scopeValue} onChange={(e) => setScopeValue(e.target.value)} aria-label={t('分享范围')}>
                 <option value="all">{t('全部书签')}</option>
                 <optgroup label={t('文件夹')}>
                   {folders.map((f) => (
@@ -285,6 +308,7 @@ export function SharePage() {
             <h3 className="text-sm font-medium">{t('导入别人的分享码')}</h3>
             <textarea
               className="input !min-h-32 w-full resize-y break-all text-xs leading-6"
+              aria-label={t('粘贴分享码或文本清单')}
               placeholder={t('粘贴分享码或文本清单')}
               value={shareInput}
               onChange={(e) => setShareInput(e.target.value)}
@@ -338,7 +362,7 @@ export function SharePage() {
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                   <label className="flex items-center gap-2">
                     <span className="text-[var(--text-3)]">{t('导入位置')}</span>
-                    <select className="input !w-auto max-w-72 text-sm" value={dest} onChange={(e) => setDest(e.target.value)}>
+                    <select className="input min-w-0 max-w-full text-sm sm:max-w-72" aria-label={t('导入位置')} value={dest} onChange={(e) => setDest(e.target.value)}>
                       <option value="__new__">{t('新建文件夹「导入的书签」')}</option>
                       {folders.map((f) => (
                         <option key={f.id} value={f.id}>
@@ -373,6 +397,7 @@ export function SharePage() {
           </div>
         </div>
       </section>
+      </ThreeState>
     </div>
   );
 }

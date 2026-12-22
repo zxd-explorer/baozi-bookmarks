@@ -1,4 +1,4 @@
-import type { BookmarkIndex, FlatBookmark } from './types';
+import type { BookmarkIndex, FlatBookmark, MetaMap } from './types';
 import { isTrackingParam, parseHttpUrl } from './url';
 
 export interface UrlCleanResult {
@@ -29,9 +29,10 @@ export interface UrlCleanItem {
   removed: string[];
 }
 
-export function planUrlCleanup(index: BookmarkIndex): UrlCleanItem[] {
+export function planUrlCleanup(index: BookmarkIndex, meta?: MetaMap): UrlCleanItem[] {
   const out: UrlCleanItem[] = [];
   for (const b of index.bookmarks) {
+    if (meta?.[b.urlKey]?.ignored) continue;
     const res = cleanUrl(b.url);
     if (res && res.cleaned !== b.url) out.push({ bookmark: b, cleaned: res.cleaned, removed: res.removed });
   }

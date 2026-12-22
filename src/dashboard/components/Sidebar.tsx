@@ -124,7 +124,7 @@ export function Sidebar() {
   const bottom = NAV.filter((n) => n.group === 'bottom');
   const home = NAV.find((n) => n.id === 'overview')!;
   const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta]);
-  const urlCleanCount = useMemo(() => planUrlCleanup(index).length, [index]);
+  const urlCleanCount = useMemo(() => planUrlCleanup(index, meta).length, [index, meta]);
   const earliest = useMemo(
     () =>
       earlyOpen

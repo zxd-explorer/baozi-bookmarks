@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { CheckResult, CheckStatus, MetaMap } from '../../core/types';
 import { STORAGE_KEYS, getStored, setStored } from '../../core/storage';
+import { urlKey } from '../../core/url';
 import type { ScanConfig } from '../../worker/scan.worker';
 import { hasWebRequestPermission, startRedirectTracker, type RedirectTracker } from '../lib/redirect-chain';
 import { summarizeScanDiff, type ScanDiff } from '../../core/scan-diff';
@@ -22,10 +23,10 @@ export interface ScanState {
   hydrate: () => Promise<void>;
   start: (items: { id: string; url: string }[], config: ScanConfig, before?: Record<string, CheckStatus | undefined>) => Promise<void>;
   pause: () => void;
-  resume: () => void;
+  resume: () => Promise<void>;
   cancel: () => Promise<void>;
   acknowledge: () => void;
-  applyResults: (meta: MetaMap, idToKey: Map<string, string>) => MetaMap;
+  applyResults: (meta: MetaMap, idToKey?: Map<string, string>) => MetaMap;
 }
 
 interface PersistedScan {
@@ -34,6 +35,7 @@ interface PersistedScan {
   total: number;
   results?: Record<string, CheckResult>;
   elapsedMs?: number;
+  keys?: Record<string, string>;
 }
 
 type SetFn = (partial: Partial<ScanState>) => void;
@@ -41,9 +43,12 @@ type SetFn = (partial: Partial<ScanState>) => void;
 let activeWorker: Worker | null = null;
 let tracker: RedirectTracker | null = null;
 let pendingItems: { id: string; url: string }[] = [];
+let resultKeys = new Map<string, string>();
 let scanConfig: ScanConfig = { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true };
 let pendingResults: Record<string, CheckResult> = {};
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+/** 扫描代次：启动/暂停/恢复/取消都会递增，旧 Worker 事件据此丢弃。 */
+let runToken = 0;
 
 function stopTracker(): void {
   tracker?.stop();
@@ -78,16 +83,22 @@ function scheduleFlush(set: SetFn, get: () => ScanState): void {
   }, 50);
 }
 
+function keysFromItems(items: { id: string; url: string }[]): Map<string, string> {
+  return new Map(items.map((it) => [it.id, urlKey(it.url) ?? '']));
+}
+
 function spawnWorker(
   items: { id: string; url: string }[],
   set: SetFn,
   get: () => ScanState,
+  token: number,
   base = 0,
 ): void {
   const worker = new Worker(new URL('../../worker/scan.worker.ts', import.meta.url), { type: 'module' });
   activeWorker = worker;
   const urlById = new Map(items.map((it) => [it.id, it.url]));
   worker.onmessage = (event: MessageEvent) => {
+    if (token !== runToken) return;
     const msg = event.data as
       | { type: 'result'; id: string; result: CheckResult }
       | { type: 'progress'; done: number; total: number; url: string }
@@ -97,7 +108,7 @@ function spawnWorker(
       pendingResults[msg.id] = chain && chain.length > 1 ? { ...msg.result, redirectChain: chain } : msg.result;
       scheduleFlush(set, get);
     } else if (msg.type === 'progress') {
-      set({ done: base + msg.done, currentUrl: msg.url });
+      set({ done: Math.min(get().total, base + msg.done), currentUrl: msg.url });
     } else if (msg.type === 'done') {
       flushResults(set, get);
       activeWorker = null;
@@ -108,6 +119,7 @@ function spawnWorker(
     }
   };
   worker.onerror = () => {
+    if (token !== runToken) return;
     flushResults(set, get);
     activeWorker = null;
     stopTracker();
@@ -131,7 +143,14 @@ async function prepareTracker(items: { id: string; url: string }[]): Promise<voi
 }
 
 function persistPending(done: number, total: number, results: Record<string, CheckResult>, elapsedMs = 0): void {
-  const persisted: PersistedScan = { pending: pendingItems, done, total, results, elapsedMs };
+  const persisted: PersistedScan = {
+    pending: pendingItems,
+    done,
+    total,
+    results,
+    elapsedMs,
+    keys: Object.fromEntries(resultKeys),
+  };
   void setStored(STORAGE_KEYS.scanState, persisted);
 }
 
@@ -155,9 +174,12 @@ export const useScanStore = create<ScanState>((set, get) => ({
     if (get().status !== 'idle') return;
     clearPending();
     pendingItems = saved.pending;
+    resultKeys = saved.keys
+      ? new Map(Object.entries(saved.keys))
+      : keysFromItems(saved.pending);
     set({
       status: 'paused',
-      done: saved.done,
+      done: Object.keys(saved.results ?? {}).length || saved.done,
       total: saved.total,
       results: saved.results ?? {},
       startedAt: null,
@@ -166,11 +188,15 @@ export const useScanStore = create<ScanState>((set, get) => ({
   },
 
   start: async (items, config, before) => {
+    const token = ++runToken;
     activeWorker?.terminate();
+    activeWorker = null;
     stopTracker();
     clearPending();
     scanConfig = config;
     pendingItems = [...items];
+    resultKeys = keysFromItems(items);
+    void setStored(STORAGE_KEYS.scanState, null);
     set({
       status: 'running',
       done: 0,
@@ -184,12 +210,13 @@ export const useScanStore = create<ScanState>((set, get) => ({
       elapsedMs: 0,
     });
     await prepareTracker(items);
-    if (get().status !== 'running') return;
-    spawnWorker(items, set, get);
+    if (token !== runToken || get().status !== 'running') return;
+    spawnWorker(items, set, get, token, 0);
   },
 
   pause: () => {
     if (get().status !== 'running') return;
+    runToken++;
     activeWorker?.terminate();
     activeWorker = null;
     stopTracker();
@@ -198,25 +225,29 @@ export const useScanStore = create<ScanState>((set, get) => ({
     const finishedIds = new Set(Object.keys(state.results));
     pendingItems = pendingItems.filter((it) => !finishedIds.has(it.id));
     const elapsedMs = state.elapsedMs + (state.startedAt ? Date.now() - state.startedAt : 0);
-    persistPending(state.done, state.total, state.results, elapsedMs);
+    persistPending(finishedIds.size, state.total, state.results, elapsedMs);
     set({ status: 'paused', currentUrl: '', startedAt: null, elapsedMs });
   },
 
   resume: async () => {
     if (get().status !== 'paused' || pendingItems.length === 0) return;
+    const token = ++runToken;
     const state = get();
-    set({ status: 'running', startedAt: Date.now() });
+    const base = Object.keys(state.results).length;
+    set({ status: 'running', startedAt: Date.now(), done: base });
     await prepareTracker(pendingItems);
-    if (get().status !== 'running' || pendingItems.length === 0) return;
-    spawnWorker(pendingItems, set, get, state.done);
+    if (token !== runToken || get().status !== 'running' || pendingItems.length === 0) return;
+    spawnWorker(pendingItems, set, get, token, base);
   },
 
   cancel: async () => {
+    runToken++;
     clearPending();
     stopTracker();
     activeWorker?.terminate();
     activeWorker = null;
     pendingItems = [];
+    resultKeys = new Map();
     await setStored(STORAGE_KEYS.scanState, null);
     set({ status: 'idle', done: 0, total: 0, results: {}, currentUrl: '', before: {}, startedAt: null, elapsedMs: 0 });
   },
@@ -239,7 +270,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
     const state = get();
     const next: MetaMap = { ...meta };
     for (const [id, result] of Object.entries(state.results)) {
-      const key = idToKey.get(id);
+      const key = resultKeys.get(id) || idToKey?.get(id);
       if (!key) continue;
       next[key] = { ...(next[key] ?? {}), check: result };
     }

@@ -48,7 +48,7 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 `baozi.settings`、`baozi.meta`、`baozi.ops`、`baozi.audit`、`baozi.rules`、`baozi.smartFolders`、`baozi.snapshots`、`baozi.scanState`；`chrome.storage.session` 另存 `baozi.dashboardTabId` 用于聚焦已打开的 dashboard 标签。
 
 ## 关键决策
-- **技术栈**：Vite 8 多入口 + React 19 语法（`vite.config.ts` alias 到 `preact/compat` 运行时）+ TS strict + Tailwind v4 + zustand + `@tanstack/react-virtual` + lucide-react + vitest；`sharp` 仅 dev 生成图标。不用 CRXJS/WXT，manifest 手写；扫描放 Worker 避免卡 UI。包体预算 < 300KB gzip（当前 JS 合计约 222KB + CSS 约 10.8KB gzip）。
+- **技术栈**：Vite 8 多入口 + React 19 语法（`vite.config.ts` alias 到 `preact/compat` 运行时）+ TS strict + Tailwind v4 + zustand + `@tanstack/react-virtual` + lucide-react + vitest；`sharp` 仅 dev 生成图标。不用 CRXJS/WXT，manifest 手写；扫描放 Worker 避免卡 UI。包体预算 < 300KB gzip（当前 JS 合计约 231KB + CSS 约 11.4KB gzip）。
 - **meta 按 `urlKey` 存**（规范化 URL，见 `core/url.ts`），不按 bookmarkId：书签重建（撤销/导入/恢复点）不丢标签、备注、扫描结果；同 URL 多书签共享元数据；改 URL 后旧 key 不自动迁移；`urlKey` 为空的非 http 书签不参与标签/扫描。
 - **权限最小化**：必需 `bookmarks/storage/unlimitedStorage/favicon/search`；`history` 与 `<all_urls>` 仅 optional，用时再申请；manifest 禁止 `key`、`update_url`。
 - **破坏性操作**：`askConfirm` + 自动恢复点 + `ops`（可撤销）+ `audit`（内部记录）；恢复点走自动快照回退。
@@ -57,6 +57,8 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 - **重定向链与权限**：`webRequest` 加入 `optional_permissions`（`history` 同级，用时申请）；仅旁路观察扫描 URL 的 `onBeforeRequest/onBeforeRedirect`，不读 body/Cookie，拒绝不影响扫描；结果写入 `CheckResult.redirectChain`（`core/redirects.ts` 规范化）。
 - **AI 上下文包**：`core/ai-context.ts` 生成去重、去跟踪参数且过滤 ignored/内网/含凭据的 Markdown/JSON 文本，纯本地导出，不新增权限与依赖。
 - **恢复点校准**：`lib/snapshot-ops.ts` 恢复时按 `id` 对当前书签树做增量校准（删除快照外节点、移动/更新仍存在节点、创建缺失节点），复用现存 Chrome 节点以保留 `id` 与 `dateAdded`；被删除后重建的节点由 Chrome 分配新 id/当前时间。
+- **存储事务与实时同步**：`core/storage.ts` 按 key 串行写队列防止并发乱序覆盖；`store/app.ts` 暴露 `updateMeta/updateSettings` 原子更新，`App` 监听 `storage.onChanged`（local+sync）同步全 key；同步数据加载后落本地、关闭同步时回写当前数据；`setStored/setSynced` 返回成功状态并在设置页显示同步配额失败；启动加载失败保持 `loaded=false`，`reload` 重试完整加载。
+- **安全边界**：`isIntranet` 覆盖链路本地/云元数据/CGNAT/IPv6/尾点与 localhost 子域；AI 永不发送内网或含凭据 URL，自定义接口强制 HTTPS（本地回环例外）；扫描 Worker 逐跳手动重定向并复检内网/凭据；分享码有长度/解压字节/字段上限；JSON/HTML 导入白名单与逐项失败记录；恢复点 check 取新、根目录按 id 匹配；undo 回填新 id。
 - **URL 状态与批量任务**：全部书签筛选用 `core/bookmark-query.ts` 编解码到 hash 查询参数（`replaceState` 不跳路由）；批处理统一 `lib/batch.ts:runBatch`（并发/100ms 节流/AbortSignal，取消保留已处理结果），`BatchProgress` 展示进度与取消。
 - **弹窗/仪表盘恢复点同步**：弹窗直接写 `baozi.snapshots`；仪表盘通过 `chrome.storage.onChanged` 监听 local snapshots 变更并刷新内存，避免后续操作以旧列表覆盖新恢复点；快照 summary 仍存中文源 key（如「弹窗手动创建」「每日自动恢复点」）。
 - **上下文菜单与弹窗**：manifest 必需权限仅新增 `contextMenus`，`action.default_popup: popup.html`；background 注册网页/链接菜单（Chromium 无书签管理器上下文类型），用 `storage.session` 记 dashboard tabId 聚焦已有标签或新建；popup 独立入口、最小依赖，不加载整个 app store，读取设置/meta 时遵守 sync 优先分支。

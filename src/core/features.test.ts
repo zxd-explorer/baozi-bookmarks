@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS, getStored, setStored } from './storage';
 import { classifyError, classifyHttp, shouldSkipScan, statusLabel } from './scanner/classify';
-import { applyTags, aiEligible, aiRequestHeaders, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, callChat, isAiConfigured, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
+import { aiEligible, aiRequestHeaders, aiSafeUrl, buildNlCommandPrompt, buildTagPrompt, callChat, isAiConfigured, parseNlCommand, parseRenameResponse, parseTagResponse, redactUrl } from './ai/providers';
 import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml } from './importexport';
 import { addSnapshot, mergeMetaOnRestore } from './snapshots';
 import { matchRule, planAllRules, planRule, ruleMatchFromFilter, sanitizeRules } from './rules';
@@ -274,11 +274,6 @@ describe('ai providers', () => {
     expect(buildNlCommandPrompt('x')).toContain('用户指令：x');
   });
 
-  it('merges tags', () => {
-    const meta = applyTags({}, 'k', ['a', 'b']);
-    expect(meta.k.tags).toEqual(['a', 'b']);
-    expect(applyTags(meta, 'k', ['b', 'c']).k.tags).toEqual(['a', 'b', 'c']);
-  });
 });
 
 describe('import/export', () => {

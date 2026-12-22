@@ -23,7 +23,7 @@ export function ThreeState({
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--text-3)]">
         <Loader2 size={22} className="animate-spin" aria-hidden />
-        <span className="text-sm">{t('正在读取书签…')}</span>
+        <span className="text-sm" role="status">{t('正在读取书签…')}</span>
       </div>
     );
   }
@@ -31,7 +31,7 @@ export function ThreeState({
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-16 text-[var(--accent-ink)]">
         <AlertCircle size={22} aria-hidden />
-        <span className="text-sm">{error}</span>
+        <span className="max-w-full break-words text-center text-sm" role="alert">{error}</span>
         {onRetry && (
           <button type="button" className="btn mt-1" onClick={onRetry}>
             {t('重试')}</button>
@@ -43,7 +43,7 @@ export function ThreeState({
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-[var(--text-3)]">
         <Inbox size={22} aria-hidden />
-        <span className="text-sm">{emptyText}</span>
+        <span className="max-w-full break-words text-sm">{emptyText}</span>
         {emptyAction}
       </div>
     );

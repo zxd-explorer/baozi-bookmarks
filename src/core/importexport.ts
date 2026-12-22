@@ -1,5 +1,5 @@
 import type { BookmarkIndex, MetaMap } from './types';
-import { urlKey } from './url';
+import { parseHttpUrl, urlKey } from './url';
 
 export interface ParsedNode {
   title: string;
@@ -38,12 +38,16 @@ export function serializeBookmarksHtml(index: BookmarkIndex): string {
     return lines.join('\n');
   };
   const roots = index.folders.filter((f) => f.depth === 0);
-  const body = roots
-    .map((root) => {
+  const rootBookmarks = index.bookmarks
+    .filter((b) => b.folderDepth === -1)
+    .map((b) => `<DT><A HREF="${escapeHtml(b.url)}">${escapeHtml(b.title)}</A>`);
+  const body = [
+    ...roots.map((root) => {
       const lines = [`<DT><H3>${escapeHtml(root.title)}</H3>`, '<DL><p>', renderFolder(root.id, '    '), '</DL><p>'];
       return lines.join('\n');
-    })
-    .join('\n');
+    }),
+    ...rootBookmarks,
+  ].join('\n');
   return `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
 <TITLE>Bookmarks</TITLE>
@@ -116,6 +120,7 @@ export function previewImport(nodes: ParsedNode[], index: BookmarkIndex): Import
   const walk = (list: ParsedNode[]): void => {
     for (const node of list) {
       if (node.url) {
+        if (!parseHttpUrl(node.url)) continue;
         total++;
         const key = urlKey(node.url);
         if (key && seen.has(key)) existing++;

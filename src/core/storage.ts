@@ -10,6 +10,17 @@ export const STORAGE_KEYS = {
 } as const;
 
 const memory = new Map<string, unknown>();
+const writeQueues = new Map<string, Promise<unknown>>();
+
+function enqueueWrite(taskKey: string, task: () => Promise<void>): Promise<void> {
+  const prev = writeQueues.get(taskKey) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  writeQueues.set(
+    taskKey,
+    next.catch(() => undefined),
+  );
+  return next;
+}
 
 function hasChromeStorage(): boolean {
   return typeof globalThis.chrome !== 'undefined' && !!globalThis.chrome.storage?.local;
@@ -43,29 +54,39 @@ export async function getSynced<T>(key: string, fallback: T): Promise<T> {
   }
 }
 
-export async function setSynced<T>(key: string, value: T): Promise<void> {
+/** 写入同步存储；返回 false 表示配额/离线/权限等失败（调用方应给出反馈）。 */
+export async function setSynced<T>(key: string, value: T): Promise<boolean> {
   try {
-    if (!hasChromeSync()) return;
-    await chrome.storage.sync.set({ [key]: value });
+    if (!hasChromeSync()) return true;
+    await enqueueWrite(`sync:${key}`, async () => {
+      await chrome.storage.sync.set({ [key]: value });
+    });
+    return true;
   } catch {
-    // sync quota / offline: local copy still saved
+    return false;
   }
 }
 
-export async function setStored<T>(key: string, value: T): Promise<void> {
+/** 按 key 串行写入本地存储，避免并发读改写乱序覆盖；返回是否成功。 */
+export async function setStored<T>(key: string, value: T): Promise<boolean> {
   try {
     if (!hasChromeStorage()) {
       memory.set(key, value);
-      return;
+      return true;
     }
-    await chrome.storage.local.set({ [key]: value });
+    await enqueueWrite(`local:${key}`, async () => {
+      await chrome.storage.local.set({ [key]: value });
+    });
+    return true;
   } catch {
-    // storage failures are non-fatal; state stays in memory for this session
+    return false;
   }
 }
 
-/** 恢复出厂：清空所有 baozi.* 存储键（本地 + 同步）。书签本身不动。 */
+/** 恢复出厂：清空所有 baozi.* 存储键（本地 + 同步 + session）。书签本身不动。 */
 export async function clearAllStored(): Promise<void> {
+  await Promise.allSettled([...writeQueues.values()]);
+  writeQueues.clear();
   memory.clear();
   if (hasChromeStorage()) {
     try {

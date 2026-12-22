@@ -48,13 +48,17 @@ export interface AppState {
   loading: boolean;
   error: string | null;
   loaded: boolean;
+  /** 最近一次同步写入失败（配额/离线），设置页据此提示。 */
+  syncFailed: boolean;
 
   load: () => Promise<void>;
   reload: () => Promise<void>;
   applyBookmarkEvents: (events: BookmarkChangeEvent[]) => Promise<void>;
   setMeta: (meta: MetaMap) => Promise<void>;
+  updateMeta: (updater: (meta: MetaMap) => MetaMap) => Promise<MetaMap>;
   updateMetaEntry: (urlKey: string, patch: Partial<MetaMap[string]>) => Promise<void>;
-  setSettings: (settings: Settings) => Promise<void>;
+  setSettings: (settings: Settings) => Promise<boolean>;
+  updateSettings: (updater: (settings: Settings) => Settings) => Promise<boolean>;
   pushOp: (rec: OpRecord) => Promise<void>;
   pushAudit: (entry: AuditEntry) => Promise<void>;
   undo: (opId: string) => Promise<void>;
@@ -64,22 +68,47 @@ export interface AppState {
   setVisits: (visits: Record<string, number>, lastVisit: Record<string, number>) => void;
 }
 
-function mergeSettings(raw: Partial<Settings> | undefined): Settings {
-  if (!raw) return DEFAULT_SETTINGS;
+export function mergeSettings(raw: Partial<Settings> | undefined): Settings {
+  if (!raw) {
+    return {
+      ...DEFAULT_SETTINGS,
+      ai: { ...DEFAULT_SETTINGS.ai },
+      scan: { ...DEFAULT_SETTINGS.scan, excludedHosts: [...(DEFAULT_SETTINGS.scan.excludedHosts ?? [])] },
+      ui: {
+        ...DEFAULT_SETTINGS.ui,
+        recentSearches: [...(DEFAULT_SETTINGS.ui.recentSearches ?? [])],
+        recentRoutes: [...(DEFAULT_SETTINGS.ui.recentRoutes ?? [])],
+      },
+      customTags: [...DEFAULT_SETTINGS.customTags],
+    };
+  }
   return {
     ai: { ...DEFAULT_SETTINGS.ai, ...raw.ai },
-    scan: { ...DEFAULT_SETTINGS.scan, ...raw.scan },
-    ui: { ...DEFAULT_SETTINGS.ui, ...raw.ui },
+    scan: {
+      ...DEFAULT_SETTINGS.scan,
+      ...raw.scan,
+      excludedHosts: [...(raw.scan?.excludedHosts ?? DEFAULT_SETTINGS.scan.excludedHosts ?? [])],
+    },
+    ui: {
+      ...DEFAULT_SETTINGS.ui,
+      ...raw.ui,
+      recentSearches: [...(raw.ui?.recentSearches ?? DEFAULT_SETTINGS.ui.recentSearches ?? [])],
+      recentRoutes: [...(raw.ui?.recentRoutes ?? DEFAULT_SETTINGS.ui.recentRoutes ?? [])],
+    },
     sync: raw.sync ?? false,
-    customTags: raw.customTags ?? [],
+    customTags: [...(raw.customTags ?? [])],
   };
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
   index: EMPTY_INDEX,
   tree: [],
   meta: {},
-  settings: DEFAULT_SETTINGS,
+  settings: mergeSettings(undefined),
   ops: [],
   audit: [],
   rules: [],
@@ -91,9 +120,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   loading: true,
   error: null,
   loaded: false,
+  syncFailed: false,
 
   load: async () => {
     set({ loading: true, error: null });
+    let tree: TreeNode[];
+    try {
+      tree = await loadTree();
+    } catch (err) {
+      // 树读取失败时保持 loaded=false，避免空 meta 被后续操作写回覆盖
+      set({ loading: false, loaded: false, error: errorText(err) });
+      return;
+    }
     try {
       const [settingsRaw, meta, ops, audit, rules, smartFolders, snapshots] = await Promise.all([
         getStored<Settings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
@@ -109,6 +147,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       let mergedMeta = meta;
       let mergedRules = rules;
       let mergedSmart = smartFolders;
+      let syncFailed = false;
       if (mergedSettings.sync) {
         const syncedSettings = await getSynced<Settings | null>(STORAGE_KEYS.settings, null);
         if (syncedSettings) {
@@ -120,8 +159,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         mergedMeta = await getSynced(STORAGE_KEYS.meta, meta);
         mergedRules = await getSynced(STORAGE_KEYS.rules, rules);
         mergedSmart = await getSynced(STORAGE_KEYS.smartFolders, smartFolders);
+        // 同步结果立即落到本地，关闭同步/重启后不丢远端较新的数据
+        const writes = await Promise.all([
+          setStored(STORAGE_KEYS.settings, effectiveSettings),
+          setStored(STORAGE_KEYS.meta, mergedMeta),
+          setStored(STORAGE_KEYS.rules, mergedRules),
+          setStored(STORAGE_KEYS.smartFolders, mergedSmart),
+        ]);
+        syncFailed = writes.some((ok) => !ok);
       }
-      const tree = await loadTree();
       const index = flattenTree(tree);
       // 加载树期间弹窗可能新增/导入恢复点；读取最新列表再写回，避免旧快照覆盖
       const latestSnapshots = await getStored<Snapshot[]>(STORAGE_KEYS.snapshots, snapshots);
@@ -137,6 +183,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         snapshots: latestSnapshots,
         loading: false,
         loaded: true,
+        error: null,
+        syncFailed,
       });
       const today = new Date().toDateString();
       const hasToday = latestSnapshots.some((s) => new Date(s.createdAt).toDateString() === today);
@@ -146,16 +194,20 @@ export const useAppStore = create<AppState>((set, get) => ({
         await setStored(STORAGE_KEYS.snapshots, next);
       }
     } catch (err) {
-      set({ loading: false, error: err instanceof Error ? err.message : String(err) });
+      set({ loading: false, loaded: false, error: errorText(err) });
     }
   },
 
   reload: async () => {
+    if (!get().loaded) {
+      await get().load();
+      return;
+    }
     try {
       const tree = await loadTree();
       set({ tree, index: flattenTree(tree), error: null });
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      set({ error: errorText(err) });
     }
   },
 
@@ -183,31 +235,66 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setMeta: async (meta) => {
     set({ meta });
-    await setStored(STORAGE_KEYS.meta, meta);
-    if (get().settings.sync) await setSynced(STORAGE_KEYS.meta, meta);
+    const localOk = await setStored(STORAGE_KEYS.meta, meta);
+    let syncOk = true;
+    if (get().settings.sync) syncOk = await setSynced(STORAGE_KEYS.meta, meta);
+    if (!localOk || !syncOk) set({ syncFailed: !syncOk });
+  },
+
+  updateMeta: async (updater) => {
+    const prev = get().meta;
+    const next = updater(prev);
+    if (next === prev) return prev;
+    await get().setMeta(next);
+    return next;
   },
 
   updateMetaEntry: async (urlKey, patch) => {
-    const meta = get().meta;
-    await get().setMeta({ ...meta, [urlKey]: { ...(meta[urlKey] ?? {}), ...patch } });
+    await get().updateMeta((meta) => ({
+      ...meta,
+      [urlKey]: { ...(meta[urlKey] ?? {}), ...patch },
+    }));
   },
 
   setSettings: async (settings) => {
-    if (!get().loaded) return;
+    if (!get().loaded) return false;
     const wasSync = get().settings.sync;
     set({ settings });
-    await setStored(STORAGE_KEYS.settings, settings);
+    const localOk = await setStored(STORAGE_KEYS.settings, settings);
+    if (!localOk) return false;
     if (settings.sync) {
-      await setSynced(STORAGE_KEYS.settings, { ...settings, ai: { ...settings.ai, apiKey: '' } });
+      const payload = { ...settings, ai: { ...settings.ai, apiKey: '' } };
+      let syncOk = await setSynced(STORAGE_KEYS.settings, payload);
       if (!wasSync) {
         const { meta, rules, smartFolders } = get();
-        await Promise.all([
+        const results = await Promise.all([
           setSynced(STORAGE_KEYS.meta, meta),
           setSynced(STORAGE_KEYS.rules, rules),
           setSynced(STORAGE_KEYS.smartFolders, smartFolders),
         ]);
+        syncOk = syncOk && results.every(Boolean);
       }
+      set({ syncFailed: !syncOk });
+    } else {
+      if (wasSync) {
+        // 关闭同步时把当前内存数据落本地，避免重启回到更旧的本地快照
+        const { meta, rules, smartFolders } = get();
+        await Promise.all([
+          setStored(STORAGE_KEYS.meta, meta),
+          setStored(STORAGE_KEYS.rules, rules),
+          setStored(STORAGE_KEYS.smartFolders, smartFolders),
+        ]);
+      }
+      set({ syncFailed: false });
     }
+    return true;
+  },
+
+  updateSettings: async (updater) => {
+    const prev = get().settings;
+    const next = updater(prev);
+    if (next === prev) return false;
+    return get().setSettings(next);
   },
 
   pushOp: async (rec) => {
@@ -225,8 +312,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   undo: async (opId) => {
     const op = get().ops.find((o) => o.id === opId);
     if (!op || !canUndo(op)) return;
-    const { meta, folderIdMap } = await undoRecord(op, get().meta);
-    const ops = markUndone(remapFolderIds(get().ops, folderIdMap), opId);
+    const { meta, folderIdMap, bookmarkIdMap } = await undoRecord(op, get().meta);
+    const ops = markUndone(remapFolderIds(get().ops, folderIdMap, bookmarkIdMap), opId);
     const nextCustomTags = restoreCustomTags(get().settings.customTags, op);
     const nextSettings =
       nextCustomTags !== undefined ? { ...get().settings, customTags: nextCustomTags } : null;
@@ -234,7 +321,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     await Promise.all([
       setStored(STORAGE_KEYS.ops, ops),
       get().setMeta(meta),
-      nextSettings ? get().setSettings(nextSettings) : Promise.resolve(),
+      nextSettings ? get().setSettings(nextSettings) : Promise.resolve(true),
     ]);
     await get().reload();
   },
@@ -242,13 +329,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   setRules: async (rules) => {
     set({ rules });
     await setStored(STORAGE_KEYS.rules, rules);
-    if (get().settings.sync) await setSynced(STORAGE_KEYS.rules, rules);
+    if (get().settings.sync) {
+      const ok = await setSynced(STORAGE_KEYS.rules, rules);
+      set({ syncFailed: !ok });
+    }
   },
 
   setSmartFolders: async (smartFolders) => {
     set({ smartFolders });
     await setStored(STORAGE_KEYS.smartFolders, smartFolders);
-    if (get().settings.sync) await setSynced(STORAGE_KEYS.smartFolders, smartFolders);
+    if (get().settings.sync) {
+      const ok = await setSynced(STORAGE_KEYS.smartFolders, smartFolders);
+      set({ syncFailed: !ok });
+    }
   },
 
   setSnapshots: async (snapshots) => {

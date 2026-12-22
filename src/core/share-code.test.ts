@@ -156,3 +156,47 @@ describe('share scope and text list', () => {
     await expect(decodeShareInput('没有网址')).rejects.toThrow();
   });
 });
+
+describe('share code safety and URL edge cases', () => {
+  it('keeps balanced parentheses in wiki URLs but strips unmatched punctuation', () => {
+    const parsed = parseShareText('Wiki https://en.wikipedia.org/wiki/Foo_(bar)\n(see https://example.com/a)');
+    expect(parsed.map((x) => x.url)).toEqual([
+      'https://en.wikipedia.org/wiki/Foo_(bar)',
+      'https://example.com/a',
+    ]);
+  });
+
+  it('filters non-http entries from share collection', () => {
+    const index = flattenTree([
+      {
+        id: '0',
+        title: '',
+        children: [
+          {
+            id: '1',
+            title: '书签栏',
+            parentId: '0',
+            children: [
+              { id: 'a', title: 'JS', url: 'javascript:alert(1)', parentId: '1' },
+              { id: 'b', title: 'OK', url: 'https://ok.example/', parentId: '1' },
+            ],
+          },
+        ],
+      },
+    ]);
+    const res = collectShareItems(index, {});
+    expect(res.items.map((i) => i.url)).toEqual(['https://ok.example/']);
+    expect(res.skippedPrivate).toBe(1);
+  });
+
+  it('rejects oversized codes and fields', async () => {
+    await expect(decodeShareCode(`BZ1-z${'A'.repeat(2_000_001)}`)).rejects.toThrow();
+    const mk = async (title: string, url: string) => {
+      const buff = new TextEncoder().encode(JSON.stringify({ v: 1, t: [[title, url]] }));
+      const b64 = btoa(String.fromCharCode(...buff)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return `BZ1-r${b64}`;
+    };
+    await expect(decodeShareCode(await mk('t'.repeat(501), 'https://ok.example/'))).rejects.toThrow();
+    await expect(decodeShareCode(await mk('ok', 'https://ok.example/'))).resolves.toHaveLength(1);
+  });
+});

@@ -5,7 +5,7 @@
 
 ## Extension overview / Packages
 - 上传文件：`dist/ 打包 zip`
-- 版本：0.11.0
+- 版本：0.11.1
 - 名称：包子书签整理
 
 ## Availability

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addSnapshot,
   diffSnapshot,
+  mergeMetaOnRestore,
   exportSnapshot,
   parseSnapshot,
   renameSnapshot,
@@ -124,5 +125,40 @@ describe('diffSnapshot', () => {
     barChildren.push({ id: 'f2', title: '归档', parentId: '1', children: [moved] });
     const d = diffSnapshot(s, flattenTree(movedTree), s.meta);
     expect(d.changed).toBe(1);
+  });
+});
+
+describe('mergeMetaOnRestore', () => {
+  it('keeps newer check result and unions tags', () => {
+    const current = {
+      'a.example': {
+        tags: ['local'],
+        check: { status: 'ok' as const, checkedAt: 20 },
+        ignored: true,
+        visits: 9,
+      },
+    };
+    const snapshot = {
+      'a.example': {
+        tags: ['snap'],
+        check: { status: 'dead' as const, checkedAt: 10 },
+        note: 'old',
+      },
+    };
+    const merged = mergeMetaOnRestore(current, snapshot);
+    expect(merged['a.example']?.tags?.sort()).toEqual(['local', 'snap']);
+    expect(merged['a.example']?.check?.status).toBe('ok');
+    expect(merged['a.example']?.ignored).toBe(true);
+    expect(merged['a.example']?.visits).toBe(9);
+    expect(merged['a.example']?.note).toBe('old');
+  });
+
+  it('uses snapshot check when snapshot is newer and keeps current when snapshot lacks check', () => {
+    const current = { 'b.example': { check: { status: 'ok' as const, checkedAt: 10 } } };
+    const snapshot = { 'b.example': { check: { status: 'dead' as const, checkedAt: 30 } }, 'c.example': { tags: ['x'] } };
+    const merged = mergeMetaOnRestore(current, snapshot);
+    expect(merged['b.example']?.check?.status).toBe('dead');
+    const keep = mergeMetaOnRestore(current, { 'b.example': { tags: ['t'] } });
+    expect(keep['b.example']?.check?.status).toBe('ok');
   });
 });

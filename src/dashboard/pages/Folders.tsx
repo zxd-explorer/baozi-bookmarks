@@ -337,10 +337,14 @@ export function Folders() {
           ? document.getElementById('folders-deep')
           : (document.querySelector(`[data-folder-id="${focus.id}"]`) ?? document.getElementById('folders-archive-bar'));
     requestAnimationFrame(() => el?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    const timer = window.setTimeout(() => setHighlightId(null), 1400);
     setFocus(null);
-    return () => window.clearTimeout(timer);
   }, [focus, setFocus]);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = window.setTimeout(() => setHighlightId(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
 
   return (
     <div className="page">

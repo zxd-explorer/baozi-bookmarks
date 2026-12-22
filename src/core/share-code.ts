@@ -16,6 +16,12 @@ export interface ShareCollectResult {
 
 const PREFIX = 'BZ1-';
 const MAX_ITEMS = 50_000;
+const MAX_SHARE_CODE_LENGTH = 2_000_000;
+const MAX_DECODED_BYTES = 16 * 1024 * 1024;
+const MAX_TITLE_LENGTH = 500;
+const MAX_URL_LENGTH = 4096;
+const MAX_TAGS = 32;
+const MAX_TAG_LENGTH = 100;
 
 export type ShareScope = { type: 'all' } | { type: 'folder'; folderId: string } | { type: 'tag'; tag: string };
 
@@ -41,7 +47,7 @@ export function collectShareItems(index: BookmarkIndex, meta: MetaMap, scope: Sh
       skippedIgnored++;
       continue;
     }
-    if (isIntranet(b.url) || hasCredentials(b.url)) {
+    if (!parseHttpUrl(b.url) || isIntranet(b.url) || hasCredentials(b.url)) {
       skippedPrivate++;
       continue;
     }
@@ -82,6 +88,63 @@ function fromBase64Url(text: string): Uint8Array {
   return bytes;
 }
 
+async function readStreamLimited(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value || value.length === 0) continue;
+      total += value.length;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        throw new Error('share code too large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
+async function decompressLimited(bytes: Uint8Array): Promise<Uint8Array> {
+  const stream = new DecompressionStream('deflate-raw');
+  const writer = stream.writable.getWriter();
+  const written = writer.write(bytes as unknown as BufferSource).then(() => writer.close()).catch(() => {});
+  try {
+    return await readStreamLimited(stream.readable, MAX_DECODED_BYTES);
+  } finally {
+    await written;
+  }
+}
+
+function trimUrlTail(raw: string): string {
+  let url = raw.replace(/[.,;:!?]+$/, '');
+  const pairs: [string, string][] = [
+    ['(', ')'],
+    ['[', ']'],
+  ];
+  for (const [open, close] of pairs) {
+    for (;;) {
+      if (!url.endsWith(close)) break;
+      const opens = url.split(open).length - 1;
+      const closes = url.split(close).length - 1;
+      if (closes <= opens) break;
+      url = url.slice(0, -1).replace(/[.,;:!?]+$/, '');
+    }
+  }
+  return url;
+}
+
 async function transformBytes(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   const [buf] = await Promise.all([
     new Response(stream.readable).arrayBuffer(),
@@ -120,7 +183,7 @@ export function parseShareText(text: string): ShareItem[] {
     if (!line) continue;
     const m = line.match(/https?:\/\/[^\s<>"']+/i);
     if (!m) continue;
-    const url = m[0].replace(/[),.;\]]+$/, '');
+    const url = trimUrlTail(m[0]);
     if (!parseHttpUrl(url)) continue;
     const key = urlKey(url) ?? url;
     if (seen.has(key)) continue;
@@ -143,6 +206,7 @@ export async function decodeShareInput(input: string): Promise<ShareItem[]> {
 /** 解码分享码；格式错误抛 Error，条目里的非 http(s) 地址会被丢弃。 */
 export async function decodeShareCode(code: string): Promise<ShareItem[]> {
   const trimmed = code.trim();
+  if (trimmed.length > MAX_SHARE_CODE_LENGTH) throw new Error('share code too large');
   if (!trimmed.startsWith(PREFIX)) throw new Error('invalid share code');
   const mode = trimmed[PREFIX.length];
   const body = trimmed.slice(PREFIX.length + 1);
@@ -150,8 +214,9 @@ export async function decodeShareCode(code: string): Promise<ShareItem[]> {
   let bytes = fromBase64Url(body);
   if (mode === 'z') {
     if (typeof DecompressionStream === 'undefined') throw new Error('decompression unavailable');
-    bytes = await transformBytes(bytes, new DecompressionStream('deflate-raw'));
+    bytes = await decompressLimited(bytes);
   }
+  if (bytes.length > MAX_DECODED_BYTES) throw new Error('share code too large');
   let parsed: unknown;
   try {
     parsed = JSON.parse(new TextDecoder().decode(bytes));
@@ -165,7 +230,8 @@ export async function decodeShareCode(code: string): Promise<ShareItem[]> {
     if (!Array.isArray(raw)) throw new Error('invalid share code');
     const [title, url, tags] = raw as [unknown, unknown, unknown];
     if (typeof title !== 'string' || typeof url !== 'string') throw new Error('invalid share code');
-    if (tags !== undefined && (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string'))) {
+    if (title.length > MAX_TITLE_LENGTH || url.length > MAX_URL_LENGTH) throw new Error('invalid share code');
+    if (tags !== undefined && (!Array.isArray(tags) || tags.length > MAX_TAGS || tags.some((tag) => typeof tag !== 'string' || tag.length > MAX_TAG_LENGTH))) {
       throw new Error('invalid share code');
     }
     if (!parseHttpUrl(url)) continue;

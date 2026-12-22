@@ -151,6 +151,61 @@ export function parseAssignments(text: string, allowedIds: Set<string>, paths: S
   }
 }
 
+export function buildRefinePrompt(rows: PlanRow[], requirement: string, depth: number): string {
+  const structure = JSON.stringify(rows.map((r) => ({ path: r.path, count: r.bookmarkIds.length })));
+  return [
+    t('当前分类方案（只含路径与数量，不含书签清单）：'),
+    structure,
+    t('分类路径：{v0}', { v0: rows.map((r) => r.path).join('；') }),
+    t('请按用户要求调整（只调整分类结构，最多 {v0} 层，不要新增书签 id）：{v1}', { v0: depth, v1: requirement }),
+    t('只输出 JSON：{"folders":[{"name":"分类","children":[]}]}，不要输出任何其他内容。'),
+  ].join('\n');
+}
+
+/** 把本地已分配的书签按路径映射到 AI 返回的新分类结构，不改动未涉及的原始分配。 */
+export function remapRowsToTaxonomy(rows: PlanRow[], nodes: TaxonomyNode[]): PlanRow[] {
+  const paths = allFolderPaths(nodes);
+  if (paths.length === 0) return rows;
+  const assigned = new Map<string, string[]>();
+  const used = new Set<string>();
+  for (const path of paths) {
+    const old = rows.find((r) => r.path === path && !used.has(r.path));
+    if (old) {
+      assigned.set(path, [...old.bookmarkIds]);
+      used.add(old.path);
+    }
+  }
+  for (const path of paths) {
+    if (assigned.has(path)) continue;
+    const leaf = path.split('/').pop();
+    const old = rows.find((r) => !used.has(r.path) && r.path.split('/').pop() === leaf);
+    if (old) {
+      assigned.set(path, [...old.bookmarkIds]);
+      used.add(old.path);
+    }
+  }
+  for (const old of rows) {
+    if (used.has(old.path) || old.bookmarkIds.length === 0) continue;
+    const oldParts = old.path.split('/');
+    let best = paths[0];
+    let bestScore = -1;
+    for (const path of paths) {
+      const parts = path.split('/');
+      let score = 0;
+      while (score < oldParts.length && score < parts.length && oldParts[score] === parts[score]) score++;
+      if (score > bestScore) {
+        bestScore = score;
+        best = path;
+      }
+    }
+    assigned.set(best, [...new Set([...(assigned.get(best) ?? []), ...old.bookmarkIds])]);
+    used.add(old.path);
+  }
+  return paths
+    .map((path) => ({ path, bookmarkIds: assigned.get(path) ?? [] }))
+    .filter((r) => r.bookmarkIds.length > 0);
+}
+
 export function allFolderPaths(nodes: TaxonomyNode[], parent = ''): string[] {
   const out: string[] = [];
   for (const n of nodes) {

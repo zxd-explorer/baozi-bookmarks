@@ -2,7 +2,7 @@
 
 ## 基本信息
 - 名称：包子书签整理
-- 版本：0.11.0
+- 版本：0.11.1
 - 分类：生产工具 / 实用工具
 - 语言：简体中文 / English / Español / 日本語
 - 联系邮箱：785454339@qq.com
@@ -28,7 +28,7 @@
 - 外观与语言：浅色 / 深色 / 跟随系统；界面支持中文、English、Español、日本語；移动端响应式适配
 
 隐私与数据：
-- 所有书签与整理数据只存在你的浏览器本机
+- 所有书签与整理数据只存在你的浏览器本机（主动开启「多设备同步」时，标签/备注/规则/智能文件夹/设置会通过浏览器账号同步，不经过开发者服务器）
 - 不收集或上传浏览记录、不上传数据、没有统计和广告（访问记录仅在获得可选 history 权限后于本机读取）
 - 只有你主动使用 AI 功能时，才会把所选书签的标题和脱敏网址发送到你自己配置的 AI 服务商
 - 失效链接扫描默认跳过内网地址与带账号密码的网址，扫描请求不带登录状态
@@ -61,7 +61,7 @@
 
 ### Basic info
 - Name: 包子书签整理 (Baozi Bookmark Organizer)
-- Version: 0.11.0
+- Version: 0.11.1
 - Category: Productivity / Utilities
 - Languages: 简体中文 / English / Español / 日本語
 - Contact: 785454339@qq.com
@@ -87,7 +87,7 @@ Main features:
 - Appearance & language: light / dark / follow system; UI in 简体中文, English, Español, 日本語; responsive on mobile
 
 Privacy & data:
-- All bookmarks and organizing data stay in your browser on your device
+- All bookmarks and organizing data stay in your browser on your device (if you enable Multi-device sync, tags/notes/rules/smart folders/settings sync via your browser account, not through a developer server)
 - No browsing history collected or uploaded, no data uploaded, no analytics or ads (visit history is read locally only after you grant the optional history permission)
 - Only when you actively use an AI feature will the titles and redacted URLs of the selected bookmarks be sent to the AI provider you configured yourself
 - Dead link scanning skips intranet addresses and URLs with credentials by default, and scan requests carry no login state
@@ -110,14 +110,14 @@ Privacy & data:
 
 ### Información básica
 - Nombre: 包子书签整理 (Baozi Bookmark Organizer)
-- Versión: 0.11.0
+- Versión: 0.11.1
 - Categoría: Productividad / Utilidades
 - Idiomas: 简体中文 / English / Español / 日本語
 - Contacto: 785454339@qq.com
 - Tiendas: Chrome Web Store / Microsoft Edge Add-ons
 
 ### Descripción breve (≤132 caracteres)
-Organizador de marcadores local: comprueba enlaces caídos, limpia duplicados, ordena carpetas y etiquetas. Los datos se quedan en tu dispositivo.
+Organizador de marcadores local: revisa enlaces caídos, limpia duplicados y ordena carpetas y etiquetas sin subir datos.
 
 ### Descripción detallada
 ¿Demasiados marcadores y nunca encuentras el que buscas? Baozi Bookmark Organizer ordena tus marcadores dispersos y todo el proceso ocurre en tu dispositivo.
@@ -136,7 +136,7 @@ Funciones principales:
 - Aspecto e idioma: claro / oscuro / seguir sistema; interfaz en 简体中文, English, Español, 日本語; adaptación responsive
 
 Privacidad y datos:
-- Todos los marcadores y datos de organización permanecen en tu navegador
+- Todos los marcadores y datos de organización permanecen en tu navegador (si activas la sincronización multidispositivo, etiquetas/notas/reglas/carpetas/settings se sincronizan mediante tu cuenta del navegador, no por un servidor del desarrollador)
 - No se recopila ni sube historial de navegación, no se suben datos, sin analítica ni anuncios (el historial de visitas solo se lee en local tras conceder el permiso opcional history)
 - Solo cuando usas activamente una función de IA se envían los títulos y URL redactadas de los marcadores seleccionados al proveedor de IA que tú configures
 - La comprobación de enlaces omite por defecto direcciones internas y URL con credenciales, y las peticiones de escaneo no llevan sesión
@@ -159,7 +159,7 @@ Privacidad y datos:
 
 ### 基本情報
 - 名称：包子书签整理（Baozi Bookmark Organizer）
-- バージョン：0.11.0
+- バージョン：0.11.1
 - カテゴリ：生産性 / ユーティリティ
 - 言語：简体中文 / English / Español / 日本語
 - 連絡先：785454339@qq.com
@@ -185,7 +185,7 @@ Privacidad y datos:
 - 外観と言語：ライト / ダーク / システムに従う。UI は 简体中文, English, Español, 日本語。モバイルにも対応
 
 プライバシーとデータ：
-- ブックマークと整理データはすべてお使いのブラウザー内に保存
+- ブックマークと整理データはすべてお使いのブラウザー内に保存（「複数端末同期」を有効にした場合、タグ/メモ/ルール/スマートフォルダー/設定はブラウザーアカウント経由で同期され、開発者のサーバーは経由しません）
 - 閲覧履歴の収集・アップロードなし、データ送信なし、解析や広告なし（閲覧履歴はオプションの history 権限を許可した後に端末内でのみ読み取り）
 - AI 機能を能動的に使ったときだけ、選択したブックマークのタイトルと伏せた URL を、ご自身が設定した AI サービスへ送信
 - リンク切れスキャンは既定でイントラネットのアドレスと認証情報付き URL を除外し、スキャン要求にログイン状態を含めません

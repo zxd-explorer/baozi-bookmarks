@@ -35,6 +35,8 @@ export function ScanPage() {
   const pushAudit = useAppStore((s) => s.pushAudit);
   const setMeta = useAppStore((s) => s.setMeta);
   const reload = useAppStore((s) => s.reload);
+  const loading = useAppStore((s) => s.loading);
+  const error = useAppStore((s) => s.error);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const undo = useAppStore((s) => s.undo);
@@ -43,8 +45,6 @@ export function ScanPage() {
   const scan = useScanStore();
   const hydrate = useScanStore((s) => s.hydrate);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [marked, setMarked] = useState<Set<string>>(new Set());
-  const [markedOps, setMarkedOps] = useState<Record<string, string>>({});
   const [expandedSites, setExpandedSites] = useState<Set<string>>(new Set());
   const [otherOpen, setOtherOpen] = useState(false);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
@@ -84,13 +84,6 @@ export function ScanPage() {
   }, [hydrate]);
 
   useEffect(() => {
-    if (scan.status === 'running') {
-      setMarked(new Set());
-      setMarkedOps({});
-    }
-  }, [scan.status]);
-
-  useEffect(() => {
     const onOffline = () => {
       if (useScanStore.getState().status === 'running') {
         useScanStore.getState().pause();
@@ -112,9 +105,14 @@ export function ScanPage() {
     return groups;
   }, [index, liveMeta]);
 
+  // 手动「其实能用」写入的 ok 没有 HTTP code，据此跨刷新/切页保留待确认标记
   const markedItems = useMemo(
-    () => index.bookmarks.filter((b) => marked.has(b.id) && liveMeta[b.urlKey]?.check?.status === 'ok'),
-    [index, marked, liveMeta],
+    () =>
+      index.bookmarks.filter((b) => {
+        const check = liveMeta[b.urlKey]?.check;
+        return check?.status === 'ok' && check.code === undefined;
+      }),
+    [index, liveMeta],
   );
 
   const needsReviewItems = useMemo(() => {
@@ -140,10 +138,14 @@ export function ScanPage() {
     requestAnimationFrame(() => {
       document.getElementById(`scan-${g}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-    const timer = window.setTimeout(() => setHighlight(null), 1400);
     setFocus(null);
-    return () => window.clearTimeout(timer);
   }, [focus, byStatus, needsReviewItems, setFocus]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = window.setTimeout(() => setHighlight(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [highlight]);
 
   const siteDown = useMemo(() => {
     const totalByHost = new Map<string, number>();
@@ -173,8 +175,9 @@ export function ScanPage() {
 
   const scanItems = async (items: FlatBookmark[]) => {
     const valid = items.filter((b) => b.urlKey);
+    const currentMeta = useAppStore.getState().meta;
     const before: Record<string, CheckStatus | undefined> = {};
-    for (const b of valid) before[b.id] = meta[b.urlKey]?.check?.status;
+    for (const b of valid) before[b.id] = currentMeta[b.urlKey]?.check?.status;
     await scan.start(
       valid.map((b) => ({ id: b.id, url: b.url })),
       config,
@@ -400,8 +403,6 @@ export function ScanPage() {
         affected: [{ before: { urlKey: b.urlKey, check: prevCheck }, after: { urlKey: b.urlKey, check: nextCheck } }],
       };
       await updateMetaEntry(b.urlKey, { check: nextCheck });
-      setMarked((prev) => new Set(prev).add(b.id));
-      setMarkedOps((prev) => ({ ...prev, [b.id]: rec.id }));
       await pushOp(rec);
       await pushAudit({ at: Date.now(), action: 'meta', count: 1, summary: t('标记为其实能用：{v0}', { v0: b.title || b.url }) });
       pushToast(t('已标记为能用，下次扫描不会再判失效'));
@@ -410,28 +411,37 @@ export function ScanPage() {
 
   const unmarkUsable = (b: FlatBookmark) => {
     void (async () => {
-      const opId = markedOps[b.id];
-      try {
-        if (opId) await undo(opId);
-      } finally {
-        setMarked((prev) => {
-          const next = new Set(prev);
-          next.delete(b.id);
-          return next;
-        });
-        setMarkedOps((prev) => {
-          const next = { ...prev };
-          delete next[b.id];
-          return next;
-        });
+      const app = useAppStore.getState();
+      const currentCheck = app.meta[b.urlKey]?.check;
+      const op = app.ops.find(
+        (o) =>
+          !o.undone &&
+          o.action === 'meta' &&
+          o.affected.some((item) => {
+            const after = item.after as { urlKey?: string; check?: { status?: string; checkedAt?: number } } | null;
+            return (
+              after?.urlKey === b.urlKey &&
+              after.check?.status === 'ok' &&
+              after.check?.checkedAt === currentCheck?.checkedAt
+            );
+          }),
+      );
+      if (!op) {
+        pushToast(t('找不到对应的标记记录，可在「备份与恢复」操作记录里撤销'));
+        return;
       }
-      pushToast(t('已取消标记，恢复为待确认'));
+      try {
+        await undo(op.id);
+        pushToast(t('已取消标记，恢复为待确认'));
+      } catch (err) {
+        pushToast(t('撤销失败：{v0}', { v0: err instanceof Error ? err.message : String(err) }));
+      }
     })();
   };
 
   const ignoreTargets = (targets: FlatBookmark[]) => {
     if (targets.length === 0) return;
-    const nextMeta = { ...meta };
+    const nextMeta = { ...useAppStore.getState().meta };
     const affected: { before: { urlKey: string; ignored: boolean }; after: { urlKey: string; ignored: boolean } }[] = [];
     for (const b of targets) {
       if (!b.urlKey) continue;
@@ -489,7 +499,11 @@ export function ScanPage() {
     tone: st === 'dead' ? 'var(--danger)' : st === 'ok' ? 'var(--ok)' : 'var(--text)',
   }));
 
-  const normalItems = byStatus.ok.filter((b) => !marked.has(b.id));
+  const isManualOk = (b: FlatBookmark): boolean => {
+    const c = liveMeta[b.urlKey]?.check;
+    return c?.status === 'ok' && c.code === undefined;
+  };
+  const normalItems = byStatus.ok.filter((b) => !isManualOk(b));
   const problemTotal =
     byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length + markedItems.length;
 
@@ -502,7 +516,7 @@ export function ScanPage() {
 
   const renderRow = (g: Group, b: FlatBookmark) => {
     const result = liveMeta[b.urlKey]?.check;
-    const confirmed = g === 'needs-review' && (marked.has(b.id) || result?.status === 'ok');
+    const confirmed = g === 'needs-review' && (isManualOk(b) || result?.status === 'ok');
     if (editing?.id === b.id) {
       return (
         <div key={b.id} className="row !items-start">
@@ -705,21 +719,21 @@ export function ScanPage() {
           icon: <Trash2 size={13} aria-hidden />,
           danger: true,
           onClick: removeSelected,
-          disabled: !!batch,
+          disabled: !!batch || scan.status === 'running',
         });
       } else if (actionId === 'recheck') {
         bulkActions.push({
           id: `${g}-recheck`,
           label: `${prefix}${t('重新检测 {v0}', { v0: sel.length })}`,
           onClick: () => void recheckSelected(g),
-          disabled: !!batch,
+          disabled: !!batch || scan.status === 'running',
         });
       } else if (actionId === 'ignore') {
         bulkActions.push({
           id: `${g}-ignore`,
           label: `${prefix}${t('忽略 {v0}', { v0: sel.length })}`,
           onClick: () => ignoreSelected(g),
-          disabled: !!batch,
+          disabled: !!batch || scan.status === 'running',
         });
       } else if (actionId === 'update') {
         bulkActions.push({
@@ -727,7 +741,7 @@ export function ScanPage() {
           label: `${prefix}${t('更新所选 {v0}', { v0: sel.length })}`,
           icon: <RefreshCw size={13} aria-hidden />,
           onClick: updateSelected,
-          disabled: !!batch,
+          disabled: !!batch || scan.status === 'running',
         });
       } else if (actionId === 'edit') {
         bulkActions.push({
@@ -785,11 +799,11 @@ export function ScanPage() {
         />
       )}
 
-      <ThreeState loading={false} error={null} empty={index.bookmarks.length === 0} emptyText={t('还没有书签可以扫描')}>
+      <ThreeState loading={loading} error={error} empty={index.bookmarks.length === 0} emptyText={t('还没有书签可以扫描')} onRetry={() => void reload()}>
         <>
           {(running || paused || scan.status === 'done') && (
             <div className="card">
-              <div className="card-body">
+              <div className="card-body" aria-live="polite">
                 <div className="mb-2 flex items-center justify-between text-xs text-[var(--text-3)]">
                   <span>
                     {paused ? t('上次的检查还没做完：') : ''}{t('已检查 {v0} / {v1}', { v0: scan.done, v1: scan.total })}

@@ -47,10 +47,14 @@ export function Duplicates() {
     requestAnimationFrame(() => {
       document.getElementById(`dup-${encodeURIComponent(focus.key)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-    const timer = window.setTimeout(() => setHighlightKey(null), 1400);
     setFocus(null);
-    return () => window.clearTimeout(timer);
   }, [focus, setFocus]);
+
+  useEffect(() => {
+    if (!highlightKey) return;
+    const timer = window.setTimeout(() => setHighlightKey(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [highlightKey]);
 
   const defaultKeep = (group: FlatBookmark[]): FlatBookmark => {
     if (keepRule === 'visits') return pickKeep(group, visits);
@@ -105,7 +109,11 @@ export function Duplicates() {
     void (async () => {
       const opIds: string[] = [];
       if (url !== b.url) {
-        const res = await updateBookmarkUrlWithRecord(b, url, { meta, verifiedOk: false, title: title !== b.title ? title : undefined });
+        const res = await updateBookmarkUrlWithRecord(b, url, {
+          meta: useAppStore.getState().meta,
+          verifiedOk: false,
+          title: title !== b.title ? title : undefined,
+        });
         await pushOp(res.updateRec);
         opIds.push(res.updateRec.id);
         if (res.metaRec) {
@@ -349,12 +357,12 @@ export function Duplicates() {
                             </div>
                           ) : (
                             <>
-                              <span className="flex items-center gap-2">
+                              <span className="flex min-w-0 flex-wrap items-center gap-2">
                                 <a
                                   href={b.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
+                                  className="min-w-0 flex-1 basis-32 truncate text-sm hover:text-[var(--accent-ink)] hover:underline"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   {b.title || b.url}

@@ -45,19 +45,40 @@ export function restoreCustomTags(current: string[] | undefined, rec: OpRecord):
   return rec.customTagsBefore;
 }
 
-export function remapFolderIds(ops: OpRecord[], idMap: Record<string, string>): OpRecord[] {
-  if (Object.keys(idMap).length === 0) return ops;
+export function remapFolderIds(
+  ops: OpRecord[],
+  folderIdMap: Record<string, string>,
+  bookmarkIdMap: Record<string, string> = {},
+): OpRecord[] {
+  if (Object.keys(folderIdMap).length === 0 && Object.keys(bookmarkIdMap).length === 0) return ops;
+  const mapBookmark = (id: string | undefined): string | undefined =>
+    id ? (bookmarkIdMap[id] ?? folderIdMap[id] ?? id) : id;
+  const mapFolder = (id: string | undefined): string | undefined =>
+    id ? (folderIdMap[id] ?? id) : id;
   const mapValue = (value: unknown): unknown => {
     if (!value || typeof value !== 'object') return value;
     const obj = value as Record<string, unknown>;
-    if (typeof obj.parentId !== 'string' || !idMap[obj.parentId]) return value;
-    return { ...obj, parentId: idMap[obj.parentId] };
+    let out = obj;
+    if (typeof obj.parentId === 'string' && folderIdMap[obj.parentId]) {
+      out = { ...out, parentId: folderIdMap[obj.parentId] };
+    }
+    if (typeof obj.folderId === 'string' && folderIdMap[obj.folderId]) {
+      out = { ...out, folderId: folderIdMap[obj.folderId] };
+    }
+    if (typeof obj.bookmarkId === 'string' && bookmarkIdMap[obj.bookmarkId]) {
+      out = { ...out, bookmarkId: bookmarkIdMap[obj.bookmarkId] };
+    }
+    return out;
   };
   return ops.map((op) => ({
     ...op,
     affected: op.affected.map((item) => ({
       ...item,
-      parentId: typeof item.parentId === 'string' && idMap[item.parentId] ? idMap[item.parentId] : item.parentId,
+      ...(item.bookmarkId !== undefined
+        ? { bookmarkId: mapBookmark(item.bookmarkId) }
+        : {}),
+      ...(item.folderId !== undefined ? { folderId: mapFolder(item.folderId) } : {}),
+      ...(item.parentId !== undefined ? { parentId: mapFolder(item.parentId) } : {}),
       before: mapValue(item.before),
       after: mapValue(item.after),
     })),

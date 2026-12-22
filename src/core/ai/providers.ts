@@ -1,7 +1,5 @@
 import { t } from '../i18n';
-import type { MetaEntry } from '../types';
-import { isIntranet } from '../url';
-import { mergeTags } from '../tags';
+import { hasCredentials, isIntranet, parseHttpUrl } from '../url';
 
 export type ReasoningEffort = 'low' | 'medium' | 'high';
 
@@ -55,19 +53,29 @@ export function redactUrl(url: string): string {
 }
 
 export function aiSafeUrl(url: string, privacy: boolean): string | null {
-  if (isIntranet(url)) return null;
+  // 内网地址与带账号密码的 URL 永不发送给 AI（不依赖隐私开关）
+  if (isIntranet(url) || hasCredentials(url)) return null;
   return privacy ? redactUrl(url) : url;
 }
 
 export function aiEligible<T extends { url: string }>(items: T[]): T[] {
-  return items.filter((it) => !isIntranet(it.url));
+  return items.filter((it) => !isIntranet(it.url) && !hasCredentials(it.url));
 }
 
 function formatItems(items: { url: string; title: string }[], privacy: boolean): string {
   return items
-    .filter((it) => !isIntranet(it.url))
+    .filter((it) => !isIntranet(it.url) && !hasCredentials(it.url))
     .map((it, i) => `${i + 1}. ${it.title} | ${aiSafeUrl(it.url, privacy) ?? ''}`)
     .join('\n');
+}
+
+/** 自定义 AI 接口只允许 HTTPS；本地回环地址允许 HTTP，避免 API Key 明文传输。 */
+export function isAllowedAiBaseUrl(raw: string): boolean {
+  const u = parseHttpUrl(raw);
+  if (!u) return false;
+  if (u.protocol === 'https:') return true;
+  const host = u.hostname.toLowerCase().replace(/\.+$/, '');
+  return u.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1');
 }
 
 export function extractJson(text: string, open: string, close: string): string | null {
@@ -95,19 +103,22 @@ export function parseTagResponse(text: string): Record<number, string[]> {
   const raw = extractJson(text, '[', ']');
   if (!raw) return {};
   try {
-    const parsed = JSON.parse(raw) as { index?: number; tags?: unknown }[];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return {};
     const out: Record<number, string[]> = {};
     for (const item of parsed) {
-      if (typeof item.index !== 'number' || !Array.isArray(item.tags)) continue;
+      if (!item || typeof item !== 'object') continue;
+      const row = item as { index?: number; tags?: unknown };
+      if (typeof row.index !== 'number' || !Array.isArray(row.tags)) continue;
       const tags = [
         ...new Set(
-          item.tags
+          row.tags
             .filter((t): t is string => typeof t === 'string')
             .map((t) => t.trim())
             .filter(Boolean),
         ),
       ].slice(0, 5);
-      if (tags.length > 0) out[item.index] = tags;
+      if (tags.length > 0) out[row.index] = tags;
     }
     return out;
   } catch {
@@ -129,12 +140,15 @@ export function parseRenameResponse(text: string): Record<number, string> {
   const raw = extractJson(text, '[', ']');
   if (!raw) return {};
   try {
-    const parsed = JSON.parse(raw) as { index?: number; title?: unknown }[];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return {};
     const out: Record<number, string> = {};
     for (const item of parsed) {
-      if (typeof item.index !== 'number' || typeof item.title !== 'string') continue;
-      const title = item.title.trim();
-      if (title) out[item.index] = title.slice(0, 80);
+      if (!item || typeof item !== 'object') continue;
+      const row = item as { index?: number; title?: unknown };
+      if (typeof row.index !== 'number' || typeof row.title !== 'string') continue;
+      const title = row.title.trim();
+      if (title) out[row.index] = title.slice(0, 80);
     }
     return out;
   } catch {
@@ -167,14 +181,22 @@ export function parseNlCommand(text: string): NlCommand | null {
   try {
     const obj = JSON.parse(raw) as Partial<NlCommand>;
     if (obj.action !== 'move' && obj.action !== 'tag' && obj.action !== 'delete') return null;
-    if (!obj.filter || typeof obj.filter !== 'object') return null;
-    if (obj.action === 'move' && (!obj.to || typeof obj.to !== 'string')) return null;
-    if (obj.action === 'tag' && (!obj.tag || typeof obj.tag !== 'string')) return null;
+    if (!obj.filter || typeof obj.filter !== 'object' || Array.isArray(obj.filter)) return null;
+    if (obj.action === 'move' && (typeof obj.to !== 'string' || !obj.to.trim())) return null;
+    if (obj.action === 'tag' && (typeof obj.tag !== 'string' || !obj.tag.trim())) return null;
+    const rawFilter = obj.filter as Record<string, unknown>;
+    const filter: NlCommand['filter'] = {};
+    for (const key of ['site', 'folder', 'tag', 'text'] as const) {
+      const v = rawFilter[key];
+      if (typeof v === 'string' && v.trim()) filter[key] = v.trim();
+    }
+    const state = rawFilter.is;
+    if (state === 'dead' || state === 'dup' || state === 'untagged') filter.is = state;
     return {
       action: obj.action,
-      filter: obj.filter,
-      to: obj.to,
-      tag: obj.tag,
+      filter,
+      ...(typeof obj.to === 'string' ? { to: obj.to.trim() } : {}),
+      ...(typeof obj.tag === 'string' ? { tag: obj.tag.trim() } : {}),
     };
   } catch {
     return null;
@@ -260,6 +282,9 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
   if (!baseUrl) throw new Error(t('请填写 Base URL'));
   if (!apiKey) throw new Error(t('请填写 API Key'));
   if (!model) throw new Error(t('请填写模型名'));
+  if (!isAllowedAiBaseUrl(baseUrl)) {
+    throw new Error(t('接口地址必须使用 https://（本机 localhost 可用 http://）'));
+  }
   const base = baseUrl.replace(/\/+$/, '');
   const { signal: requestSignal, cleanup } = chatSignal(AI_TIMEOUT_MS, signal);
   const post = (effort?: string) =>
@@ -359,11 +384,4 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
   } finally {
     cleanup();
   }
-}
-
-
-
-export function applyTags(meta: Record<string, MetaEntry>, urlKey: string, tags: string[]): Record<string, MetaEntry> {
-  const entry = meta[urlKey] ?? {};
-  return { ...meta, [urlKey]: { ...entry, tags: mergeTags(entry.tags, tags) } };
 }

@@ -18,7 +18,11 @@ export function Dialog({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      el.showModal();
+      const body = el.querySelector<HTMLElement>('.dialog-body');
+      if (body) body.scrollTop = 0;
+    }
     if (!open && el.open) el.close();
   }, [open]);
 

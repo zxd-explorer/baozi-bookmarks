@@ -21,8 +21,12 @@ export async function ensureAiReady(settings: Settings, notify?: (message: strin
 }
 
 export async function hasHostPermission(): Promise<boolean> {
-  if (typeof chrome === 'undefined' || !chrome.permissions) return false;
-  return chrome.permissions.contains({ origins: ['<all_urls>'] });
+  if (typeof chrome === 'undefined' || !chrome.permissions?.contains) return false;
+  try {
+    return await chrome.permissions.contains({ origins: ['<all_urls>'] });
+  } catch {
+    return false;
+  }
 }
 
 /** 扫描权限：host（必须）+ optional webRequest（用于捕获真实跳转链，拒绝不影响扫描）。 */
@@ -46,11 +50,19 @@ export async function requestScanPermissions(): Promise<{ host: boolean; redirec
 }
 
 export async function requestHostPermission(): Promise<boolean> {
-  if (typeof chrome === 'undefined' || !chrome.permissions) return true;
-  return chrome.permissions.request({ origins: ['<all_urls>'] });
+  if (typeof chrome === 'undefined' || !chrome.permissions?.request) return true;
+  try {
+    return await chrome.permissions.request({ origins: ['<all_urls>'] });
+  } catch {
+    return false;
+  }
 }
 
 export async function requestHistoryPermission(): Promise<boolean> {
-  if (typeof chrome === 'undefined' || !chrome.permissions) return true;
-  return chrome.permissions.request({ permissions: ['history'] });
+  if (typeof chrome === 'undefined' || !chrome.permissions?.request) return true;
+  try {
+    return await chrome.permissions.request({ permissions: ['history'] });
+  } catch {
+    return false;
+  }
 }

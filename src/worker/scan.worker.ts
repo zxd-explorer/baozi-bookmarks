@@ -36,31 +36,61 @@ async function checkOne(url: string, cfg: ScanConfig): Promise<CheckResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), cfg.timeout);
   try {
-    const res = await fetch(url, {
-      method: 'GET',
-      credentials: 'omit',
-      redirect: cfg.followRedirects ? 'follow' : 'manual',
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    res.body?.cancel().catch(() => {});
-    const status = classifyHttp(res.status);
     const original = normalizeUrl(url) ?? url;
-
-    if (!cfg.followRedirects && res.type === 'opaqueredirect') {
-      return { status: 'redirected', checkedAt: Date.now(), reasonCode: 'unknown' };
-    }
-    const finalUrl = res.url ? normalizeUrl(res.url) ?? res.url : undefined;
-    if (status === 'ok' && finalUrl && finalUrl !== original) {
-      if (pathOf(original) !== '/' && pathOf(finalUrl) === '/') {
-        return { status: 'needs-review', code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: 'homepage' };
+    let current = url;
+    let redirects = 0;
+    for (;;) {
+      const res = await fetch(current, {
+        method: 'GET',
+        credentials: 'omit',
+        redirect: 'manual',
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      const isRedirect = res.status === 301 || res.status === 302 || res.status === 303 || res.status === 307 || res.status === 308;
+      if (isRedirect || res.type === 'opaqueredirect' || res.status === 0) {
+        const location = res.headers.get('location');
+        res.body?.cancel().catch(() => {});
+        if (!location) {
+          if (!cfg.followRedirects) return { status: 'redirected', checkedAt: Date.now(), reasonCode: 'unknown' };
+          // 读不到跳转目标时不盲目跟随，避免绕过内网/凭据过滤
+          return { status: 'needs-review', checkedAt: Date.now(), reasonCode: 'unknown' };
+        }
+        let next: string;
+        try {
+          next = new URL(location, current).toString();
+        } catch {
+          return { status: 'needs-review', checkedAt: Date.now(), reasonCode: 'unknown' };
+        }
+        if (!cfg.followRedirects) {
+          const finalUrl = normalizeUrl(next) ?? next;
+          return { status: 'redirected', code: res.status || undefined, finalUrl, checkedAt: Date.now(), reasonCode: 'unknown' };
+        }
+        if (!cfg.checkIntranet && isIntranet(next)) {
+          return { status: 'skipped', checkedAt: Date.now(), reasonCode: 'intranet' };
+        }
+        if (hasCredentials(next)) {
+          return { status: 'skipped', checkedAt: Date.now(), reasonCode: 'credentials' };
+        }
+        redirects++;
+        if (redirects > 10) return { status: 'needs-review', checkedAt: Date.now(), reasonCode: 'loop' };
+        current = next;
+        continue;
       }
-      if (url.startsWith('https://') && finalUrl.startsWith('http://')) {
-        return { status: 'needs-review', code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: 'insecure' };
+      res.body?.cancel().catch(() => {});
+      const status = classifyHttp(res.status);
+      const finalUrl = normalizeUrl(current) ?? current;
+      if (status === 'ok' && finalUrl !== original) {
+        if (pathOf(original) !== '/' && pathOf(finalUrl) === '/') {
+          return { status: 'needs-review', code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: 'homepage' };
+        }
+        if (url.startsWith('https://') && current.startsWith('http://')) {
+          return { status: 'needs-review', code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: 'insecure' };
+        }
+        return { status: 'redirected', code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: 'unknown' };
       }
-      return { status: 'redirected', code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: 'unknown' };
+      return { status, code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: reasonForHttp(res.status) };
     }
-    return { status, code: res.status, finalUrl, checkedAt: Date.now(), reasonCode: reasonForHttp(res.status) };
   } catch (err) {
     const e = err as { name?: string; message?: string };
     return {

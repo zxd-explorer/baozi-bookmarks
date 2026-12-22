@@ -83,7 +83,7 @@ export function SmartFolders() {
   const batchTagApply = async (folderId: string, targets: typeof index.bookmarks) => {
     const value = (batchTag[folderId] ?? '').trim();
     if (!value || targets.length === 0) return;
-    const res = await tagBookmarksWithRecord(targets, meta, value);
+    const res = await tagBookmarksWithRecord(targets, useAppStore.getState().meta, value);
     await setMeta(res.meta);
     await pushOp(res.record);
     await pushAudit({ at: Date.now(), action: 'tag', count: res.record.affected.length, summary: res.record.summary });
@@ -206,6 +206,7 @@ export function SmartFolders() {
                       {t('移动全部')}</button>
                     <input
                       className="input max-w-32"
+                      aria-label={t('标签名')}
                       placeholder={t('标签名')}
                       value={batchTag[folder.id] ?? ''}
                       onChange={(e) => setBatchTag({ ...batchTag, [folder.id]: e.target.value })}

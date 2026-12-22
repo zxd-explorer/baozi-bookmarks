@@ -3,20 +3,19 @@ import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { useScanStore } from '../store/scan';
 import { STORAGE_KEYS, clearAllStored, setStored } from '../../core/storage';
-import { DEFAULT_SETTINGS } from '../../core/types';
+import { mergeSettings } from '../store/app';
 import { newOpId } from '../../core/undo';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { THEMES } from '../lib/theme';
 import { t, type LangPref } from '../../core/i18n';
-import type { MetaMap } from '../../core/types';
 import { parseExcludedHosts } from '../../core/scan-select';
 
 export function SettingsPage() {
   const settings = useAppStore((s) => s.settings);
-  const setSettings = useAppStore((s) => s.setSettings);
   const meta = useAppStore((s) => s.meta);
-  const setMeta = useAppStore((s) => s.setMeta);
+  const updateMetaEntry = useAppStore((s) => s.updateMetaEntry);
+  const syncFailed = useAppStore((s) => s.syncFailed);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const pushOp = useAppStore((s) => s.pushOp);
@@ -38,7 +37,7 @@ export function SettingsPage() {
       await useScanStore.getState().cancel();
       await clearAllStored();
       useAppStore.setState({
-        settings: DEFAULT_SETTINGS,
+        settings: mergeSettings(undefined),
         meta: {},
         ops: [],
         audit: [],
@@ -59,14 +58,19 @@ export function SettingsPage() {
   };
 
   const patch = (next: Partial<typeof settings>) => {
-    const current = useAppStore.getState().settings;
-    void setSettings({
-      ai: { ...current.ai, ...(next.ai ?? {}) },
-      scan: { ...current.scan, ...(next.scan ?? {}) },
-      ui: { ...current.ui, ...(next.ui ?? {}) },
-      sync: next.sync ?? current.sync,
-      customTags: next.customTags ?? current.customTags,
-    }).then(() => setSavedAt(Date.now()));
+    void useAppStore
+      .getState()
+      .updateSettings((current) => ({
+        ai: { ...current.ai, ...(next.ai ?? {}) },
+        scan: { ...current.scan, ...(next.scan ?? {}) },
+        ui: { ...current.ui, ...(next.ui ?? {}) },
+        sync: next.sync ?? current.sync,
+        customTags: next.customTags ?? current.customTags,
+      }))
+      .then((ok) => {
+        if (ok) setSavedAt(Date.now());
+        else pushToast(t('保存设置失败：本地存储不可用'));
+      });
   };
 
   return (
@@ -230,6 +234,11 @@ export function SettingsPage() {
               />
               <span>{t('通过浏览器账号同步标签、规则与智能文件夹')}</span>
             </label>
+            {settings.sync && syncFailed && (
+              <p className="text-xs leading-5" style={{ color: 'var(--danger)' }} role="alert">
+                {t('同步写入失败：数据可能超过浏览器同步存储配额，本地已保存。')}
+              </p>
+            )}
           </div>
         </Section>
 
@@ -248,7 +257,6 @@ export function SettingsPage() {
                       onClick={() => {
                         const prev = meta[key] ?? {};
                         if (!prev.ignored) return;
-                        const next: MetaMap = { ...meta, [key]: { ...prev, ignored: false } };
                         const rec = {
                           id: newOpId(),
                           at: Date.now(),
@@ -257,7 +265,7 @@ export function SettingsPage() {
                           affected: [{ before: { urlKey: key, ignored: true }, after: { urlKey: key, ignored: false } }],
                         };
                         void (async () => {
-                          await setMeta(next);
+                          await updateMetaEntry(key, { ignored: false });
                           await pushOp(rec);
                           await pushAudit({ at: Date.now(), action: 'ignore', count: 1, summary: rec.summary });
                           pushToast(t('取消忽略'), { label: t('撤销'), run: () => void undo(rec.id) });

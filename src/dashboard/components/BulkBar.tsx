@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { t } from '../../core/i18n';
 
 export interface BulkAction {
@@ -21,9 +21,33 @@ export function BulkBar({
   onClear: () => void;
   extra?: ReactNode;
 }) {
-  if (count <= 0) return null;
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = count > 0;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!visible || !ref.current) {
+      root.style.removeProperty('--bulkbar-h');
+      return;
+    }
+    const el = ref.current;
+    const update = () => {
+      root.style.setProperty('--bulkbar-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    };
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', update);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', update);
+      root.style.removeProperty('--bulkbar-h');
+    };
+  }, [visible, actions.length]);
+
+  if (!visible) return null;
   return (
-    <div className="card card-sub sticky bottom-0 z-20" role="region" aria-label={t('批量操作')}>
+    <div ref={ref} className="card card-sub bulk-bar" role="region" aria-label={t('批量操作')}>
       <div className="card-body flex flex-wrap items-center gap-2 !py-3">
         <span className="shrink-0 text-sm font-medium">{t('已选 {v0} 条', { v0: count })}</span>
         {extra}

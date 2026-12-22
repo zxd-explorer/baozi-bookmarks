@@ -82,7 +82,9 @@ export function LauncherPage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches) {
+      inputRef.current?.focus();
+    }
   }, []);
 
   const results = useMemo(() => {

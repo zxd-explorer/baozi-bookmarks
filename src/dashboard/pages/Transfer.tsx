@@ -3,8 +3,8 @@ import { useMemo, useRef, useState } from 'react';
 import { Download, FileUp, History, Pencil, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
-import { exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml, type ParsedNode } from '../../core/importexport';
-import { urlKey } from '../../core/url';
+import { checksum, exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml, type ParsedNode } from '../../core/importexport';
+import { parseHttpUrl, urlKey } from '../../core/url';
 import { buildMarkdownReport } from '../../core/report';
 import { buildAiContextJson, buildAiContextMarkdown } from '../../core/ai-context';
 import { newOpId, type OpRecord } from '../../core/undo';
@@ -20,12 +20,14 @@ import { PageHeader } from '../components/PageHeader';
 import { Section, Steps } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
 import { EmptyState } from '../components/EmptyState';
+import { ThreeState } from '../components/ThreeState';
 import type { Snapshot } from '../../core/types';
 
 export function Transfer() {
   const index = useAppStore((s) => s.index);
-  const tree = useAppStore((s) => s.tree);
   const meta = useAppStore((s) => s.meta);
+  const loading = useAppStore((s) => s.loading);
+  const error = useAppStore((s) => s.error);
   const ops = useAppStore((s) => s.ops);
   const snapshots = useAppStore((s) => s.snapshots);
   const setSnapshots = useAppStore((s) => s.setSnapshots);
@@ -70,9 +72,10 @@ export function Transfer() {
         void (async () => {
           setBusy(true);
           try {
-            const current = snapshotFromIndex(index, meta, tree, '恢复前自动备份', ['恢复前自动备份']);
+            const app = useAppStore.getState();
+            const current = snapshotFromIndex(app.index, app.meta, app.tree, '恢复前自动备份', ['恢复前自动备份']);
             await setSnapshots(addSnapshot(useAppStore.getState().snapshots, current));
-            const nextMeta = await restoreSnapshot(snap, meta);
+            const nextMeta = await restoreSnapshot(snap, useAppStore.getState().meta);
             await setMeta(nextMeta);
             await reload();
             await pushAudit({
@@ -82,6 +85,13 @@ export function Transfer() {
               summary: t('从恢复点恢复（{v0}）', { v0: new Date(snap.createdAt).toLocaleString(localeTag()) }),
             });
             pushToast(t('已从恢复点恢复'));
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            pushToast(
+              message === 'snapshot-root-mismatch'
+                ? t('恢复点根目录与当前浏览器不匹配，无法恢复')
+                : t('恢复失败：{v0}', { v0: message }),
+            );
           } finally {
             setBusy(false);
           }
@@ -154,7 +164,14 @@ export function Transfer() {
 
   const onHtmlFile = async (file: File) => {
     const html = await file.text();
-    const nodes = parseBookmarksHtml(html);
+    const rawNodes = parseBookmarksHtml(html);
+    const cleanNodes = (list: ParsedNode[]): ParsedNode[] =>
+      list.flatMap((node) => {
+        if (node.url) return parseHttpUrl(node.url) ? [node] : [];
+        const children = cleanNodes(node.children ?? []);
+        return children.length > 0 ? [{ ...node, children }] : [];
+      });
+    const nodes = cleanNodes(rawNodes);
     if (nodes.length === 0) {
       pushToast(t('这个文件里没有书签'));
       return;
@@ -202,73 +219,178 @@ export function Transfer() {
           affected.push({ folderId: rootFolder, before: { parentId: barId, title: rootName, isFolder: true }, after: null });
         }
         let importedBookmarks = 0;
+        let failed = 0;
         let doneCount = 0;
         let lastReport = 0;
         setImportProgress({ done: 0, total: planned.length });
         for (const item of planned) {
-          let parentId = rootFolder;
-          for (let i = 0; i < item.folders.length; i++) {
-            const key = JSON.stringify(item.folders.slice(0, i + 1));
-            let folderId = folderIds.get(key);
-            if (!folderId) {
-              const createdParentId = parentId;
-              folderId = await createFolder(createdParentId, item.folders[i]);
-              folderIds.set(key, folderId);
-              affected.push({
-                folderId,
-                before: { parentId: createdParentId, title: item.folders[i], isFolder: true },
-                after: null,
-              });
+          try {
+            let parentId = rootFolder;
+            for (let i = 0; i < item.folders.length; i++) {
+              const key = JSON.stringify(item.folders.slice(0, i + 1));
+              let folderId = folderIds.get(key);
+              if (!folderId) {
+                const existing = await findChildFolder(parentId, item.folders[i]);
+                if (existing) {
+                  folderId = existing;
+                } else {
+                  const createdParentId = parentId;
+                  folderId = await createFolder(createdParentId, item.folders[i]);
+                  affected.push({
+                    folderId,
+                    before: { parentId: createdParentId, title: item.folders[i], isFolder: true },
+                    after: null,
+                  });
+                }
+                folderIds.set(key, folderId);
+              }
+              parentId = folderId;
             }
-            parentId = folderId;
+            const id = await createBookmark(parentId, item.title, item.url);
+            importedBookmarks++;
+            affected.push({ bookmarkId: id, before: null, after: { url: item.url, title: item.title } });
+          } catch {
+            failed++;
           }
-          const id = await createBookmark(parentId, item.title, item.url);
-          importedBookmarks++;
           doneCount++;
           const now = Date.now();
           if (doneCount === planned.length || now - lastReport >= 100) {
             lastReport = now;
             setImportProgress({ done: doneCount, total: planned.length });
           }
-          affected.push({ bookmarkId: id, before: null, after: { url: item.url, title: item.title } });
         }
-        const rec = {
-          id: newOpId(),
-          at: Date.now(),
-          action: 'import' as const,
-          summary: t('导入 {v0} 个书签', { v0: importedBookmarks }),
-          affected,
-        };
-        await pushOp(rec);
-        await pushAudit({ at: Date.now(), action: 'import', count: importedBookmarks, summary: rec.summary });
+        if (affected.length > 0) {
+          const rec = {
+            id: newOpId(),
+            at: Date.now(),
+            action: 'import' as const,
+            summary: t('导入 {v0} 个书签', { v0: importedBookmarks }),
+            affected,
+          };
+          await pushOp(rec);
+          await pushAudit({ at: Date.now(), action: 'import', count: importedBookmarks, summary: rec.summary });
+        }
         await reload();
         setParsed(null);
         setSource(null);
         setImportProgress(null);
-        pushToast(t('已导入 {v0} 个书签', { v0: importedBookmarks }), undefined, t('已自动创建恢复点，可在「备份与恢复」还原'));
+        pushToast(
+          failed > 0
+            ? t('已导入 {v0} 个书签，{v1} 个失败', { v0: importedBookmarks, v1: failed })
+            : t('已导入 {v0} 个书签', { v0: importedBookmarks }),
+          undefined,
+          t('已自动创建恢复点，可在「备份与恢复」还原'),
+        );
       })();
     });
   };
 
   const doImportJson = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as { meta?: Record<string, { tags?: string[]; note?: string }> };
-      if (!data.meta) {
+      const raw = JSON.parse(await file.text()) as Record<string, unknown>;
+      if (!raw.meta || typeof raw.meta !== 'object' || Array.isArray(raw.meta)) {
         pushToast(t('JSON 里没有标签数据'));
         return;
       }
-      const merged = { ...meta };
-      for (const [key, entry] of Object.entries(data.meta)) {
-        merged[key] = {
-          ...(merged[key] ?? {}),
-          ...entry,
-          tags: [...new Set([...(merged[key]?.tags ?? []), ...(entry.tags ?? [])])],
-        };
+      if (raw.version !== undefined && raw.version !== 2) throw new Error('unsupported version');
+      if (typeof raw.checksum === 'string') {
+        const body = JSON.stringify({
+          version: raw.version,
+          exportedAt: raw.exportedAt,
+          bookmarks: raw.bookmarks,
+          meta: raw.meta,
+        });
+        if (checksum(body) !== raw.checksum) throw new Error('checksum mismatch');
       }
-      await useAppStore.getState().setMeta(merged);
-      pushToast(t('已合并标签和备注'));
-    } catch {
-      pushToast(t('JSON 解析失败'));
+      const imported: Record<string, { tags: string[]; note?: string; alias?: string }> = Object.create(null);
+      for (const [key, rawEntry] of Object.entries(raw.meta as Record<string, unknown>)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
+        const entry = rawEntry as Record<string, unknown>;
+        const tags = Array.isArray(entry.tags)
+          ? [
+              ...new Set(
+                entry.tags
+                  .filter((tag): tag is string => typeof tag === 'string')
+                  .map((tag) => tag.trim())
+                  .filter(Boolean),
+              ),
+            ]
+          : [];
+        const note = typeof entry.note === 'string' ? entry.note : undefined;
+        const alias = typeof entry.alias === 'string' ? entry.alias : undefined;
+        if (tags.length === 0 && !note && !alias) continue;
+        imported[key] = { tags, note, alias };
+      }
+      const previewKeys = Object.keys(imported).slice(0, 3);
+      if (previewKeys.length === 0) {
+        pushToast(t('JSON 里没有可合并的标签或备注'));
+        return;
+      }
+      askConfirm(
+        t('合并 JSON 里的标签/备注？不会覆盖本地的检查结果、忽略标记与访问记录。执行前自动创建恢复点。'),
+        () => {
+          void (async () => {
+            await snapshotBeforeChange('导入 JSON 前');
+            const affected: {
+              bookmarkId?: string;
+              before: { urlKey: string; tags: string[]; note: string | null; alias: string | null };
+              after: { urlKey: string; tags: string[]; note: string | null; alias: string | null };
+            }[] = [];
+            await useAppStore.getState().updateMeta((prev) => {
+              const next = { ...prev };
+              for (const [key, entry] of Object.entries(imported)) {
+                const beforeEntry = next[key] ?? {};
+                const beforeTags = beforeEntry.tags ?? [];
+                const afterTags = [...new Set([...beforeTags, ...entry.tags])];
+                const afterNote = beforeEntry.note ?? entry.note;
+                const afterAlias = beforeEntry.alias ?? entry.alias;
+                const beforeNote = beforeEntry.note ?? null;
+                const beforeAlias = beforeEntry.alias ?? null;
+                if (
+                  JSON.stringify(beforeTags) === JSON.stringify(afterTags) &&
+                  beforeNote === (afterNote ?? null) &&
+                  beforeAlias === (afterAlias ?? null)
+                ) {
+                  continue;
+                }
+                next[key] = {
+                  ...beforeEntry,
+                  tags: afterTags,
+                  ...(afterNote ? { note: afterNote } : {}),
+                  ...(afterAlias ? { alias: afterAlias } : {}),
+                };
+                affected.push({
+                  before: { urlKey: key, tags: beforeTags, note: beforeNote, alias: beforeAlias },
+                  after: { urlKey: key, tags: afterTags, note: afterNote ?? null, alias: afterAlias ?? null },
+                });
+              }
+              return affected.length > 0 ? next : prev;
+            });
+            if (affected.length === 0) {
+              pushToast(t('没有新的标签或备注需要合并'));
+              return;
+            }
+            const rec = {
+              id: newOpId(),
+              at: Date.now(),
+              action: 'tag' as const,
+              summary: t('合并 JSON 标签/备注 {v0} 条', { v0: affected.length }),
+              affected,
+            };
+            await pushOp(rec);
+            await pushAudit({ at: Date.now(), action: 'tag', count: affected.length, summary: rec.summary });
+            pushToast(t('已合并标签和备注'), { label: t('撤销'), run: () => void undo(rec.id) });
+          })();
+        },
+        false,
+        {
+          bullets: [t('只合并标签（并集）与被保留的备注/别名'), t('本地检查结果、忽略标记、访问记录保持不变')],
+          sample: previewKeys,
+        },
+      );
+    } catch (err) {
+      pushToast(t('JSON 解析或校验失败：{v0}', { v0: err instanceof Error ? err.message : String(err) }));
     }
   };
 
@@ -294,6 +416,7 @@ export function Transfer() {
           {t('创建恢复点')}</button>
       </PageHeader>
 
+      <ThreeState loading={loading} error={error} empty={false} onRetry={() => void useAppStore.getState().load()}>
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Section title={t('从备份文件导入书签')}>
           <div className="flex flex-col gap-3">
@@ -382,56 +505,56 @@ export function Transfer() {
         </Section>
 
         <Section title={t('导出前差异预览')}>
-          <div className="grid grid-cols-3 gap-1.5 text-xs">
-            <span className="panel px-2 py-1.5">{t('当前书签 {v0} 条', { v0: diff.currentBookmarks })}</span>
-            <span className="panel px-2 py-1.5">{t('已删 {v0} 条', { v0: diff.deleted })}</span>
-            <span className="panel px-2 py-1.5">{t('移动 {v0} 条', { v0: diff.moved })}</span>
-            <span className="panel px-2 py-1.5">{t('改名 {v0} 条', { v0: diff.updated })}</span>
-            <span className="panel px-2 py-1.5">{t('打标签 {v0} 条', { v0: diff.tagged })}</span>
-            <span className="panel px-2 py-1.5">{t('重复 {v0} 条', { v0: diff.dupExtras })}</span>
-            <span className="panel px-2 py-1.5">{t('空文件夹 {v0} 个', { v0: diff.emptyFolderCount })}</span>
-            <span className="panel px-2 py-1.5">{t('失效 {v0} 条', { v0: diff.broken })}</span>
-            <span className="panel px-2 py-1.5">{t('导入 {v0} 条', { v0: diff.imports })}</span>
+          <div className="grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-3">
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('当前书签 {v0} 条', { v0: diff.currentBookmarks })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('已删 {v0} 条', { v0: diff.deleted })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('移动 {v0} 条', { v0: diff.moved })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('改名 {v0} 条', { v0: diff.updated })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('打标签 {v0} 条', { v0: diff.tagged })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('重复 {v0} 条', { v0: diff.dupExtras })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('空文件夹 {v0} 个', { v0: diff.emptyFolderCount })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('失效 {v0} 条', { v0: diff.broken })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('导入 {v0} 条', { v0: diff.imports })}</span>
           </div>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 min-w-0">
             <button
               type="button"
-              className="btn btn-sm btn-primary justify-start"
+              className="btn btn-sm btn-primary btn-wrap justify-start"
               onClick={() => downloadText(t('包子书签.html'), serializeBookmarksHtml(index), 'text/html')}
             >
               <Download size={13} aria-hidden />
               {t('导出书签备份（可导入浏览器）')}</button>
             <button
               type="button"
-              className="btn btn-sm justify-start"
+              className="btn btn-sm btn-wrap justify-start"
               onClick={() => downloadText(t('包子书签变更清单.md'), buildChangeListMarkdown(changes, index, meta), 'text/markdown')}
             >
               <Download size={13} aria-hidden />
               {t('导出整理记录')}</button>
             <button
               type="button"
-              className="btn btn-sm justify-start"
+              className="btn btn-sm btn-wrap justify-start"
               onClick={() => downloadText(t('包子书签.json'), exportJson(index, meta), 'application/json')}
             >
               <Download size={13} aria-hidden />
               {t('导出带标签的备份（.json）')}</button>
             <button
               type="button"
-              className="btn btn-sm justify-start"
+              className="btn btn-sm btn-wrap justify-start"
               onClick={() => downloadText(t('包子书签报告.md'), buildMarkdownReport({ index, meta }), 'text/markdown')}
             >
               <Download size={13} aria-hidden />
               {t('导出整理报告')}</button>
             <button
               type="button"
-              className="btn btn-sm justify-start"
+              className="btn btn-sm btn-wrap justify-start"
               onClick={() => downloadText(t('包子书签AI上下文包.md'), buildAiContextMarkdown(index, meta), 'text/markdown')}
             >
               <Download size={13} aria-hidden />
               {t('导出 AI 上下文包（.md）')}</button>
             <button
               type="button"
-              className="btn btn-sm justify-start"
+              className="btn btn-sm btn-wrap justify-start"
               onClick={() => downloadText(t('包子书签AI上下文包.json'), buildAiContextJson(index, meta), 'application/json')}
             >
               <Download size={13} aria-hidden />
@@ -454,7 +577,7 @@ export function Transfer() {
                   {renaming?.id === s.id ? (
                     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                       <input
-                        className="input !min-h-7 !w-52 text-xs"
+                        className="input !min-h-7 !w-40 max-w-full text-xs"
                         value={renaming.summary}
                         autoFocus
                         aria-label={t('恢复点名称')}
@@ -486,7 +609,8 @@ export function Transfer() {
                       )}
                     </span>
                   )}
-                  <span className="flex shrink-0 gap-1">
+                  {renaming?.id !== s.id && (
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
                     <button
                       type="button"
                       className="icon-btn"
@@ -512,6 +636,7 @@ export function Transfer() {
                       <Trash2 size={14} strokeWidth={1.75} aria-hidden />
                     </button>
                   </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -554,6 +679,7 @@ export function Transfer() {
           </div>
         </details>
       </Section>
+      </ThreeState>
     </div>
   );
 }

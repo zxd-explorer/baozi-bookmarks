@@ -82,3 +82,37 @@ describe('url update clears stale check', () => {
     expect(undone.meta['example.com/x']?.check?.status).toBe('dead');
   });
 });
+
+describe('tag undo ordering', () => {
+  it('replays duplicate urlKey affected entries in reverse to original state', async () => {
+    const op: OpRecord = {
+      id: 'op-tag',
+      at: 1,
+      action: 'tag',
+      summary: 'tag',
+      affected: [
+        { before: { urlKey: 'a.example', tags: [] }, after: { urlKey: 'a.example', tags: ['A'] } },
+        { before: { urlKey: 'a.example', tags: ['A'] }, after: { urlKey: 'a.example', tags: ['A', 'B'] } },
+      ],
+    };
+    const res = await undoRecord(op, { 'a.example': { tags: ['A', 'B'] } });
+    expect(res.meta['a.example']?.tags).toEqual([]);
+  });
+
+  it('restores note and alias when present in before', async () => {
+    const op: OpRecord = {
+      id: 'op-note',
+      at: 1,
+      action: 'tag',
+      summary: 'note',
+      affected: [
+        {
+          before: { urlKey: 'a.example', note: 'old', alias: null },
+          after: { urlKey: 'a.example', note: 'new', alias: 'Alias' },
+        },
+      ],
+    };
+    const res = await undoRecord(op, { 'a.example': { note: 'new', alias: 'Alias', tags: ['x'] } });
+    expect(res.meta['a.example']).toEqual({ note: 'old', tags: ['x'] });
+  });
+});
