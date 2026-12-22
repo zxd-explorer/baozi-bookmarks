@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+### 新功能
+- **离线分享码（MVP）**：导入导出页新增「离线分享码」区。`src/core/share-code.ts`：`collectShareItems` 收集 `{title,url,tags}`（跳过已忽略、内网地址、含凭据链接，去掉跟踪参数，按 `urlKey` 合并重复并合并标签）；`encodeShareCode` 输出 `BZ1-z<base64url>`（`CompressionStream('deflate-raw')`，无该 API 时退化为 `BZ1-r<base64url>`）；`decodeShareCode` 校验前缀/版本/结构、丢弃非 http(s) 地址。100 条约 1KB 码长（实测 1029 字符）。导入前可解析预览（总数/已存在/新增，可「只导入没有的」），确认后建恢复点 + import op + 标签 tag op + audit，可撤销；纯本地不上传。
+- 新增 `src/core/share-code.test.ts`；i18n 新增 14 条（中/英/西/日）。
+- 版本号 0.6.0 同步 `package.json`、`public/manifest.json`、`src/config.ts`、`docs/store/` 文案与隐私页版本 chip。
+
 ## 0.5.2
 
 ### Bug 修复

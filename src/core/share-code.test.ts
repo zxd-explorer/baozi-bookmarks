@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { flattenTree } from './tree';
+import { collectShareItems, decodeShareCode, encodeShareCode, type ShareItem } from './share-code';
+import type { TreeNode } from './types';
+
+const tree: TreeNode[] = [
+  {
+    id: '0',
+    title: '',
+    children: [
+      {
+        id: '1',
+        title: '书签栏',
+        parentId: '0',
+        children: [
+          { id: '100', title: 'GitHub', url: 'https://github.com/user/repo?utm_source=x&tab=readme', parentId: '1' },
+          { id: '101', title: 'GH', url: 'https://www.github.com/user/repo/?utm_source=y&tab=readme', parentId: '1' },
+          { id: '102', title: '内网', url: 'http://192.168.1.2/admin', parentId: '1' },
+          { id: '103', title: '带密码', url: 'https://user:pass@example.com/a', parentId: '1' },
+          { id: '104', title: '忽略', url: 'https://ignored.example.com/x', parentId: '1' },
+        ],
+      },
+    ],
+  },
+];
+
+describe('collectShareItems', () => {
+  const index = flattenTree(tree);
+  const meta = {
+    'github.com/user/repo?tab=readme': { tags: ['代码', '工具'] },
+    'github.com/user/repo?tab=readme#': { tags: ['工具'] },
+    'ignored.example.com/x': { ignored: true },
+  };
+
+  it('skips intranet, credentials and ignored, strips tracking and merges duplicates', () => {
+    const res = collectShareItems(index, meta);
+    expect(res.skippedPrivate).toBe(2);
+    expect(res.skippedIgnored).toBe(1);
+    expect(res.collapsedDuplicates).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].url).toBe('https://github.com/user/repo?tab=readme');
+    expect(res.items[0].title).toBe('GitHub');
+    expect(res.items[0].tags.sort()).toEqual(['代码', '工具']);
+  });
+});
+
+describe('share code roundtrip', () => {
+  const items: ShareItem[] = [
+    { title: '中文标题 🍞 emoji', url: 'https://example.com/a?b=1', tags: ['标签一', 'tag2'] },
+    { title: '', url: 'https://example.org/', tags: [] },
+  ];
+
+  it('encodes with BZ1- prefix and decodes back identically', async () => {
+    const code = await encodeShareCode(items);
+    expect(code.startsWith('BZ1-z')).toBe(true);
+    const decoded = await decodeShareCode(code);
+    expect(decoded).toEqual(items);
+  });
+
+  it('keeps 100 items compact (a few KB)', async () => {
+    const many: ShareItem[] = Array.from({ length: 100 }, (_, i) => ({
+      title: `示例书签 ${i}`,
+      url: `https://example.com/path/${i}?id=${i}`,
+      tags: ['示例'],
+    }));
+    const code = await encodeShareCode(many);
+    expect(code.length).toBeLessThan(8000);
+    expect(await decodeShareCode(code)).toEqual(many);
+  });
+
+  it('rejects malformed codes', async () => {
+    await expect(decodeShareCode('not-a-code')).rejects.toThrow();
+    await expect(decodeShareCode('BZ1-xabc')).rejects.toThrow();
+    await expect(decodeShareCode('BZ1-z!!!')).rejects.toThrow();
+    await expect(decodeShareCode('BZ1-rabc')).rejects.toThrow();
+    await expect(decodeShareCode('BZ1-z')).rejects.toThrow();
+  });
+
+  it('drops non-http(s) urls from a valid payload', async () => {
+    const raw = JSON.stringify({ v: 1, t: [['bad', 'javascript:alert(1)'], ['ok', 'https://ok.example/']] });
+    const bytes = new TextEncoder().encode(raw);
+    const bin = Array.from(bytes, (b) => String.fromCharCode(b)).join('');
+    const code = 'BZ1-r' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const decoded = await decodeShareCode(code);
+    expect(decoded).toEqual([{ title: 'ok', url: 'https://ok.example/', tags: [] }]);
+  });
+});
