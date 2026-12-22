@@ -3,6 +3,7 @@ import { getLang, localeTag, resolveLang, setLang, t, tn } from './i18n';
 import { EN } from './i18n.en';
 import { ES } from './i18n.es';
 import { JA } from './i18n.ja';
+import { AI_PRESETS } from './ai/providers';
 
 afterEach(() => setLang('zh'));
 
@@ -85,6 +86,15 @@ describe('dictionaries', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('covers every ai preset display name', () => {
+    for (const p of AI_PRESETS) {
+      if (!/[\u4e00-\u9fff]/.test(p.name)) continue;
+      expect(EN[p.name], `en ${p.name}`).toBeTruthy();
+      expect(ES[p.name], `es ${p.name}`).toBeTruthy();
+      expect(JA[p.name], `ja ${p.name}`).toBeTruthy();
+    }
   });
 
   it('no untranslated chinese is left in english or spanish values', () => {

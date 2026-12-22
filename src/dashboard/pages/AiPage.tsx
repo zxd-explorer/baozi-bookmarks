@@ -72,7 +72,7 @@ export function AiPage() {
               >
                 {AI_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {t(p.name)}
                   </option>
                 ))}
               </select>
