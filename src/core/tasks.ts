@@ -37,7 +37,7 @@ export function computeTaskCounts(index: BookmarkIndex, meta: MetaMap): TaskCoun
     broken,
     redirected,
     needsReview,
-    duplicates: countDuplicateExtras(index),
+    duplicates: countDuplicateExtras(index, meta),
     emptyFolders: findEmptyFolders(index).length,
     singleFolders: findSingleBookmarkFolders(index).length,
     deepBookmarks: planFlatten(index).length,

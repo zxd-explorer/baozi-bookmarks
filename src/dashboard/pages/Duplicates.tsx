@@ -16,6 +16,7 @@ type KeepRule = 'visits' | 'earliest' | 'latest';
 
 export function Duplicates() {
   const index = useAppStore((s) => s.index);
+  const meta = useAppStore((s) => s.meta);
   const visits = useAppStore((s) => s.visits);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
@@ -28,7 +29,7 @@ export function Duplicates() {
   const [keepRule, setKeepRule] = useState<KeepRule>('visits');
   const [keepChoice, setKeepChoice] = useState<Record<string, string>>({});
 
-  const groups = useMemo(() => groupDuplicates(index), [index]);
+  const groups = useMemo(() => groupDuplicates(index, meta), [index, meta]);
 
   const defaultKeep = (group: FlatBookmark[]): FlatBookmark => {
     if (keepRule === 'visits') return pickKeep(group, visits);

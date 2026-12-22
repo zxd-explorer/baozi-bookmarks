@@ -97,7 +97,7 @@ export function BookmarksPage() {
   const parentRef = useRef<HTMLDivElement>(null);
   const mode = settings.ui.displayMode;
 
-  const dupKeys = useMemo(() => new Set(groupDuplicates(index).map((g) => g.key)), [index]);
+  const dupKeys = useMemo(() => new Set(groupDuplicates(index, meta).map((g) => g.key)), [index, meta]);
   const domains = useMemo(() => {
     const set = new Set<string>();
     for (const b of index.bookmarks) set.add(hostOf(b.url) || t('其他'));

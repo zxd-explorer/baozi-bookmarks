@@ -36,7 +36,7 @@ export function Transfer() {
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
 
   const preview = useMemo(() => (parsed ? previewImport(parsed, index) : null), [parsed, index]);
-  const dupExtras = useMemo(() => countDuplicateExtras(index), [index]);
+  const dupExtras = useMemo(() => countDuplicateExtras(index, meta), [index, meta]);
   const emptyFolderCount = useMemo(() => findEmptyFolders(index).length, [index]);
   const diff = useMemo(
     () => buildExportDiff(index, meta, ops, dupExtras, emptyFolderCount),

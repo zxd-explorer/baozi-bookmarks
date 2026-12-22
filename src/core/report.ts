@@ -12,7 +12,7 @@ export interface ReportInput {
 }
 
 export function buildMarkdownReport(input: ReportInput): string {
-  const dups = groupDuplicates(input.index);
+  const dups = groupDuplicates(input.index, input.meta);
   const data = computeOverviewData(input.index, input.meta);
   const dupExtras = data.dup;
   const empty = data.emptyFolders;

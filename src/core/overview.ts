@@ -62,7 +62,7 @@ export function deriveOverview(index: BookmarkIndex, meta: MetaMap, extra?: Over
 export function computeOverviewData(index: BookmarkIndex, meta: MetaMap): OverviewData {
   const stats = computeStats(index, meta);
   const counts = countStatuses(index, meta);
-  const dup = countDuplicateExtras(index);
+  const dup = countDuplicateExtras(index, meta);
   const emptyFolders = findEmptyFolders(index).length;
   const score = computeScore({
     broken: counts.broken,

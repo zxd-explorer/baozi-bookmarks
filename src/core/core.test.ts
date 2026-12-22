@@ -182,6 +182,33 @@ describe('dedupe', () => {
     expect(pickKeep(groups[0].bookmarks).id).toBe('100');
     expect(pickKeep(groups[0].bookmarks, { 101: 5 }).id).toBe('101');
   });
+
+  it('excludes ignored bookmarks from duplicate groups and counts', () => {
+    const index = flattenTree(sampleTree());
+    expect(groupDuplicates(index, { 'github.com': { ignored: true } })).toEqual([]);
+    expect(countDuplicateExtras(index, { 'github.com': { ignored: true } })).toBe(0);
+    expect(groupDuplicates(index, { 'github.com': { ignored: false } })[0].bookmarks.length).toBe(2);
+    const duplicatedWithOneIgnored = {
+      ...index,
+      bookmarks: [
+        { ...index.bookmarks[0], id: 'a' },
+        { ...index.bookmarks[1], id: 'b' },
+        { ...index.bookmarks[0], id: 'c' },
+      ],
+    };
+    // 同 urlKey 的 ignore 是元数据级，整组一起被排除
+    expect(countDuplicateExtras(duplicatedWithOneIgnored, { 'github.com': { ignored: true } })).toBe(0);
+    expect(countDuplicateExtras(duplicatedWithOneIgnored, {})).toBe(2);
+  });
+
+  it('excludes ignored duplicates from overview and task counts', () => {
+    const index = flattenTree(sampleTree());
+    const ignored = { 'github.com': { ignored: true } };
+    expect(computeOverviewData(index, ignored).dup).toBe(0);
+    expect(computeTaskCounts(index, ignored).duplicates).toBe(0);
+    expect(computeOverviewData(index, {}).dup).toBe(1);
+    expect(computeTaskCounts(index, {}).duplicates).toBe(1);
+  });
 });
 
 describe('folder', () => {

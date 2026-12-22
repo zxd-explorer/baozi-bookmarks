@@ -68,7 +68,7 @@ export function Overview() {
   const scannedPct = data.ov.bookmarkCount > 0 ? Math.round(((data.ov.bookmarkCount - data.unscanned) / data.ov.bookmarkCount) * 100) : 0;
 
   const safeClean = () => {
-    const dupToDelete = groupDuplicates(index).flatMap((g) => {
+    const dupToDelete = groupDuplicates(index, meta).flatMap((g) => {
       const keep = pickKeep(g.bookmarks, visits);
       return g.bookmarks.filter((b) => b.id !== keep.id);
     });
