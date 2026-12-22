@@ -193,10 +193,19 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setSettings: async (settings) => {
     if (!get().loaded) return;
+    const wasSync = get().settings.sync;
     set({ settings });
     await setStored(STORAGE_KEYS.settings, settings);
-    if (get().settings.sync) {
+    if (settings.sync) {
       await setSynced(STORAGE_KEYS.settings, { ...settings, ai: { ...settings.ai, apiKey: '' } });
+      if (!wasSync) {
+        const { meta, rules, smartFolders } = get();
+        await Promise.all([
+          setSynced(STORAGE_KEYS.meta, meta),
+          setSynced(STORAGE_KEYS.rules, rules),
+          setSynced(STORAGE_KEYS.smartFolders, smartFolders),
+        ]);
+      }
     }
   },
 
