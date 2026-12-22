@@ -33,3 +33,108 @@ AI 功能默认关闭，需要你自己填写服务商接口地址、密钥（BY
 如有隐私相关问题，请联系：785454339@qq.com
 
 本政策可能随功能更新而调整，更新后会随扩展版本一起发布。
+
+---
+
+## English (Privacy Policy)
+
+Last updated: 2026-12-22 · Version 0.6.0
+
+Baozi Bookmark Organizer (“the extension”) is a local-first bookmark organizer. This policy explains what data the extension processes, how it is stored, and how you control it.
+
+### 1. What we collect
+- **Not collected**: the extension has no account system, no analytics and no ads; bookmark contents, browsing behavior and personal information are never uploaded to our servers.
+- **Stored only in your browser**: bookmark index, tags, notes, aliases, rules, smart folders, operation logs, restore points and settings are stored in `chrome.storage.local`. If multi-device sync is enabled, tags/notes/rules/smart folders/settings are synced through your own browser account (AI keys are excluded).
+
+### 2. Permissions and purpose
+- `bookmarks`: read and organize browser bookmarks.
+- `storage`, `unlimitedStorage`: store the organizing data and restore points locally.
+- `favicon`: show site icons in bookmark navigation/lists.
+- `search`: when bookmark navigation search has no match, search with the default search engine.
+- optional `history`: only after you click “Read visit history”, read visit counts and last visit time for bookmarks to compute bookmarking habits and long-unopened bookmarks; results stay local.
+- optional `<all_urls>`: only after you start “Dead link scan” or use AI features, to send credential-free check requests or connect to the AI provider you configured.
+
+### 3. Dead link scanning
+Scan requests carry no cookies or login state (credentials omitted) and skip intranet addresses and URLs with username/password by default. Scan results are stored locally.
+
+### 4. AI features
+AI is off by default; you provide your own provider URL, API key (BYOK) and model name. Only when you actively click tagging, renaming, smart organize or natural-language commands will the titles and URLs of the selected bookmarks be sent to **the AI provider you configured**. Redacting query parameters and login info is on by default.
+- Intranet addresses are never sent to AI.
+- Your API key stays in local browser storage (not synced).
+- How the provider handles data is governed by the provider's own privacy policy.
+
+### 5. Data deletion
+Uninstalling the extension or clearing extension data deletes all locally stored data. You can clear operation logs in Settings → Help & data → Clear operation logs, or delete restore points.
+
+### 6. Contact
+785454339@qq.com
+
+---
+
+## Español (Política de privacidad)
+
+Última actualización: 2026-12-22 · Versión 0.6.0
+
+Baozi Bookmark Organizer («la extensión») es un organizador de marcadores local. Esta política explica qué datos procesa la extensión, cómo se guardan y cómo los controlas.
+
+### 1. Qué recopilamos
+- **No recopilamos**: sin cuentas, sin analítica y sin anuncios; los marcadores, la navegación y los datos personales nunca se suben a nuestros servidores.
+- **Solo en tu navegador**: el índice de marcadores, etiquetas, notas, alias, reglas, carpetas inteligentes, registros de operaciones, puntos de restauración y ajustes se guardan en `chrome.storage.local`. Si activas la sincronización multidispositivo, etiquetas/notas/reglas/carpetas inteligentes/ajustes se sincronizan con tu propia cuenta del navegador (sin las claves de IA).
+
+### 2. Permisos y uso
+- `bookmarks`: leer y organizar marcadores.
+- `storage`, `unlimitedStorage`: guardar los datos de organización y puntos de restauración en local.
+- `favicon`: mostrar iconos del sitio.
+- `search`: usar el buscador predeterminado si la búsqueda de marcadores no tiene resultados.
+- `history` (opcional): solo tras pulsar «Leer historial de visitas», para hábitos y marcadores sin abrir; resultados solo en local.
+- `<all_urls>` (opcional): solo al iniciar «Comprobación de enlaces» o usar funciones de IA, para comprobaciones sin credenciales o conectar con tu proveedor de IA.
+
+### 3. Comprobación de enlaces
+Las peticiones no llevan cookies ni sesión (credenciales omitidas) y omiten por defecto direcciones internas y URL con usuario/contraseña. Los resultados se guardan en local.
+
+### 4. Funciones de IA
+La IA está desactivada por defecto; tú configuras URL de proveedor, clave (BYOK) y modelo. Solo al pulsar etiquetado, renombrado, organización inteligente o comandos en lenguaje natural se envían los títulos y URL de los marcadores seleccionados **al proveedor que configuraste**. La redacción de parámetros y credenciales está activada por defecto.
+- Las direcciones internas nunca se envían a la IA.
+- Tu clave permanece en el almacenamiento local (no se sincroniza).
+- El proveedor trata los datos según su propia política de privacidad.
+
+### 5. Eliminación de datos
+Desinstalar la extensión o borrar sus datos elimina todo lo almacenado en local. Puedes limpiar los registros en Ajustes → Ayuda y datos → Borrar registros de operaciones, o eliminar los puntos de restauración.
+
+### 6. Contacto
+785454339@qq.com
+
+---
+
+## 日本語（プライバシーポリシー）
+
+最終更新：2026-12-22 · バージョン 0.6.0
+
+包子书签整理（以下「本拡張」）はローカル優先のブックマーク整理ツールです。本ポリシーは本拡張が扱うデータ、保存方法、ユーザーの制御方法を説明します。
+
+### 1. 収集するもの
+- **収集しません**：アカウントなし、解析なし、広告なし。ブックマークの内容、閲覧行動、個人情報を当社サーバーへアップロードすることはありません。
+- **ブラウザー内のみに保存**：ブックマーク索引、タグ、メモ、別名、ルール、スマートフォルダー、操作履歴、復元ポイント、設定は `chrome.storage.local` に保存されます。複数端末同期を有効にすると、タグ/メモ/ルール/スマートフォルダー/設定はご自身のブラウザーアカウント経由で同期されます（AI キーは含みません）。
+
+### 2. 権限と用途
+- `bookmarks`：ブックマークの読み取りと整理。
+- `storage`、`unlimitedStorage`：整理データと復元ポイントを端末内に保存。
+- `favicon`：サイトアイコンの表示。
+- `search`：ブックマーク検索で一致がないとき既定の検索エンジンを使用。
+- `history`（任意）：「閲覧履歴を読み取る」を押した後のみ、習慣と長く開いていないブックマークの統計に使用。結果は端末内のみ。
+- `<all_urls>`（任意）：リンク切れスキャン開始時または AI 機能使用時のみ、認証情報を含まない検査要求や設定済み AI プロバイダーへの接続に使用。
+
+### 3. リンク切れスキャン
+スキャン要求に Cookie やログイン状態は含めず（認証情報を省略）、既定でイントラネットのアドレスとユーザー名/パスワード付き URL を除外します。結果は端末内に保存されます。
+
+### 4. AI 機能
+AI は既定で無効で、ご自身のプロバイダー URL、キー（BYOK）、モデル名が必要です。タグ付け、名前変更、スマート整理、自然言語コマンドを能動的に実行したときだけ、選択したブックマークのタイトルと URL を**設定済みプロバイダー**へ送信します。クエリパラメータとログイン情報の伏せ字化は既定で有効です。
+- イントラネットのアドレスは AI に送信しません。
+- キーは端末内に保存され（同期されません）。
+- データの扱いはプロバイダーのプライバシーポリシーに従います。
+
+### 5. データ削除
+本拡張をアンインストールするか拡張データを消去すると、端末内のデータはすべて削除されます。設定 → ヘルプとデータ → 操作履歴を消去 から履歴を削除でき、復元ポイントも削除できます。
+
+### 6. 連絡先
+785454339@qq.com

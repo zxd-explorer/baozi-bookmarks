@@ -2,7 +2,7 @@
 
 ## 基本信息
 - 名称：包子书签整理
-- 版本：0.5.2
+- 版本：0.6.0
 - 分类：生产工具 / 实用工具
 - 语言：简体中文 / English / Español / 日本語
 - 联系邮箱：785454339@qq.com
@@ -23,6 +23,7 @@
 - 规则与智能文件夹：按域名/关键词/网址规则自动整理，保存常用搜索条件
 - 分布与时间线：按网站/目录/标签查看分布，回顾收藏时间线、收藏习惯和很久没打开的书签
 - 导入导出：导入浏览器书签备份、导出整理后的备份/整理记录/报告，以及给 AI 用的上下文包（Markdown/JSON），整理前后有差异预览
+- 离线分享码：把书签压成一串文本（`BZ1-...`）发给别人，对方粘贴即可预览并导入；自动跳过内网地址、带登录凭据与已忽略书签，并去掉跟踪参数，纯本地不上传
 - 恢复与撤销：批量操作可撤销，重要操作前自动留恢复点
 - 外观与语言：浅色 / 深色 / 跟随系统；界面支持中文、English、Español、日本語；移动端响应式适配
 
@@ -52,3 +53,147 @@
 - `docs/store/promo-small-440x280.png`（小宣传图）
 - `docs/store/promo-marquee-1400x560.png`（大宣传图）
 - 扩展图标：`public/icons/icon-128.png`（16/32/48/128 全套）
+
+---
+
+## English
+
+### Basic info
+- Name: 包子书签整理 (Baozi Bookmark Organizer)
+- Version: 0.6.0
+- Category: Productivity / Utilities
+- Languages: 简体中文 / English / Español / 日本語
+- Contact: 785454339@qq.com
+- Store links: Chrome Web Store / Microsoft Edge Add-ons
+
+### Short description (≤132 chars)
+Local-first bookmark organizer: check dead links, clean duplicates, organize folders and tags. Data stays on your device.
+
+### Detailed description
+Too many bookmarks, yet you can never find the one you need? Baozi Bookmark Organizer tidies up your scattered bookmarks, and everything runs locally on your device.
+
+Main features:
+- Dead link scan: check unreachable URLs, moved pages and links that need your confirmation; pause/resume scanning, bulk delete or update; with permission it can record real redirect chains
+- Duplicate cleanup: keep one bookmark per URL, with keep suggestions and reasons based on visit count / oldest / newest
+- Folder cleanup: remove empty folders, merge single-bookmark folders, merge similar folders, move deeply nested bookmarks up and record them as tags
+- Tags & notes: tag manually or with AI, merge/rename tags, add aliases and notes; search supports pinyin initials
+- URL cleanup: strip utm_source, fbclid and other tracking parameters without changing the page
+- Rules & smart folders: auto-organize by domain/keyword/URL rules, save frequent searches
+- Distribution & timeline: view distribution by site/folder/tag, revisit your bookmarking timeline, habits and bookmarks you haven't opened for a long time
+- Import / export: import browser bookmark backups, export cleaned backups / change logs / reports, and AI context packs (Markdown/JSON), with a diff preview before and after organizing
+- Offline share code: compress bookmarks into one string (`BZ1-...`) to send to others; they paste it to preview and import. Intranet addresses, links with credentials and ignored bookmarks are skipped automatically, tracking parameters are stripped, and nothing is uploaded
+- Restore & undo: bulk operations can be undone; restore points are created automatically before important operations
+- Appearance & language: light / dark / follow system; UI in 简体中文, English, Español, 日本語; responsive on mobile
+
+Privacy & data:
+- All bookmarks and organizing data stay in your browser on your device
+- No browsing history collected or uploaded, no data uploaded, no analytics or ads (visit history is read locally only after you grant the optional history permission)
+- Only when you actively use an AI feature will the titles and redacted URLs of the selected bookmarks be sent to the AI provider you configured yourself
+- Dead link scanning skips intranet addresses and URLs with credentials by default, and scan requests carry no login state
+
+### Permission justification (for store review)
+| Permission | Purpose |
+|---|---|
+| bookmarks | Read, organize, move and delete browser bookmarks |
+| storage / unlimitedStorage | Save tags, notes, rules, smart folders, operation logs and restore points locally |
+| favicon | Show site icons in bookmark navigation |
+| search | When bookmark navigation search has no match, press Enter to search with the default search engine |
+| optional history | Requested only after you click “Read visit history”; used for visit counts, bookmarking habits and long-unopened bookmarks |
+| optional <all_urls> | Requested only when you start a dead link scan or connect an AI endpoint; scans send anonymous GET requests without credentials |
+| optional webRequest | Requested only when you start a dead link scan; only observes redirect events of scan targets to record redirect chains, never reads request/response bodies, and scanning works without it |
+
+---
+
+## Español
+
+### Información básica
+- Nombre: 包子书签整理 (Baozi Bookmark Organizer)
+- Versión: 0.6.0
+- Categoría: Productividad / Utilidades
+- Idiomas: 简体中文 / English / Español / 日本語
+- Contacto: 785454339@qq.com
+- Tiendas: Chrome Web Store / Microsoft Edge Add-ons
+
+### Descripción breve (≤132 caracteres)
+Organizador de marcadores local: comprueba enlaces caídos, limpia duplicados, ordena carpetas y etiquetas. Los datos se quedan en tu dispositivo.
+
+### Descripción detallada
+¿Demasiados marcadores y nunca encuentras el que buscas? Baozi Bookmark Organizer ordena tus marcadores dispersos y todo el proceso ocurre en tu dispositivo.
+
+Funciones principales:
+- Comprobación de enlaces caídos: detecta URL inaccesibles, páginas movidas y enlaces que necesitan tu confirmación; pausa/reanuda el escaneo, borra o actualiza en lote; con permiso puede registrar cadenas de redirección reales
+- Limpieza de duplicados: conserva un marcador por URL, con sugerencias y motivos según visitas / más antiguo / más reciente
+- Limpieza de carpetas: elimina carpetas vacías, fusiona carpetas con un solo marcador y carpetas similares, sube marcadores muy anidados y los registra como etiquetas
+- Etiquetas y notas: etiqueta a mano o con IA, fusiona/renombra etiquetas, añade alias y notas; la búsqueda admite iniciales de pinyin
+- Limpieza de URL: elimina utm_source, fbclid y otros parámetros de seguimiento sin cambiar la página
+- Reglas y carpetas inteligentes: organiza automáticamente por dominio/palabra clave/URL y guarda búsquedas frecuentes
+- Distribución y cronología: consulta la distribución por sitio/carpeta/etiqueta y revisa tu cronología, hábitos y marcadores que llevas mucho tiempo sin abrir
+- Importar / exportar: importa copias de marcadores del navegador, exporta copias ordenadas / registros de cambios / informes y paquetes de contexto para IA (Markdown/JSON), con vista previa de diferencias
+- Código de compartir sin conexión: comprime marcadores en un texto (`BZ1-...`) para enviarlo; quien lo recibe lo pega para previsualizar e importar. Se omiten direcciones internas, enlaces con credenciales y marcadores ignorados, se quitan parámetros de seguimiento y no se sube nada
+- Restaurar y deshacer: las operaciones en lote se pueden deshacer; antes de operaciones importantes se crea un punto de restauración automáticamente
+- Aspecto e idioma: claro / oscuro / seguir sistema; interfaz en 简体中文, English, Español, 日本語; adaptación responsive
+
+Privacidad y datos:
+- Todos los marcadores y datos de organización permanecen en tu navegador
+- No se recopila ni sube historial de navegación, no se suben datos, sin analítica ni anuncios (el historial de visitas solo se lee en local tras conceder el permiso opcional history)
+- Solo cuando usas activamente una función de IA se envían los títulos y URL redactadas de los marcadores seleccionados al proveedor de IA que tú configures
+- La comprobación de enlaces omite por defecto direcciones internas y URL con credenciales, y las peticiones de escaneo no llevan sesión
+
+### Justificación de permisos (para revisión de la tienda)
+| Permiso | Uso |
+|---|---|
+| bookmarks | Leer, organizar, mover y borrar marcadores del navegador |
+| storage / unlimitedStorage | Guardar etiquetas, notas, reglas, carpetas inteligentes, registros de operaciones y puntos de restauración en local |
+| favicon | Mostrar iconos del sitio en la navegación de marcadores |
+| search | Si la búsqueda de marcadores no tiene resultados, pulsar Enter para buscar con el buscador predeterminado |
+| history (opcional) | Se solicita solo tras pulsar «Leer historial de visitas»; se usa para visitas, hábitos y marcadores sin abrir |
+| <all_urls> (opcional) | Se solicita solo al iniciar un escaneo de enlaces o conectar un servicio de IA; los escaneos envían GET anónimos sin credenciales |
+| webRequest (opcional) | Se solicita solo al iniciar un escaneo de enlaces; solo observa eventos de redirección de los objetivos para registrar cadenas, nunca lee cuerpos de petición/respuesta, y el escaneo funciona sin él |
+
+---
+
+## 日本語
+
+### 基本情報
+- 名称：包子书签整理（Baozi Bookmark Organizer）
+- バージョン：0.6.0
+- カテゴリ：生産性 / ユーティリティ
+- 言語：简体中文 / English / Español / 日本語
+- 連絡先：785454339@qq.com
+- ストア：Chrome Web Store / Microsoft Edge アドオン
+
+### 短い説明（≤132 文字）
+ローカル優先のブックマーク整理ツール。リンク切れ確認、重複整理、フォルダーとタグの整理を、データを端末内に置いたまま行えます。
+
+### 詳細説明
+ブックマークは増えるのに、探したいものが見つからない。包子书签整理は散らばったブックマークを整え、すべての処理を端末内で行います。
+
+主な機能：
+- リンク切れスキャン：開けない URL、移転したページ、確認が必要なリンクを検査。一時停止/再開、一括削除や更新に対応し、許可すると実際のリダイレクト連鎖も記録
+- 重複整理：同じ URL は 1 件だけ残し、訪問回数/最古/最新に基づく保持提案と理由を表示
+- フォルダー整理：空フォルダーの削除、1 件だけのフォルダーや類似フォルダーの統合、深い階層のブックマークを上の階層へ移動してタグに記録
+- タグとメモ：手動または AI でタグ付け、タグの統合/名前変更、別名とメモの追加。検索はピンイン頭文字に対応
+- URL 最適化：utm_source、fbclid などのトラッキングパラメータをページ内容を変えずに削除
+- ルールとスマートフォルダー：ドメイン/キーワード/URL ルールで自動整理、よく使う検索条件を保存
+- 分布とタイムライン：サイト/フォルダー/タグ別の分布、保存のタイムライン、習慣、長く開いていないブックマークを確認
+- インポート/エクスポート：ブラウザーのブックマークバックアップを取り込み、整理後のバックアップ/変更履歴/レポート、AI 用コンテキストパック（Markdown/JSON）を書き出し、整理前後の差分をプレビュー
+- オフライン共有コード：ブックマークを 1 つのテキスト（`BZ1-...`）に圧縮して送信し、受け取った側が貼り付けてプレビュー・インポート。イントラネットのアドレス、認証情報付きリンク、無視したブックマークは自動で除外し、トラッキングパラメータも削除、アップロードは一切なし
+- 復元と取り消し：一括操作は取り消し可能。重要な操作の前に復元ポイントを自動作成
+- 外観と言語：ライト / ダーク / システムに従う。UI は 简体中文, English, Español, 日本語。モバイルにも対応
+
+プライバシーとデータ：
+- ブックマークと整理データはすべてお使いのブラウザー内に保存
+- 閲覧履歴の収集・アップロードなし、データ送信なし、解析や広告なし（閲覧履歴はオプションの history 権限を許可した後に端末内でのみ読み取り）
+- AI 機能を能動的に使ったときだけ、選択したブックマークのタイトルと伏せた URL を、ご自身が設定した AI サービスへ送信
+- リンク切れスキャンは既定でイントラネットのアドレスと認証情報付き URL を除外し、スキャン要求にログイン状態を含めません
+
+### 権限の説明（ストア審査用）
+| 権限 | 用途 |
+|---|---|
+| bookmarks | ブラウザーのブックマークを読み取り、整理、移動、削除 |
+| storage / unlimitedStorage | タグ、メモ、ルール、スマートフォルダー、操作履歴、復元ポイントを端末内に保存 |
+| favicon | ブックマークナビゲーションにサイトアイコンを表示 |
+| search | ブックマーク検索で一致がないとき、Enter で既定の検索エンジンを使って検索 |
+| history（任意） | 「閲覧履歴を読み取る」を押した後にのみ要求。訪問回数、保存習慣、長く開いていないブックマークの統計に使用 |
+| <all_urls>（任意） | リンク切れスキャンを開始するか AI に接続するときだけ要求。スキャンは認証情報を含まない匿名 GET を送信 |
+| webRequest（任意） | リンク切れスキャン開始時のみ要求。スキャン対象のリダイレクトイベントのみを観測して連鎖を記録し、要求/応答本文は読まず、許可しなくてもスキャン可能 |

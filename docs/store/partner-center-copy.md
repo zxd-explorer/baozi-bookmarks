@@ -5,7 +5,7 @@
 
 ## Extension overview / Packages
 - 上传文件：`dist/ 打包 zip`
-- 版本：0.5.2
+- 版本：0.6.0
 - 名称：包子书签整理
 
 ## Availability
@@ -23,6 +23,10 @@
 ```
 包子书签整理是一款本地优先的浏览器书签整理工具，帮助用户在本机检查失效链接、清理重复书签、整理文件夹与标签、优化跟踪参数网址，并提供导入导出、操作撤销与恢复点。
 ```
+- Single Purpose Description（EN）：
+```
+Baozi Bookmark Organizer is a local-first browser bookmark organizer that helps users check dead links, clean duplicate bookmarks, organize folders and tags, clean tracking parameters from URLs, and provides import/export, undoable operations and restore points — all on the user's own device.
+```
 - Permission justification：
 ```
 bookmarks：读取、创建、移动、修改和删除浏览器书签，用于书签整理、去重、导入导出、恢复点与撤销。
@@ -34,11 +38,22 @@ history（可选）：仅当用户主动点击「读取访问记录」并授权�
 <all_urls>（可选主机权限）：仅当用户开始失效链接扫描或使用 AI 功能时按需申请；扫描用于向目标网址发起不携带登录凭据的 GET 请求，AI 用于连接用户自己配置的 OpenAI 兼容服务商。
 webRequest（可选权限）：仅在用户开始失效链接扫描时申请；只旁路观察扫描目标的跳转事件以记录真实跳转链，不读取请求/响应体，拒绝也能正常扫描。
 ```
+- Permission justification（EN）：
+```
+bookmarks: read, create, move, modify and delete browser bookmarks for organizing, deduplication, import/export, restore points and undo.
+storage: save settings, tags, notes, rules, smart folders, operation logs and restore points locally.
+unlimitedStorage: bookmark metadata and restore point snapshots may exceed the default storage quota.
+favicon: show site icons in bookmark lists and bookmark navigation.
+search: when bookmark navigation search has no match, press Enter to search with the default search engine.
+history (optional): requested only after the user clicks "Read visit history"; reads visit counts and last visit time for bookmarks to compute bookmarking habits and long-unopened bookmarks; results stay on device.
+<all_urls> (optional host permission): requested only when the user starts a dead link scan or uses AI features; scans send credential-free GET requests to target URLs, AI connects to the user's own OpenAI-compatible provider.
+webRequest (optional): requested only when the user starts a dead link scan; passively observes redirect events of scan targets to record real redirect chains, never reads request/response bodies, and scanning works without it.
+```
 - Are you using remote code?：`No, I am not using remote code`
 - Data usage：本扩展没有开发者服务器，不向开发者上传数据；书签/设置/历史记录结果仅存本机。如后台要求勾选访问的数据类型，按实际勾选 Bookmarks 与 Web history（可选权限，仅本机读取），并说明 AI 仅在用户主动配置并触发时把所选书签标题和脱敏网址发送到用户自己的服务商。不勾选出售、共享或用于广告。
 - Privacy Policy URL：https://zxd-explorer.github.io/baozi-privacy/
 
-## Store listings（语言：中文 zh-CN）
+## Store listings（语言：中文 zh-CN；English / Español / 日本語 见 `docs/store/listing.md` 对应语言节）
 - Extension name：包子书签整理（来自 manifest，只读）
 - Short description：把散落的书签归置整齐：本地整理、检查失效、清理重复。（来自 manifest，只读）
 - Description（可复制 `docs/store/listing.md` 的详细说明，不少于 250 字）：
@@ -54,6 +69,7 @@ webRequest（可选权限）：仅在用户开始失效链接扫描时申请；�
 - 规则与智能文件夹：按域名/关键词/网址规则自动整理，保存常用搜索条件
 - 分布与时间线：按网站/目录/标签查看分布，回顾收藏时间线、收藏习惯和很久没打开的书签
 - 导入导出：导入浏览器书签备份、导出整理后的备份/整理记录/报告，以及给 AI 用的上下文包（Markdown/JSON），整理前后有差异预览
+- 离线分享码：把书签压成一串文本（`BZ1-...`）发给别人，对方粘贴即可预览并导入；自动跳过内网地址、带登录凭据与已忽略书签，纯本地不上传
 - 恢复与撤销：批量操作可撤销，重要操作前自动留恢复点
 - 外观与语言：浅色 / 深色 / 跟随系统；界面支持中文、English、Español、日本語
 
