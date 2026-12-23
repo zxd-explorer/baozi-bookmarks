@@ -15,7 +15,9 @@
 - **并发操作防重复**：标签 AI/批量预览/规则按钮在 `batch` 或忙碌中禁用；智能整理执行期间禁用范围/一级分类数量/层级/思考强度/放弃/调整；网址优化批量执行期间禁用优化与全选；链接检查批量执行期间禁用行内更新/其实能用/搜索/编辑/忽略/删除并加处理函数守卫（避免重复确认与覆盖进度）。
 - **补全任务进度上报**：网址优化批量优化/替换、链接检查「其实能用」、智能整理执行、规则应用/自然语言执行、分享导入均上报 `ui.navProgress`，执行中切页不丢任务/进度（网址优化与智能整理执行显示 `BatchProgress`）。
 - **智能整理一级分类数量**：`organizeDraft.rootCount`（默认自动由系统决定，最多 6；可指定 1–10）；`core/organize.ts:normalizeRootLimit`、`buildOrganizePrompt/buildTaxonomyPrompt/buildRefinePrompt` 与 `parseTaxonomy` 同步生效；整理页新增「一级分类数量」下拉；补单测。
-- 版本 `0.14.1` 同步 package/manifest/config/lock/商店文案/隐私页；测试 39 文件 265 项通过。
+- **智能整理拖动排序**：分类大类/同级子类可鼠标拖动手柄到目标前/后（`reorderPlanRow`，整块含子树移动，不同层级/父级忽略）；当前分类书签可拖到目标书签前/后（`reorderPlanBookmark`）；落点显示上/下色线；桌面隐藏上下按钮、移动端（<640px）保留上下按钮兑底；拖动手柄支持 Tab 聚焦 + ↑/↓ 键盘排序；修复 `movePlanRow` 整块交换时多行子树重复/丢行的旧 bug；补单测。
+- **标签实时同步修复**：`core/storage.ts` 新增 `isSelfWrite` 自写回声识别（local/sync，10s/每键 32 条签名），`App.tsx` 的 `storage.onChanged` 忽略本上下文刚写入的旧快照，修复连续写 meta（AI 打标签等）时旧 storage 回声回滚内存状态导致「打完标签仍显示未打/标签丢失」；`applyPreview` 改为内存合并全部勾选行后单次 `setMeta` 写入（避免 241 次整表落盘/竞争）；补 storage 单测。
+- 版本 `0.14.1` 同步 package/manifest/config/lock/商店文案/隐私页；测试 39 文件 268 项通过。
 
 ## 0.14.0
 

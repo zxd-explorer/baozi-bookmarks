@@ -1403,6 +1403,7 @@ export const EN: Record<string, string> = {
   "已编辑的书签 {v0} 条": "{v0} edited bookmark|{v0} edited bookmarks",
   "进行中": "In progress",
   "正在标记为能用": "Marking as usable",
+  "拖动调整顺序": "Drag to reorder",
   "一级分类数量": "Top-level categories",
   "自动（系统决定）": "Auto (decided by system)",
   "要求：一级分类不超过 {v0} 个（用户指定），最多 {v1} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。": "Requirements: no more than {v0} top-level categories (user-specified), up to {v1} levels, no more than 30 categories total; use Chinese or common English terms for category names, not full sentences.",

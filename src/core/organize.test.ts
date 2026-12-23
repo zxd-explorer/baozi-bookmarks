@@ -24,6 +24,8 @@ import {
   normalizeRootLimit,
   removePlanPath,
   renamePlanPath,
+  reorderPlanBookmark,
+  reorderPlanRow,
   sampleForTaxonomy,
   type PlanRow,
 } from './organize';
@@ -112,6 +114,56 @@ describe('organize core', () => {
       { path: '编程', bookmarkIds: ['2'] },
       { path: '编程/前端', bookmarkIds: ['1'] },
     ]);
+  });
+
+  it('reorders category blocks and preserves subtrees within the same level', () => {
+    const rows: PlanRow[] = [
+      { path: '办公', bookmarkIds: ['1'] },
+      { path: '办公/PDF', bookmarkIds: ['2'] },
+      { path: '办公/文档', bookmarkIds: ['3'] },
+      { path: '系统', bookmarkIds: ['4'] },
+      { path: '系统/激活', bookmarkIds: ['5'] },
+      { path: '开发', bookmarkIds: ['6'] },
+    ];
+    expect(reorderPlanRow(rows, '办公', '开发', 'after').map((r) => r.path)).toEqual([
+      '系统',
+      '系统/激活',
+      '开发',
+      '办公',
+      '办公/PDF',
+      '办公/文档',
+    ]);
+    expect(reorderPlanRow(rows, '办公/文档', '办公/PDF', 'before').map((r) => r.path)).toEqual([
+      '办公',
+      '办公/文档',
+      '办公/PDF',
+      '系统',
+      '系统/激活',
+      '开发',
+    ]);
+    expect(reorderPlanRow(rows, '办公', '办公/PDF', 'after')).toBe(rows);
+    expect(reorderPlanRow(rows, '办公', '系统', 'before').map((r) => r.path)[0]).toBe('办公');
+  });
+
+  it('reorders bookmarks within one category before/after a target', () => {
+    const rows: PlanRow[] = [
+      { path: '办公', bookmarkIds: ['a', 'b', 'c', 'd'] },
+      { path: '系统', bookmarkIds: ['x'] },
+    ];
+    expect(reorderPlanBookmark(rows, '办公', 'a', 'c', 'before').find((r) => r.path === '办公')?.bookmarkIds).toEqual([
+      'b',
+      'a',
+      'c',
+      'd',
+    ]);
+    expect(reorderPlanBookmark(rows, '办公', 'd', 'b', 'after').find((r) => r.path === '办公')?.bookmarkIds).toEqual([
+      'a',
+      'b',
+      'd',
+      'c',
+    ]);
+    expect(reorderPlanBookmark(rows, '办公', 'a', 'a', 'after')).toBe(rows);
+    expect(reorderPlanBookmark(rows, '办公', 'a', 'x', 'after')).toBe(rows);
   });
 
   it('projects plan to requested depth and merges bookmarks', () => {

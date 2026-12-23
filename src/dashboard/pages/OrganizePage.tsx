@@ -1,6 +1,6 @@
 import { t, tn } from '../../core/i18n';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { ArrowDown, ArrowUp, GripVertical, Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore, type OrganizeTurn } from '../store/ui';
 import { useNavProgress } from '../lib/nav-progress';
@@ -23,6 +23,8 @@ import {
   parseTaxonomy,
   planFromAssignments,
   removePlanPath,
+  reorderPlanBookmark,
+  reorderPlanRow,
   remapRowsToTaxonomy,
   renamePlanPath,
   sampleForTaxonomy,
@@ -109,6 +111,12 @@ export function OrganizePage() {
   const [mergeFrom, setMergeFrom] = useState<string | null>(null);
   const [mergeTarget, setMergeTarget] = useState('');
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [dragRowPath, setDragRowPath] = useState<string | null>(null);
+  const [rowDrop, setRowDrop] = useState<{ path: string; after: boolean } | null>(null);
+  const rowDragRef = useRef<string | null>(null);
+  const [dragBookmarkId, setDragBookmarkId] = useState<string | null>(null);
+  const [bmDrop, setBmDrop] = useState<{ id: string; after: boolean } | null>(null);
+  const bmDragRef = useRef<{ id: string; path: string } | null>(null);
   const aiReady = isAiReady(settings);
   const aiRoot = t('AI 整理');
   const abortRef = useRef<AbortController | null>(null);
@@ -203,7 +211,79 @@ export function OrganizePage() {
     setShowUncovered(false);
     setEditingPath(null);
     setMergeFrom(null);
+    clearRowDrag();
+    clearBmDrag();
     clearTurns();
+  };
+
+  const rowParent = (path: string): string => path.split('/').slice(0, -1).join('/');
+  const sameRowLevel = (a: string, b: string): boolean => rowParent(a) === rowParent(b);
+  const dropSide = (e: DragEvent<HTMLElement>): 'before' | 'after' => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return e.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+  };
+  const dropShadow = (after: boolean) => (after ? 'inset 0 -2px 0 var(--accent)' : 'inset 0 2px 0 var(--accent)');
+
+  const clearRowDrag = () => {
+    rowDragRef.current = null;
+    setDragRowPath(null);
+    setRowDrop(null);
+  };
+  const startRowDrag = (e: DragEvent<HTMLElement>, path: string) => {
+    rowDragRef.current = path;
+    setDragRowPath(path);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/x-baozi-organize-row', path);
+  };
+  const overRow = (e: DragEvent<HTMLElement>, path: string) => {
+    const src = rowDragRef.current;
+    if (!src || src === path || !sameRowLevel(src, path)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const after = dropSide(e) === 'after';
+    setRowDrop((prev) => (prev?.path === path && prev.after === after ? prev : { path, after }));
+  };
+  const leaveRow = (e: DragEvent<HTMLElement>, path: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setRowDrop((prev) => (prev?.path === path ? null : prev));
+  };
+  const dropRow = (e: DragEvent<HTMLElement>, path: string) => {
+    const src = rowDragRef.current;
+    if (!src || src === path || !sameRowLevel(src, path) || !rows) return;
+    e.preventDefault();
+    setRows(reorderPlanRow(rows, src, path, dropSide(e) === 'after' ? 'after' : 'before'));
+    clearRowDrag();
+  };
+
+  const clearBmDrag = () => {
+    bmDragRef.current = null;
+    setDragBookmarkId(null);
+    setBmDrop(null);
+  };
+  const startBmDrag = (e: DragEvent<HTMLElement>, id: string, path: string) => {
+    bmDragRef.current = { id, path };
+    setDragBookmarkId(id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/x-baozi-organize-bookmark', id);
+  };
+  const overBm = (e: DragEvent<HTMLElement>, id: string) => {
+    const src = bmDragRef.current;
+    if (!src || src.id === id || !activePath || src.path !== activePath) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const after = dropSide(e) === 'after';
+    setBmDrop((prev) => (prev?.id === id && prev.after === after ? prev : { id, after }));
+  };
+  const leaveBm = (e: DragEvent<HTMLElement>, id: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setBmDrop((prev) => (prev?.id === id ? null : prev));
+  };
+  const dropBm = (e: DragEvent<HTMLElement>, id: string) => {
+    const src = bmDragRef.current;
+    if (!src || src.id === id || !activePath || src.path !== activePath || !rows) return;
+    e.preventDefault();
+    setRows(reorderPlanBookmark(rows, activePath, src.id, id, dropSide(e) === 'after' ? 'after' : 'before'));
+    clearBmDrag();
   };
 
   const propose = async () => {
@@ -685,7 +765,30 @@ export function OrganizePage() {
                   <div className="max-h-[360px] space-y-1 overflow-auto pr-1">
                     {(showAll ? groupedPreview : groupedPreview.slice(0, 20)).map((g) => (
                       <div key={g.root}>
-                        <div className="group flex items-center gap-1">
+                        <div
+                          className={`group flex items-center gap-1 rounded-md ${dragRowPath === g.root ? 'opacity-50' : ''}`}
+                          onDragOver={(e) => overRow(e, g.root)}
+                          onDragLeave={(e) => leaveRow(e, g.root)}
+                          onDrop={(e) => dropRow(e, g.root)}
+                          style={rowDrop?.path === g.root ? { boxShadow: dropShadow(rowDrop.after) } : undefined}
+                        >
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            draggable
+                            className="icon-btn !h-6 !w-6 hidden shrink-0 cursor-grab active:cursor-grabbing sm:inline-flex"
+                            aria-label={t('拖动调整顺序')}
+                            title={t('拖动调整顺序')}
+                            onDragStart={(e) => startRowDrag(e, g.root)}
+                            onDragEnd={clearRowDrag}
+                            onKeyDown={(e) => {
+                              if (!rows || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                              e.preventDefault();
+                              setRows(movePlanRow(rows, g.root, e.key === 'ArrowUp' ? -1 : 1));
+                            }}
+                          >
+                            <GripVertical size={13} aria-hidden />
+                          </span>
                           <button
                             type="button"
                             className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--sub)]"
@@ -701,7 +804,7 @@ export function OrganizePage() {
                             </span>
                             <span className="shrink-0 tabular-nums text-xs text-[var(--text-3)]">{g.count}</span>
                           </button>
-                          <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
+                          <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 sm:hidden">
                             <button
                               type="button"
                               className="icon-btn !h-6 !w-6"
@@ -726,12 +829,35 @@ export function OrganizePage() {
                           {g.rows.map((r) => (
                             <div
                               key={r.path}
-                              className="group flex items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-[var(--sub)]"
+                              className={`group flex items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-[var(--sub)] ${dragRowPath === r.path ? 'opacity-50' : ''}`}
+                              onDragOver={(e) => overRow(e, r.path)}
+                              onDragLeave={(e) => leaveRow(e, r.path)}
+                              onDrop={(e) => dropRow(e, r.path)}
                               style={{
                                 background: activePath === r.path ? 'var(--sub)' : undefined,
                                 borderLeft: activePath === r.path ? '2px solid var(--accent)' : '2px solid transparent',
+                                ...(rowDrop?.path === r.path ? { boxShadow: dropShadow(rowDrop.after) } : {}),
                               }}
                             >
+                              {editingPath !== r.path && (
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  draggable
+                                  className="icon-btn !h-6 !w-6 hidden shrink-0 cursor-grab active:cursor-grabbing sm:inline-flex"
+                                  aria-label={t('拖动调整顺序')}
+                                  title={t('拖动调整顺序')}
+                                  onDragStart={(e) => startRowDrag(e, r.path)}
+                                  onDragEnd={clearRowDrag}
+                                  onKeyDown={(e) => {
+                                    if (!rows || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                                    e.preventDefault();
+                                    setRows(movePlanRow(rows, r.path, e.key === 'ArrowUp' ? -1 : 1));
+                                  }}
+                                >
+                                  <GripVertical size={13} aria-hidden />
+                                </span>
+                              )}
                               {editingPath === r.path ? (
                                 <>
                                   <input
@@ -765,7 +891,7 @@ export function OrganizePage() {
                                     {r.path === g.root ? t('（直接放在大类）') : r.path.slice(g.root.length + 1)}
                                   </button>
                                   <span className="shrink-0 tabular-nums text-[var(--text-3)]">{r.bookmarkIds.length}</span>
-                                  <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                                  <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 sm:hidden">
                                     <button
                                       type="button"
                                       className="icon-btn !h-6 !w-6"
@@ -866,8 +992,32 @@ export function OrganizePage() {
                   </div>
                   <div className="max-h-[360px] space-y-0.5 overflow-auto">
                     {selectedBookmarks.map((b) => (
-                      <div key={b.id} className="group flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-[var(--sub)]">
-                        <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                      <div
+                        key={b.id}
+                        className={`group flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-[var(--sub)] ${dragBookmarkId === b.id ? 'opacity-50' : ''}`}
+                        onDragOver={(e) => overBm(e, b.id)}
+                        onDragLeave={(e) => leaveBm(e, b.id)}
+                        onDrop={(e) => dropBm(e, b.id)}
+                        style={bmDrop?.id === b.id ? { boxShadow: dropShadow(bmDrop.after) } : undefined}
+                      >
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          draggable
+                          className="icon-btn !h-6 !w-6 hidden shrink-0 cursor-grab active:cursor-grabbing sm:inline-flex"
+                          aria-label={t('拖动调整顺序')}
+                          title={t('拖动调整顺序')}
+                          onDragStart={(e) => startBmDrag(e, b.id, activePath ?? '')}
+                          onDragEnd={clearBmDrag}
+                          onKeyDown={(e) => {
+                            if (!rows || !activePath || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                            e.preventDefault();
+                            setRows(movePlanBookmarkOrder(rows, activePath, b.id, e.key === 'ArrowUp' ? -1 : 1));
+                          }}
+                        >
+                          <GripVertical size={13} aria-hidden />
+                        </span>
+                        <span className="flex shrink-0 items-center gap-0.5 opacity-0 hover-reveal transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 sm:hidden">
                           <button
                             type="button"
                             className="icon-btn !h-6 !w-6"

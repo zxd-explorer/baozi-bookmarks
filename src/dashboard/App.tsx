@@ -34,7 +34,7 @@ import { UrlCleanPage } from './pages/UrlCleanPage';
 import { THEMES } from './lib/theme';
 import type { BookmarkChangeEvent } from '../core/incremental';
 import { pushRecent } from '../core/recent';
-import { STORAGE_KEYS, getSynced, setStored } from '../core/storage';
+import { STORAGE_KEYS, getSynced, isSelfWrite, setStored } from '../core/storage';
 import type { AuditEntry } from '../core/audit';
 import type { Rule, Settings, SmartFolder, Snapshot } from '../core/types';
 import type { OpRecord } from '../core/undo';
@@ -426,32 +426,62 @@ export function App() {
       if (area === 'local') {
         const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
         const settingsChange = changes[STORAGE_KEYS.settings];
-        if (settingsChange && settingsChange.newValue) {
+        if (settingsChange && settingsChange.newValue && !isSelfWrite('local', STORAGE_KEYS.settings, settingsChange.newValue)) {
           const merged = mergeSettings(settingsChange.newValue as Settings);
           if (!same(merged, state.settings)) next.settings = merged;
         }
         const metaChange = changes[STORAGE_KEYS.meta];
-        if (metaChange && metaChange.newValue !== undefined && !same(metaChange.newValue, state.meta)) {
+        if (
+          metaChange &&
+          metaChange.newValue !== undefined &&
+          !isSelfWrite('local', STORAGE_KEYS.meta, metaChange.newValue) &&
+          !same(metaChange.newValue, state.meta)
+        ) {
           next.meta = (metaChange.newValue ?? {}) as typeof state.meta;
         }
         const opsChange = changes[STORAGE_KEYS.ops];
-        if (opsChange && opsChange.newValue !== undefined && !same(opsChange.newValue, state.ops)) {
+        if (
+          opsChange &&
+          opsChange.newValue !== undefined &&
+          !isSelfWrite('local', STORAGE_KEYS.ops, opsChange.newValue) &&
+          !same(opsChange.newValue, state.ops)
+        ) {
           next.ops = (opsChange.newValue ?? []) as OpRecord[];
         }
         const auditChange = changes[STORAGE_KEYS.audit];
-        if (auditChange && auditChange.newValue !== undefined && !same(auditChange.newValue, state.audit)) {
+        if (
+          auditChange &&
+          auditChange.newValue !== undefined &&
+          !isSelfWrite('local', STORAGE_KEYS.audit, auditChange.newValue) &&
+          !same(auditChange.newValue, state.audit)
+        ) {
           next.audit = (auditChange.newValue ?? []) as AuditEntry[];
         }
         const rulesChange = changes[STORAGE_KEYS.rules];
-        if (rulesChange && rulesChange.newValue !== undefined && !same(rulesChange.newValue, state.rules)) {
+        if (
+          rulesChange &&
+          rulesChange.newValue !== undefined &&
+          !isSelfWrite('local', STORAGE_KEYS.rules, rulesChange.newValue) &&
+          !same(rulesChange.newValue, state.rules)
+        ) {
           next.rules = (rulesChange.newValue ?? []) as Rule[];
         }
         const smartChange = changes[STORAGE_KEYS.smartFolders];
-        if (smartChange && smartChange.newValue !== undefined && !same(smartChange.newValue, state.smartFolders)) {
+        if (
+          smartChange &&
+          smartChange.newValue !== undefined &&
+          !isSelfWrite('local', STORAGE_KEYS.smartFolders, smartChange.newValue) &&
+          !same(smartChange.newValue, state.smartFolders)
+        ) {
           next.smartFolders = (smartChange.newValue ?? []) as SmartFolder[];
         }
         const snapChange = changes[STORAGE_KEYS.snapshots];
-        if (snapChange && snapChange.newValue !== undefined && !same(snapChange.newValue, state.snapshots)) {
+        if (
+          snapChange &&
+          snapChange.newValue !== undefined &&
+          !isSelfWrite('local', STORAGE_KEYS.snapshots, snapChange.newValue) &&
+          !same(snapChange.newValue, state.snapshots)
+        ) {
           next.snapshots = (snapChange.newValue ?? []) as Snapshot[];
         }
         if (Object.keys(next).length > 0) useAppStore.setState(next);
@@ -472,7 +502,7 @@ export function App() {
             if (changedBases.includes('settings')) {
               const synced = await getSynced<Settings | null>(STORAGE_KEYS.settings, null);
               const current = useAppStore.getState();
-              if (synced && current.settings.sync) {
+              if (synced && current.settings.sync && !isSelfWrite('sync', STORAGE_KEYS.settings, synced)) {
                 const merged = mergeSettings({
                   ...synced,
                   ai: { ...(synced.ai ?? {}), apiKey: current.settings.ai.apiKey },
@@ -486,7 +516,11 @@ export function App() {
             if (disposed) return;
             if (changedBases.includes('meta')) {
               const synced = await getSynced<ReturnType<typeof useAppStore.getState>['meta'] | null>(STORAGE_KEYS.meta, null);
-              if (synced && !same(synced, useAppStore.getState().meta)) {
+              if (
+                synced &&
+                !isSelfWrite('sync', STORAGE_KEYS.meta, synced) &&
+                !same(synced, useAppStore.getState().meta)
+              ) {
                 next.meta = synced;
                 void setStored(STORAGE_KEYS.meta, synced);
               }
@@ -494,7 +528,11 @@ export function App() {
             if (disposed) return;
             if (changedBases.includes('rules')) {
               const synced = await getSynced<Rule[] | null>(STORAGE_KEYS.rules, null);
-              if (synced && !same(synced, useAppStore.getState().rules)) {
+              if (
+                synced &&
+                !isSelfWrite('sync', STORAGE_KEYS.rules, synced) &&
+                !same(synced, useAppStore.getState().rules)
+              ) {
                 next.rules = synced;
                 void setStored(STORAGE_KEYS.rules, synced);
               }
@@ -502,7 +540,11 @@ export function App() {
             if (disposed) return;
             if (changedBases.includes('smartFolders')) {
               const synced = await getSynced<SmartFolder[] | null>(STORAGE_KEYS.smartFolders, null);
-              if (synced && !same(synced, useAppStore.getState().smartFolders)) {
+              if (
+                synced &&
+                !isSelfWrite('sync', STORAGE_KEYS.smartFolders, synced) &&
+                !same(synced, useAppStore.getState().smartFolders)
+              ) {
                 next.smartFolders = synced;
                 void setStored(STORAGE_KEYS.smartFolders, synced);
               }

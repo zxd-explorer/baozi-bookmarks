@@ -446,28 +446,25 @@ export function movePlanBookmark(rows: PlanRow[], bookmarkId: string, toPath: st
   return out.filter((r) => r.bookmarkIds.length > 0 || r.path === toPath);
 }
 
-/** 上移/下移一个分类块：path 可为大类名或完整子路径；大类连同所有子路径整体移动。 */
+/** 上移/下移一个分类块：path 可为大类名或完整子路径；同级块整体交换（含子树），不丢子行。 */
 export function movePlanRow(rows: PlanRow[], path: string, dir: -1 | 1): PlanRow[] {
   const targetParts = path.split('/');
   const parent = targetParts.slice(0, -1).join('/');
   const depth = targetParts.length;
-  const blockKey = (r: PlanRow): string => {
-    const p = r.path.split('/');
-    return parent === '' ? p[0] : p.slice(0, depth).join('/');
-  };
   const inLevel = (r: PlanRow): boolean => {
     const p = r.path.split('/');
     if (parent === '') return p.length >= 1;
     return p.length >= depth && p.slice(0, depth - 1).join('/') === parent;
   };
-  // 找到目标块：精确路径，或作为前缀包含在子路径里的大类
+  const blockKey = (r: PlanRow): string => {
+    const p = r.path.split('/');
+    return parent === '' ? p[0] : p.slice(0, depth).join('/');
+  };
   const key = blockKey({ path, bookmarkIds: [] });
-  const isMine = (r: PlanRow): boolean => blockKey(r) === key;
-  if (!rows.some(isMine)) return rows;
+  const isMine = (r: PlanRow): boolean => inLevel(r) && blockKey(r) === key;
   const blocks: string[] = [];
   for (const r of rows) {
     if (!inLevel(r)) continue;
-    // 只收集同级块：父路径相同、且路径段数不小于 depth
     const k = blockKey(r);
     if (!blocks.includes(k)) blocks.push(k);
   }
@@ -475,19 +472,20 @@ export function movePlanRow(rows: PlanRow[], path: string, dir: -1 | 1): PlanRow
   const otherPos = pos + dir;
   if (pos < 0 || otherPos < 0 || otherPos >= blocks.length) return rows;
   const otherKey = blocks[otherPos];
-  const isOther = (r: PlanRow): boolean => blockKey(r) === otherKey;
-  const firstMine = rows.findIndex(isMine);
-  const firstOther = rows.findIndex(isOther);
-  if (firstMine < 0 || firstOther < 0 || firstMine === firstOther) return rows;
-  const mineItems = rows.filter(isMine);
-  const otherItems = rows.filter(isOther);
-  const lo = Math.min(firstMine, firstOther);
-  const hi = Math.max(firstMine, firstOther);
-  const head = rows.slice(0, lo);
-  const tail = rows.slice(hi + 1);
-  const middle = rows.filter((r, i) => i > lo && i < hi && !isMine(r) && !isOther(r));
-  if (firstMine < firstOther) return [...head, ...otherItems, ...middle, ...mineItems, ...tail];
-  return [...head, ...mineItems, ...middle, ...otherItems, ...tail];
+  const isOther = (r: PlanRow): boolean => inLevel(r) && blockKey(r) === otherKey;
+  const mineRows = rows.filter(isMine);
+  const otherRows = rows.filter(isOther);
+  if (mineRows.length === 0 || otherRows.length === 0) return rows;
+  const indices: number[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (isMine(rows[i]) || isOther(rows[i])) indices.push(i);
+  }
+  const ordered = dir === -1 ? [...mineRows, ...otherRows] : [...otherRows, ...mineRows];
+  const out = [...rows];
+  indices.forEach((idx, i) => {
+    out[idx] = ordered[i];
+  });
+  return out;
 }
 
 /** 在某分类内上移/下移一条书签。 */
@@ -500,6 +498,71 @@ export function movePlanBookmarkOrder(rows: PlanRow[], path: string, bookmarkId:
   if (next < 0 || next >= row.bookmarkIds.length) return rows;
   const ids = [...row.bookmarkIds];
   [ids[idx], ids[next]] = [ids[next], ids[idx]];
+  return rows.map((r) => (r.path === path ? { path: r.path, bookmarkIds: ids } : r));
+}
+
+export type DropPosition = 'before' | 'after';
+
+/** 拖动分类到同级目标块前/后（大类连同子树整体移动）；不同层级或父级不处理。 */
+export function reorderPlanRow(
+  rows: PlanRow[],
+  fromPath: string,
+  toPath: string,
+  position: DropPosition,
+): PlanRow[] {
+  if (fromPath === toPath) return rows;
+  const fromParts = fromPath.split('/');
+  const toParts = toPath.split('/');
+  const parent = fromParts.slice(0, -1).join('/');
+  if (parent !== toParts.slice(0, -1).join('/')) return rows;
+  const depth = fromParts.length;
+  const blockKey = (path: string): string | null => {
+    const parts = path.split('/');
+    if (parent ? parts.length < depth || parts.slice(0, depth - 1).join('/') !== parent : false) return null;
+    return parent ? parts.slice(0, depth).join('/') : parts[0];
+  };
+  const fromKey = blockKey(fromPath);
+  const toKey = blockKey(toPath);
+  if (!fromKey || !toKey || fromKey === toKey) return rows;
+  const order: string[] = [];
+  for (const r of rows) {
+    const key = blockKey(r.path);
+    if (key && !order.includes(key)) order.push(key);
+  }
+  const fromIdx = order.indexOf(fromKey);
+  const toIdx = order.indexOf(toKey);
+  if (fromIdx < 0 || toIdx < 0) return rows;
+  const desired = order.filter((k) => k !== fromKey);
+  const insertAt = desired.indexOf(toKey) + (position === 'after' ? 1 : 0);
+  let out = rows;
+  let cur = fromIdx;
+  while (cur > insertAt) {
+    out = movePlanRow(out, fromPath, -1);
+    cur--;
+  }
+  while (cur < insertAt) {
+    out = movePlanRow(out, fromPath, 1);
+    cur++;
+  }
+  return out;
+}
+
+/** 拖动某分类内的一条书签到目标书签前/后。 */
+export function reorderPlanBookmark(
+  rows: PlanRow[],
+  path: string,
+  bookmarkId: string,
+  targetId: string,
+  position: DropPosition,
+): PlanRow[] {
+  if (bookmarkId === targetId) return rows;
+  const row = rows.find((r) => r.path === path);
+  if (!row) return rows;
+  if (!row.bookmarkIds.includes(bookmarkId) || !row.bookmarkIds.includes(targetId)) return rows;
+  const ids = row.bookmarkIds.filter((id) => id !== bookmarkId);
+  const at = ids.indexOf(targetId) + (position === 'after' ? 1 : 0);
+  ids.splice(at, 0, bookmarkId);
+  if (ids.every((id, i) => id === row.bookmarkIds[i])) return rows;
   return rows.map((r) => (r.path === path ? { path: r.path, bookmarkIds: ids } : r));
 }
 

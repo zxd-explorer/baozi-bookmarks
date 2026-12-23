@@ -277,22 +277,22 @@ export function TagsPage() {
     const affected: AffectedItem[] = [];
     const controller = new AbortController();
     setBatch({ label: t('正在写入标签'), done: 0, total: rows.length, controller });
+    const nextMeta = { ...useAppStore.getState().meta };
     const res = await runBatch(rows, {
       concurrency: 1,
       signal: controller.signal,
       onProgress: (done, total) => setBatch({ label: t('正在写入标签'), done, total, controller }),
       worker: async (row) => {
-        const currentMeta = useAppStore.getState().meta;
-        const entry = currentMeta[row.urlKey] ?? {};
+        const entry = nextMeta[row.urlKey] ?? {};
         const beforeTags = entry.tags ?? [];
         const tags = mergeTags(beforeTags, row.tags);
         if (JSON.stringify(beforeTags) === JSON.stringify(tags)) return false;
-        const nextMeta = { ...currentMeta, [row.urlKey]: { ...entry, tags } };
-        await setMeta(nextMeta);
+        nextMeta[row.urlKey] = { ...entry, tags };
         affected.push({ before: { urlKey: row.urlKey, tags: beforeTags }, after: { urlKey: row.urlKey, tags } });
         return true;
       },
     });
+    if (affected.length > 0) await setMeta(nextMeta);
     reportBatchFailures(res.failed, res.processed, pushToast);
     const applied = affected.length;
     const rec = {

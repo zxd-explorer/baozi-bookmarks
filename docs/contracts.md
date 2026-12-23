@@ -80,7 +80,7 @@
 - 超过 `ORGANIZE_TOKEN_BUDGET=30000` 走两阶段：抽样 100 条设计分类树（`buildTaxonomyPrompt/parseTaxonomy`），再按每批 200 条分配（`buildAssignPrompt/parseAssignments`），路径限制在已有路径。
 - 解析：`parseTaxonomy` 只保留已知 bookmarkId、去重、一级上限取用户指定值（自动时 6 个，最大 10 个）、总分类数最多 30、深度不超过所选层数；`parseAssignments` 丢弃未知 id 与不存在路径。
 - 兜底：`fillUnassigned` 按标题/网址匹配已有分类名，不匹配归入当前语言的「其他」（如 `t('其他')` → Other）；预览按本地化后的路径判断并显示覆盖率，已归类为 0 时禁用确认。
-- 预览：左右双栏；左栏分类树（最多 20 个大类可展开全部），大类/子类悬停可上移/下移；右栏书签明细（favicon+标题+域名），悬停可上下移或改分类。
+- 预览：左右双栏；左栏分类树（最多 20 个大类可展开全部），右栏书签明细（favicon+标题+域名）。排序支持鼠标拖动：分类大类/同级子类拖到目标块前/后（`reorderPlanRow`，整块含子树移动，不同层级/父级不处理；行内 `GripVertical` 手柄，落点上下指示线）；当前分类内书签拖到目标书签前/后（`reorderPlanBookmark`）；桌面端隐藏上下按钮，移动端触屏保留上下按钮兜底；拖动手柄可 Tab 聚焦并用 ↑/↓ 键盘排序；`movePlanRow` 修复整块交换不丢子行。
 - 本地编辑：子类重命名/合并/删除；「让 AI 调整」只发方案结构与路径，不带书签清单；层级只在范围处设置。
 - 目录策略：新建 `AI 整理`（已存在则编号）或合并到已有 `AI 整理`。
 - 空目录：整理后不自动删源目录，toast +「清理空目录」卡片确认后单独记 op。
@@ -88,7 +88,7 @@
 - 执行：确认 → 自动恢复点 → 建目录移动书签 → 写 move op + audit；清理空目录单独确认。
 
 ### AI 打标签 / 改标题
-- 打标签：未打标签书签过滤内网/含凭据后每批 10 条，`parseTagResponse` 容错 ```json、字符串 index、逗号/顿号分隔的 tags 字符串与单数 `tag` 字段，每条最多 5 个标签；每批独立容错并自动重试一次，失败/取消不再丢弃已生成批次，预览保留并显示「AI 未返回 N 条」「不会发给 AI 的未打数（内网/含账号密码）」，可「重试未返回」继续补齐；预览勾选后写入 `meta[urlKey].tags`（合并，最多 12 个，`mergeTags`），有变更时写 tag op 可撤销。
+- 打标签：未打标签书签过滤内网/含凭据后每批 10 条，`parseTagResponse` 容错 ```json、字符串 index、逗号/顿号分隔的 tags 字符串与单数 `tag` 字段，每条最多 5 个标签；每批独立容错并自动重试一次，失败/取消不再丢弃已生成批次，预览保留并显示「AI 未返回 N 条」「不会发给 AI 的未打数（内网/含账号密码）」，可「重试未返回」继续补齐；预览勾选后在内存合并所有选中行并单次 `setMeta` 写入 `meta[urlKey].tags`（合并，最多 12 个，`mergeTags`），有变更时写 tag op 可撤销。
 - 改标题：`buildRenamePrompt/parseRenameResponse`；确认后逐条更新书签，记 rename op + audit。
 - 按规则打标签：应用带 tag 动作的规则，写 tag op + audit。
 
@@ -177,7 +177,7 @@
 - 跳转定位：`ui.focus`（`FocusTarget`：scan-group / bookmark / folder / dup-group / tag）由任务卡/按钮设置，目标页消费后清空；整理向导的深层跳转定位文件夹页 `#folders-deep`、打标签定位标签页 `#tags-all`；`.row-highlight` 1.2s 淡出，reduced-motion 下静态描边。
 
 ## 稳定性 / 安全 / 实时与界面规范（0.11.1）
-- **存储写入与加载**：`core/storage.ts` 本地与同步写入按 key 串行排队，避免并发覆盖；`setStored/setSynced` 返回成功状态，同步失败在设置页提示；`store/app.ts` 提供 `updateMeta(updater)` / `updateSettings(updater)`，页面禁止用渲染闭包整表写 meta/settings；启动加载失败保持 `loaded=false` 且 `reload()` 重试走完整 load；同步数据加载后立即回写本地，关闭同步时把当前内存 meta/rules/smartFolders 落本地；`App` 监听 `storage.onChanged`（local+sync）同步 `settings/meta/ops/audit/rules/smartFolders/snapshots`。
+- **存储写入与加载**：`core/storage.ts` 本地与同步写入按 key 串行排队，避免并发覆盖；`setStored/setSynced` 记录本上下文最近写入快照签名（`isSelfWrite`，10s/32 条上限），`App` 的 `storage.onChanged` 忽略自写回声，避免连续 meta 写入时旧回声回滚内存状态（标签/批量操作实时同步与落盘）；`setStored/setSynced` 返回成功状态，同步失败在设置页提示；`store/app.ts` 提供 `updateMeta(updater)` / `updateSettings(updater)`，页面禁止用渲染闭包整表写 meta/settings；启动加载失败保持 `loaded=false` 且 `reload()` 重试走完整 load；同步数据加载后立即回写本地，关闭同步时把当前内存 meta/rules/smartFolders 落本地；`App` 监听 `storage.onChanged`（local+sync）同步 `settings/meta/ops/audit/rules/smartFolders/snapshots`。
 - **AI / 隐私 / 扫描安全**：`isIntranet` 覆盖 `0.0.0.0/8`、`10/8`、`127/8`、`169.254/16`、`100.64/10`、`172.16/12`、`192.168/16`、`198.18/15`、IPv6 本地/链路本地/唯一本地、`localhost`/`.localhost`/`.local`/`.internal`/`.lan`/`.home.arpa` 及尾点；AI 无论 `privacy` 开关都跳过内网与含账号密码 URL；自定义 AI 接口必须 `https://`（本机 localhost/127.0.0.1/[::1] 可 http）；扫描 Worker 手动逐跳跟随重定向并每跳复检内网/凭据/超过 10 跳循环，读不到 Location 时不盲目跟随。
 - **分享/导入/恢复**：分享码限制输入长度/解压字节/条数/字段长度，纯文本解析保留配对括号 URL 并只收 http(s)；JSON 合并仅白名单合并 tags（并集）与保留的 note/alias，校验 version/checksum，走确认 + 恢复点 + tag op + audit；HTML 导入过滤非 http(s)、复用已有子目录、逐项失败计数并记录成功项；`downloadText` 延迟 revoke；恢复点 `mergeMetaOnRestore` 的 check 取 `checkedAt` 较新值，`restoreSnapshot` 根目录按 id 优先/标题兜底，无匹配根报错；`planUrlCleanup` 跳过 ignored。
 - **整理正确性**：扫描 `runToken` 丢弃旧 Worker 事件、按开始时 `urlKey` 回写、落盘后 `acknowledge`、暂停恢复按已完成结果数计进度、运行中禁止再次全量启动；手动「其实能用」以 meta 无 code 的 ok 判定并可从 op 撤销；删除空目录前实时递归复核；批量移动/删除逐项记录成功项；undo tag/meta 逆序重放并支持 note/alias，删除恢复后回填 folder/bookmark id 映射；`pendingFilter` 消费后清空；Notes/备注保存写 tag op + audit + 撤销；Organize「让 AI 调整」prompt 仅含路径/数量并按返回结构本地映射，新目录名 `AI 整理` 走四语；空目录清理补确认 + 恢复点。
@@ -214,7 +214,7 @@
 | `src/core/core.test.ts` | tree/stats/overview/search/dedupe/folder/audit/undo |
 | `src/core/features.test.ts` | storage/scanner/ai providers/importexport（含单行多 DT/单引号属性）/snapshots/rules/smart-folders/timeline/habits/report/dormant/pollute/flatten |
 | `src/dashboard/lib/keep-alive.test.ts` | 路由保活：有任务隐藏保留、任务结束保留到访问、无任务立即卸载 |
-| `src/core/organize.test.ts` | 智能整理提示词、两阶段、层数投影、覆盖率、本地编辑 |
+| `src/core/organize.test.ts` | 提示词、两阶段、层数投影、覆盖率、本地编辑、拖动排序（分类整块、书签前后） |
 | `src/core/parity.test.ts` | 分类原因、展示模式、文件夹过滤、taxonomy、同义文件夹、标签颜色 |
 | `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |
 | `src/core/share-code.test.ts` | 分享码收集过滤/编码往返/100 条码长/损坏码/非 http 过滤/范围过滤/文本清单往返与宽松解析 |
@@ -235,7 +235,7 @@
 | `src/dashboard/lib/ops.test.ts` | meta op 撤销（ignored/check）、import op 撤销书签与新建文件夹 |
 | `src/dashboard/lib/snapshot-ops.test.ts` | 恢复点按 id 校准、保留 dateAdded、跨根目录移动 |
 | `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见、main_frame 过滤、注册回滚、过期清理 |
-| `src/core/storage.test.ts` | 同步 8KB 分片往返、直存/缩容清旧分片、配额失败保留旧值、并发写、孤立代理项、clearAllStored |
+| `src/core/storage.test.ts` | 同步 8KB 分片往返、直存/缩容清旧分片、配额失败保留旧值、并发写、孤立代理项、clearAllStored、自写回声识别（local/sync） |
 | `src/core/roving.test.ts` | tab 方向键/Home/End/禁用跳过/空列表 |
 | `src/background.test.ts` | 右键菜单注册与语言切换、菜单点击新建/聚焦 dashboard |
 | `src/popup/data.test.ts` | 弹窗统计计算、同步优先合并与本地 apiKey 保留 |

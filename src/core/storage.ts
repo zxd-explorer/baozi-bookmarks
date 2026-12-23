@@ -12,6 +12,59 @@ export const STORAGE_KEYS = {
 const memory = new Map<string, unknown>();
 const writeQueues = new Map<string, Promise<unknown>>();
 
+const SELF_WRITE_TTL_MS = 10_000;
+const SELF_WRITE_MAX = 32;
+const selfWrites = new Map<string, Map<string, number>>();
+
+type StorageArea = 'local' | 'sync';
+
+function valueSignature(value: unknown): string {
+  try {
+    const s = JSON.stringify(value);
+    let h1 = 5381;
+    let h2 = 52711;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = ((h1 << 5) + h1 + c) >>> 0;
+      h2 = ((h2 ^ c) * 16777619) >>> 0;
+    }
+    return `${s.length}:${h1}:${h2}`;
+  } catch {
+    return 'x';
+  }
+}
+
+function recordSelfWrite(area: StorageArea, key: string, value: unknown): void {
+  const bucketKey = `${area}:${key}`;
+  const now = Date.now();
+  let map = selfWrites.get(bucketKey);
+  if (!map) {
+    map = new Map();
+    selfWrites.set(bucketKey, map);
+  }
+  for (const [sig, at] of map) if (now - at > SELF_WRITE_TTL_MS) map.delete(sig);
+  map.set(valueSignature(value), now);
+  while (map.size > SELF_WRITE_MAX) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+/** 判断 storage.onChanged 事件是否是自己刚写入的回声（自写快照可能已过时，不能回写内存状态）。 */
+export function isSelfWrite(area: StorageArea, key: string, value: unknown): boolean {
+  const map = selfWrites.get(`${area}:${key}`);
+  if (!map) return false;
+  const sig = valueSignature(value);
+  const at = map.get(sig);
+  if (at === undefined) return false;
+  if (Date.now() - at > SELF_WRITE_TTL_MS) {
+    map.delete(sig);
+    return false;
+  }
+  return true;
+}
+
 function enqueueWrite(taskKey: string, task: () => Promise<void>): Promise<void> {
   const prev = writeQueues.get(taskKey) ?? Promise.resolve();
   const next = prev.catch(() => undefined).then(task);
@@ -140,6 +193,7 @@ export async function getSynced<T>(key: string, fallback: T): Promise<T> {
 
 /** 写入同步存储；单键超 8KB 自动分片；返回 false 表示配额/离线/权限等失败（调用方应给出反馈）。 */
 export async function setSynced<T>(key: string, value: T): Promise<boolean> {
+  recordSelfWrite('sync', key, value);
   try {
     if (!hasChromeSync()) return true;
     await enqueueWrite(`sync:${key}`, async () => {
@@ -185,6 +239,7 @@ export async function setSynced<T>(key: string, value: T): Promise<boolean> {
 
 /** 按 key 串行写入本地存储，避免并发读改写乱序覆盖；返回是否成功。 */
 export async function setStored<T>(key: string, value: T): Promise<boolean> {
+  recordSelfWrite('local', key, value);
   try {
     if (!hasChromeStorage()) {
       memory.set(key, value);

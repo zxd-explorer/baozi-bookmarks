@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearAllStored, getSynced, setSynced } from './storage';
+import { clearAllStored, getSynced, isSelfWrite, setStored, setSynced } from './storage';
 
 interface SyncMock {
   data: Map<string, unknown>;
@@ -38,6 +38,34 @@ function makeSync(initial: Record<string, unknown> = {}, maxItemBytes = 8192): S
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('self write tracking', () => {
+  it('recognizes values written by this context in local and sync storage', async () => {
+    const sync = makeSync();
+    const local = {
+      data: new Map<string, unknown>(),
+      get: vi.fn(async (keys: string | string[] | null) => {
+        const list = keys === null ? [...local.data.keys()] : Array.isArray(keys) ? keys : [keys];
+        const out: Record<string, unknown> = {};
+        for (const k of list) if (local.data.has(k)) out[k] = local.data.get(k);
+        return out;
+      }),
+      set: vi.fn(async (obj: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(obj)) local.data.set(k, v);
+      }),
+      remove: vi.fn(async (keys: string | string[]) => {
+        for (const k of Array.isArray(keys) ? keys : [keys]) local.data.delete(k);
+      }),
+    };
+    vi.stubGlobal('chrome', { storage: { local, sync } });
+    await setStored('baozi.meta', { a: { tags: ['x'] } });
+    expect(isSelfWrite('local', 'baozi.meta', { a: { tags: ['x'] } })).toBe(true);
+    expect(isSelfWrite('local', 'baozi.meta', { a: { tags: ['y'] } })).toBe(false);
+    await setSynced('baozi.meta', { a: { tags: ['x'] } });
+    expect(isSelfWrite('sync', 'baozi.meta', { a: { tags: ['x'] } })).toBe(true);
+    expect(isSelfWrite('sync', 'baozi.meta', { a: { tags: ['y'] } })).toBe(false);
+  });
 });
 
 describe('sync storage chunking', () => {
