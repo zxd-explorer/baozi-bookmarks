@@ -2,6 +2,7 @@ import { t } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { serializeBookmarkListHtml } from '../../core/importexport';
 import { urlKey } from '../../core/url';
 import {
@@ -43,6 +44,8 @@ export function SharePage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dest, setDest] = useState('__new__');
   const [withTags, setWithTags] = useState(true);
+  const [importing, setImporting] = useState(false);
+  useNavProgress('share', importing ? 'busy' : null);
 
   const scope = useMemo(() => parseScope(scopeValue), [scopeValue]);
   const scopeResult = useMemo(() => collectShareItems(index, meta, scope), [index, meta, scope]);
@@ -160,6 +163,7 @@ export function SharePage() {
     }
     const destLabel = dest === '__new__' ? t('新建文件夹「导入的书签」') : (index.foldersById.get(dest)?.path ?? '');
     askConfirm(t('导入 {v0} 个书签到「{v1}」？导入前会自动创建恢复点。', { v0: targets.length, v1: destLabel }), () => {
+      setImporting(true);
       void (async () => {
         await snapshotBeforeChange('导入书签前');
         const barId = await firstRootFolderId();
@@ -234,7 +238,9 @@ export function SharePage() {
         setShareInput('');
         const undoIds = tagOpId ? [tagOpId, rec.id] : [rec.id];
         pushToast(t('已导入分享码 {v0} 个书签', { v0: imported }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
-      })();
+      })()
+        .catch((err) => pushToast(t('失败：') + (err instanceof Error ? err.message : String(err))))
+        .finally(() => setImporting(false));
     });
   };
 
@@ -387,7 +393,7 @@ export function SharePage() {
                   <button
                     type="button"
                     className="btn btn-sm btn-primary ml-auto"
-                    disabled={selected.size === 0}
+                    disabled={selected.size === 0 || importing}
                     onClick={doShareImport}
                   >
                     {t('导入 {v0} 条', { v0: selected.size })}</button>

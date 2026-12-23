@@ -62,7 +62,8 @@ export function RulesPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [nl, setNl] = useState('');
   const [busy, setBusy] = useState(false);
-  useNavProgress('rules', busy ? 'busy' : null);
+  const [applying, setApplying] = useState(false);
+  useNavProgress('rules', busy || applying ? 'busy' : null);
   const [nlPreview, setNlPreview] = useState<{ cmd: NlCommand; targets: FlatBookmark[] } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [dragRuleId, setDragRuleId] = useState<string | null>(null);
@@ -210,6 +211,7 @@ export function RulesPage() {
   const applyRules = () => {
     if (plans.length === 0) return;
     askConfirm(t('按规则处理 {v0} 条书签？执行前会自动创建恢复点。', { v0: plans.length }), () => {
+      setApplying(true);
       void (async () => {
         await snapshotBeforeChange('应用规则前');
         let moved = 0;
@@ -239,7 +241,9 @@ export function RulesPage() {
         await reload();
         await pushAudit({ at: Date.now(), action: 'rules', count: tagged + moved, summary: t('规则执行：打标签 {v0} 条，移动 {v1} 条', { v0: tagged, v1: moved }) });
         pushToast(t('规则执行完成：打标签 {v0} 条，移动 {v1} 条', { v0: tagged, v1: moved }));
-      })();
+      })()
+        .catch((err) => pushToast(t('失败：') + (err instanceof Error ? err.message : String(err))))
+        .finally(() => setApplying(false));
     });
   };
 
@@ -294,6 +298,7 @@ export function RulesPage() {
           ? t('给 {v0} 条书签打标签「{v1}」', { v0: targets.length, v1: cmd.tag ?? '' })
           : t('删除 {v0} 条书签', { v0: targets.length });
     askConfirm(t('将{v0}？执行前会自动创建恢复点。', { v0: text }), () => {
+      setApplying(true);
       void (async () => {
         await snapshotBeforeChange('自然语言指令前');
         if (cmd.action === 'move' && cmd.to) {
@@ -313,7 +318,9 @@ export function RulesPage() {
         setNlPreview(null);
         setNl('');
         pushToast(t('指令已执行'));
-      })();
+      })()
+        .catch((err) => pushToast(t('失败：') + (err instanceof Error ? err.message : String(err))))
+        .finally(() => setApplying(false));
     }, cmd.action === 'delete');
   };
 
@@ -461,6 +468,7 @@ export function RulesPage() {
                     <button
                       type="button"
                       className={`btn btn-sm ${nlPreview.cmd.action === 'delete' ? 'btn-danger-solid' : 'btn-primary'}`}
+                      disabled={applying}
                       onClick={applyNl}
                     >
                       {t('执行一次')}</button>
@@ -495,7 +503,7 @@ export function RulesPage() {
                   e.target.value = '';
                 }}
               />
-              <button type="button" className="btn btn-sm btn-soft" disabled={plans.length === 0} onClick={applyRules}>
+              <button type="button" className="btn btn-sm btn-soft" disabled={plans.length === 0 || applying} onClick={applyRules}>
                 {t('应用规则')}{plans.length > 0 ? t('（{v0} 条）', { v0: plans.length }) : ''}
               </button>
             </>

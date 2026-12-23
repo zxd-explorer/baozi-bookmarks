@@ -1,0 +1,29 @@
+import type { Route } from '../store/ui';
+
+export interface KeepAliveState {
+  mounted: Route[];
+  hadTask: Partial<Record<Route, boolean>>;
+  keepUntilVisit: Set<Route>;
+}
+
+/**
+ * 路由保活：当前页始终保留；有任务的路由隐藏时也保留（任务继续跑）。
+ * 任务在隐藏期间结束则保留到用户回来查看一次，看过后离开且无任务才卸载。
+ */
+export function syncKeepAlive(
+  state: KeepAliveState,
+  route: Route,
+  tasks: Partial<Record<Route, unknown>>,
+): KeepAliveState {
+  const mounted = state.mounted.includes(route) ? state.mounted : [...state.mounted, route];
+  const keepUntilVisit = new Set(state.keepUntilVisit);
+  keepUntilVisit.delete(route);
+  const hadTask: Partial<Record<Route, boolean>> = {};
+  for (const r of mounted) {
+    const active = !!tasks[r];
+    hadTask[r] = active;
+    if (!active && state.hadTask[r] && r !== route) keepUntilVisit.add(r);
+  }
+  const nextMounted = mounted.filter((r) => r === route || !!tasks[r] || keepUntilVisit.has(r));
+  return { mounted: nextMounted, hadTask, keepUntilVisit };
+}

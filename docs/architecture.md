@@ -24,9 +24,9 @@ src/
   worker/scan.worker.ts
   popup/                main.tsx / Popup.tsx / data.ts（轻量弹窗，不加载 app store）
   dashboard/
-    main.tsx / App.tsx
+    main.tsx / App.tsx（路由 + 保活）
     store/            app.ts（主状态）/ scan.ts（扫描 Worker）/ ui.ts（路由/弹窗/toast/整理草稿/导航任务进度）
-    lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain / scan-start / undo-many / batch
+    lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain / scan-start / undo-many / batch / nav-progress / keep-alive
     components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / BatchProgress / BulkBar / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice / TabStrip / BookmarkSearchButton / BookmarkEditedBox
     pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、备份与恢复、离线分享、AI 助手、设置、使用指南）
   dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建

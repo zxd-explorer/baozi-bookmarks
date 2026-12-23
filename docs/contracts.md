@@ -74,11 +74,11 @@
 - API Key 只存 `baozi.settings.ai.apiKey`，不进导出、不进日志、不同步。
 
 ### 智能整理
-- 范围：全部或某文件夹（含子树）；可选分类层级 1/2/3（默认 2）；内网地址不发送。
-- 提示词 `buildOrganizePrompt`：隐私开只发 `id | 标题 | 域名`，关发完整网址。
+- 范围：全部或某文件夹（含子树）；可选分类层级 1/2/3（默认 2）；可选一级分类数量：自动（系统决定，最多 6 个）或用户指定 1–10 个（`organizeDraft.rootCount`，`normalizeRootLimit` 截断上限 10、空/非法回 自动）；内网地址不发送。
+- 提示词 `buildOrganizePrompt` / `buildTaxonomyPrompt` / `buildRefinePrompt`：隐私开只发 `id | 标题 | 域名`，关发完整网址；自动时提示「一级分类最多 6 个」，用户指定时写「一级分类不超过 N 个（用户指定）」。
 - Token：`breakdownPromptTokens` 前 4 行为指令、其余为书签内容；中文 1 字≈1 token、其余 4 字符≈1 token；显示「指令 + 书签 = 总 token」。
 - 超过 `ORGANIZE_TOKEN_BUDGET=30000` 走两阶段：抽样 100 条设计分类树（`buildTaxonomyPrompt/parseTaxonomy`），再按每批 200 条分配（`buildAssignPrompt/parseAssignments`），路径限制在已有路径。
-- 解析：`parseTaxonomy` 只保留已知 bookmarkId、去重、一级最多 6 个、总分类数最多 30、深度不超过所选层数；`parseAssignments` 丢弃未知 id 与不存在路径。
+- 解析：`parseTaxonomy` 只保留已知 bookmarkId、去重、一级上限取用户指定值（自动时 6 个，最大 10 个）、总分类数最多 30、深度不超过所选层数；`parseAssignments` 丢弃未知 id 与不存在路径。
 - 兜底：`fillUnassigned` 按标题/网址匹配已有分类名，不匹配归入当前语言的「其他」（如 `t('其他')` → Other）；预览按本地化后的路径判断并显示覆盖率，已归类为 0 时禁用确认。
 - 预览：左右双栏；左栏分类树（最多 20 个大类可展开全部），大类/子类悬停可上移/下移；右栏书签明细（favicon+标题+域名），悬停可上下移或改分类。
 - 本地编辑：子类重命名/合并/删除；「让 AI 调整」只发方案结构与路径，不带书签清单；层级只在范围处设置。
@@ -159,9 +159,10 @@
 
 ## 外壳 / 导航 / 移动端
 
+- 路由保活（`lib/keep-alive.ts:syncKeepAlive` + `App.tsx`）：当前页始终挂载；页面任务登记在 `ui.navProgress` 时，切到其他页只隐藏不卸载，任务继续执行、结果/预览保留、侧栏进度条继续；隐藏期间任务结束的页面保留到用户回来查看一次，看过后离开且无任务才卸载；无任务页面切走立即卸载。页面隐藏用 `hidden`（不参与布局/可访问树）。
 - 单页 dashboard，hash 路由 `#/<route>`（带查询参数时按路由部分匹配），未知路由回落 `overview`；扩展图标点击弹出 `popup.html` 轻量面板（失效/重复/空文件夹/顶层超标 + 打开整理/开始扫描/创建恢复点）；`contextMenus` 注册网页/链接右键菜单「在包子书签整理中查找当前页面 / 此链接」并打开或聚焦 dashboard `#/bookmarks?q=<url>`（Chrome/Edge 不支持书签管理器右键上下文；书签/文件夹入口通过弹窗/总览/列表进行）；共 18 个页面；「导入导出」与「恢复与撤销」已合并为「备份与恢复」（`#/transfer`，旧 `#/safety` 映射到 `transfer`），内含导入、导出与差异预览、恢复点、可撤销操作记录、回写步骤。
 - 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
-- 侧栏任务进度条：对应导航项底部显示 3px 进度条（`.nav-progress`，装饰性 `aria-hidden`，按钮内 `sr-only` 文本播报 `done / total` 或「进行中」，reduced-motion 关闭动画）；扫描运行中由扫描 store（done/total）驱动、切页后仍保留；其余页面任务经 `lib/nav-progress.ts:useNavProgress` 写入 `ui.navProgress`，任务结束或离开页面自动清除；覆盖批量操作（总览/全部书签/链接检查/重复书签/文件夹/标签）、AI 生成/重命名（标签）、读取访问记录（时间线）、导入/恢复（备份与恢复）、智能整理、规则解析、AI 测试连接；无总项数的忙碌态为不确定进度动画（`busy`）。
+- 侧栏任务进度条：对应导航项底部显示 3px 进度条（`.nav-progress`，装饰性 `aria-hidden`，按钮内 `sr-only` 文本播报 `done / total` 或「进行中」，reduced-motion 关闭动画）；扫描运行中由扫描 store（done/total）驱动、切页后仍保留；其余页面任务经 `lib/nav-progress.ts:useNavProgress` 写入 `ui.navProgress`，任务结束或真正卸载时清除；切页期间页面由路由保活继续执行（见「路由保活」）；覆盖批量操作（总览/全部书签/链接检查/重复书签/文件夹/标签/网址优化）、标记为能用（链接检查）、AI 生成/重命名（标签）、读取访问记录（时间线）、导入/恢复（备份与恢复）、智能整理生成/调整/执行、规则解析/应用/自然语言执行、分享导入、AI 测试连接；无总项数的忙碌态为不确定进度动画（`busy`）。
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
 - 命令面板：过滤页面与前 20 条书签；空输入先列「最近」（`ui.recentRoutes`）再列全部页面；Enter 跳页/打开书签；Esc 关闭。
 - 三态组件：loading / error（可重试）/ empty / 正常。
@@ -191,7 +192,7 @@
 - **跳转链监听**：`webRequest` 仅订阅 `main_frame`；注册异常回滚已注册监听器；活跃请求超 60s 视为过期清理；`stop()` 容错逐项移除并清空缓存。
 - **单复数**：`tn(n, zh, vars)` 用于主要计数文案；英/西词典以 `单数|复数` 存储，`t()` 不得用于含复数形式的键；四语词典键集与占位符保持一致。
 - **manifest 本地化**：`default_locale: zh_CN`，名称/描述/action 标题用 `__MSG_extName__` / `__MSG_extDescription__` / `__MSG_extActionTitle__`；`public/_locales/{zh_CN,en,es,ja}/messages.json` 四语同键，构建产物包含 `_locales/`。
-- **异步取消**：AI 测试连接、Organize 生成/调整、Tags 生成/改名、Rules 自然语言指令的在途请求在页面卸载时 abort，并忽略后续状态与 toast 更新；`ensureAiReady` 返回后重新检查挂载；Popup 异步加载按序号丢弃旧结果。
+- **异步取消**：页面任务进行时由路由保活保持挂载（不因切页 abort）；真正卸载（无任务切页、已完成页面查看后离开、关闭标签）时 AI 测试连接、Organize 生成/调整、Tags 生成/改名、Rules 自然语言指令的在途请求 abort 并忽略后续更新；`ensureAiReady` 返回后重新检查挂载；Popup 异步加载按序号丢弃旧结果。
 - **控件与布局对齐**：`.input` 基础样式位于 `@layer components`（Tailwind 宽度/最小高度/内边距工具类可覆盖）；全部书签筛选条单行对齐、清除按钮高 42px；智能文件夹工具栏、整理 AI 调整行、标签备注行输入与按钮统一 30px（移动 36px）；设置页分区间距 20px 与全站统一；文件夹页底层两块卡片 `self-start` 不拉伸；桌面/移动四语复核无横向溢出与控件错位。
 - **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；顶栏响应式修复、`.panel.overflow-*` 滚动放行与四语 320–1440 宽度/18 页审计通过；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
 
@@ -212,6 +213,7 @@
 |---|---|
 | `src/core/core.test.ts` | tree/stats/overview/search/dedupe/folder/audit/undo |
 | `src/core/features.test.ts` | storage/scanner/ai providers/importexport（含单行多 DT/单引号属性）/snapshots/rules/smart-folders/timeline/habits/report/dormant/pollute/flatten |
+| `src/dashboard/lib/keep-alive.test.ts` | 路由保活：有任务隐藏保留、任务结束保留到访问、无任务立即卸载 |
 | `src/core/organize.test.ts` | 智能整理提示词、两阶段、层数投影、覆盖率、本地编辑 |
 | `src/core/parity.test.ts` | 分类原因、展示模式、文件夹过滤、taxonomy、同义文件夹、标签颜色 |
 | `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |

@@ -44,6 +44,7 @@ import { Section } from '../components/Guide';
 import { ThreeState } from '../components/ThreeState';
 import { AiNotice } from '../components/AiNotice';
 import { Favicon } from '../components/Favicon';
+import { BatchProgress } from '../components/BatchProgress';
 
 const AI_ROOT_LEGACY = 'AI 整理';
 
@@ -85,6 +86,8 @@ export function OrganizePage() {
   const setScopeId = (v: string) => setDraft({ scopeId: v });
   const generatedDepth = draft.generatedDepth;
   const setGeneratedDepth = (d: 1 | 2 | 3) => setDraft({ generatedDepth: d });
+  const rootCount = draft.rootCount ?? null;
+  const setRootCount = (v: number | null) => setDraft({ rootCount: v });
   const setTaxonomy = (v: TaxonomyNode[] | null) => setDraft({ taxonomy: v });
   const rows = draft.rows;
   const setRows = (v: PlanRow[] | null | ((prev: PlanRow[] | null) => PlanRow[] | null)) =>
@@ -94,7 +97,8 @@ export function OrganizePage() {
   const pendingDeletes = draft.pendingDeletes;
   const setPendingDeletes = (v: string[] | null) => setDraft({ pendingDeletes: v });
   const [busy, setBusy] = useState(false);
-  useNavProgress('organize', busy ? 'busy' : null);
+  const [applyProgress, setApplyProgress] = useState<{ done: number; total: number } | null>(null);
+  useNavProgress('organize', busy ? 'busy' : applyProgress);
   const [progress, setProgress] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [showUncovered, setShowUncovered] = useState(false);
@@ -147,8 +151,8 @@ export function OrganizePage() {
   }, [index, folders]);
 
   const fullPrompt = useMemo(
-    () => buildOrganizePrompt(scopeBookmarks, settings.ai.privacy, generatedDepth),
-    [scopeBookmarks, settings.ai.privacy, generatedDepth],
+    () => buildOrganizePrompt(scopeBookmarks, settings.ai.privacy, generatedDepth, rootCount),
+    [scopeBookmarks, settings.ai.privacy, generatedDepth, rootCount],
   );
   const tokenInfo = useMemo(() => breakdownPromptTokens(fullPrompt), [fullPrompt]);
   const fullTokens = tokenInfo.total;
@@ -215,6 +219,7 @@ export function OrganizePage() {
     const controller = new AbortController();
     abortRef.current = controller;
     const depth = generatedDepth;
+    const rootLimit = rootCount;
     try {
       if (!tooBig) {
         const prompt = fullPrompt;
@@ -224,7 +229,7 @@ export function OrganizePage() {
         );
         if (!mountedRef.current) return;
         const allowed = new Set(scopeBookmarks.map((b) => b.id));
-        const nodes = parseTaxonomy(content, allowed, depth);
+        const nodes = parseTaxonomy(content, allowed, depth, rootLimit);
         if (nodes.length === 0) {
           patchTurn(turn, { reply: content, summary: t('没有解析出可用分类') });
           pushToast(t('AI 没有返回可用的分类方案'));
@@ -242,13 +247,13 @@ export function OrganizePage() {
       } else {
         // 两阶段：先抽样定分类树，再分批分配
         const sample = sampleForTaxonomy(scopeBookmarks);
-        const taxPrompt = buildTaxonomyPrompt(sample, settings.ai.privacy, depth);
+        const taxPrompt = buildTaxonomyPrompt(sample, settings.ai.privacy, depth, rootLimit);
         const taxTurn = pushTurn({ prompt: taxPrompt, reply: '' });
         const taxContent = await callChat(settings.ai, taxPrompt, controller.signal, (chunk) =>
           appendTurnRef.current(taxTurn, chunk),
         );
         if (!mountedRef.current) return;
-        const nodes = parseTaxonomy(taxContent, new Set(), depth);
+        const nodes = parseTaxonomy(taxContent, new Set(), depth, rootLimit);
         if (nodes.length === 0) {
           patchTurn(taxTurn, { reply: taxContent, summary: t('没有解析出可用分类树') });
           pushToast(t('AI 没有返回可用的分类方案'));
@@ -309,14 +314,14 @@ export function OrganizePage() {
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
-    const prompt = buildRefinePrompt(rows, refineText, generatedDepth);
+    const prompt = buildRefinePrompt(rows, refineText, generatedDepth, rootCount);
     const turn = pushTurn({ prompt, reply: '' });
     try {
       const content = await callChat(settings.ai, prompt, controller.signal, (chunk) =>
         appendTurnRef.current(turn, chunk),
       );
       if (!mountedRef.current) return;
-      const nodes = parseTaxonomy(content, new Set(), generatedDepth);
+      const nodes = parseTaxonomy(content, new Set(), generatedDepth, rootCount);
       if (nodes.length === 0) {
         patchTurn(turn, { reply: content, summary: t('没有解析出可用方案') });
         pushToast(t('AI 没有返回可用方案，换个说法试试'));
@@ -364,6 +369,7 @@ export function OrganizePage() {
     askConfirm(
       t('把 {v0} 条书签分到 {v1} 个分类里，{v2}？执行前会自动创建恢复点{v3}。', { v0: counts.bookmarks, v1: counts.folders, v2: dirText, v3: cleanText }),
       () => {
+        setApplyProgress({ done: 0, total: counts.bookmarks });
         void (async () => {
           await snapshotBeforeChange();
           const barId = await firstRootFolderId();
@@ -425,6 +431,7 @@ export function OrganizePage() {
             const rec = await moveBookmarksWithRecord(targets, targetFolder);
             await pushOp(rec);
             moved += targets.length;
+            setApplyProgress({ done: moved, total: counts.bookmarks });
           }
           await reload();
           const after = useAppStore.getState().index;
@@ -450,7 +457,11 @@ export function OrganizePage() {
           } else {
             pushToast(t('已分配 {v0} 条书签', { v0: moved }));
           }
-        })();
+        })()
+          .catch((err) => {
+            pushToast(t('失败：') + (err instanceof Error ? err.message : String(err)));
+          })
+          .finally(() => setApplyProgress(null));
       },
       true,
     );
@@ -526,6 +537,23 @@ export function OrganizePage() {
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-1.5">
+          <span className="text-xs text-[var(--text-3)]">{t('一级分类数量')}</span>
+          <select
+            className="input !min-h-9 max-w-28 text-xs"
+            aria-label={t('一级分类数量')}
+            value={rootCount === null ? 'auto' : String(rootCount)}
+            disabled={busy}
+            onChange={(e) => setRootCount(e.target.value === 'auto' ? null : Number(e.target.value))}
+          >
+            <option value="auto">{t('自动（系统决定）')}</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <option key={n} value={n}>
+                {t('{v0} 个', { v0: n })}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center gap-1.5">
           <span className="text-xs text-[var(--text-3)]">{t('分类层级')}</span>
           <TabStrip label={t('分类层级')}>
             {([1, 2, 3] as const).map((d) => (
@@ -583,6 +611,9 @@ export function OrganizePage() {
       <PageHeader title={t('智能整理')} subtitle={t('让 AI 按主题给出分类方案，确认后才移动书签')} />
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
         <AiNotice />
+        {applyProgress && (
+          <BatchProgress done={applyProgress.done} total={applyProgress.total} label={t('正在移动书签')} />
+        )}
         {scopeCard}
 
         {rows && (
@@ -595,7 +626,7 @@ export function OrganizePage() {
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
-                  disabled={busy || coverage.classified === 0}
+                  disabled={busy || !!applyProgress || coverage.classified === 0}
                   onClick={apply}
                 >
                   {t('确认并整理')}</button>

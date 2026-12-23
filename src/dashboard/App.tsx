@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Menu, Pause, Play, Search } from 'lucide-react';
 import { mergeSettings, useAppStore } from './store/app';
 import { useScanStore } from './store/scan';
-import { useUiStore, parseRoute } from './store/ui';
+import { useUiStore, parseRoute, type Route } from './store/ui';
+import { syncKeepAlive, type KeepAliveState } from './lib/keep-alive';
 import { computeOverviewData } from '../core/overview';
 import { startFullScan } from './lib/scan-start';
 import { Sidebar } from './components/Sidebar';
@@ -269,11 +270,62 @@ function TopbarLastScan() {
   );
 }
 
+function RoutePage({ route }: { route: Route }) {
+  switch (route) {
+    case 'overview':
+      return <Overview />;
+    case 'launcher':
+      return <LauncherPage />;
+    case 'bookmarks':
+      return <BookmarksPage />;
+    case 'organize':
+      return <OrganizePage />;
+    case 'scan':
+      return <ScanPage />;
+    case 'duplicates':
+      return <Duplicates />;
+    case 'folders':
+      return <Folders />;
+    case 'tags':
+      return <TagsPage />;
+    case 'url-clean':
+      return <UrlCleanPage />;
+    case 'distribution':
+      return <Distribution />;
+    case 'timeline':
+      return <Timeline />;
+    case 'rules':
+      return <RulesPage />;
+    case 'smartfolders':
+      return <SmartFolders />;
+    case 'transfer':
+      return <Transfer />;
+    case 'share':
+      return <SharePage />;
+    case 'settings':
+      return <SettingsPage />;
+    case 'ai':
+      return <AiPage />;
+    case 'guide':
+      return <GuidePage />;
+    default:
+      return null;
+  }
+}
+
 export function App() {
   const load = useAppStore((s) => s.load);
   const route = useUiStore((s) => s.route);
+  const navProgress = useUiStore((s) => s.navProgress);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
   const [navOpen, setNavOpen] = useState(false);
+  const [mounted, setMounted] = useState<Route[]>(() => [route]);
+  const keepRef = useRef<KeepAliveState>({ mounted: [route], hadTask: {}, keepUntilVisit: new Set() });
+  useEffect(() => {
+    const next = syncKeepAlive(keepRef.current, route, navProgress);
+    keepRef.current = next;
+    setMounted(next.mounted);
+  }, [navProgress, route]);
   const [compactNav, setCompactNav] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
   );
@@ -558,24 +610,11 @@ export function App() {
           </div>
         </header>
         <main className="page-main min-h-0 flex-1 overflow-auto px-4 py-5 lg:px-8 lg:py-8">
-          {route === 'overview' && <Overview />}
-          {route === 'launcher' && <LauncherPage />}
-          {route === 'bookmarks' && <BookmarksPage />}
-          {route === 'organize' && <OrganizePage />}
-          {route === 'scan' && <ScanPage />}
-          {route === 'duplicates' && <Duplicates />}
-          {route === 'folders' && <Folders />}
-          {route === 'tags' && <TagsPage />}
-          {route === 'url-clean' && <UrlCleanPage />}
-          {route === 'distribution' && <Distribution />}
-          {route === 'timeline' && <Timeline />}
-          {route === 'rules' && <RulesPage />}
-          {route === 'smartfolders' && <SmartFolders />}
-          {route === 'transfer' && <Transfer />}
-          {route === 'share' && <SharePage />}
-          {route === 'settings' && <SettingsPage />}
-          {route === 'ai' && <AiPage />}
-          {route === 'guide' && <GuidePage />}
+          {(mounted.includes(route) ? mounted : [...mounted, route]).map((r) => (
+            <div key={r} hidden={r !== route}>
+              <RoutePage route={r} />
+            </div>
+          ))}
         </main>
       </div>
       <Toasts />

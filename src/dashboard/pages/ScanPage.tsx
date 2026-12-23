@@ -450,9 +450,29 @@ export function ScanPage() {
   const markUsableTargets = (targets: FlatBookmark[]) => {
     if (targets.length === 0) return;
     void (async () => {
-      for (const b of targets) await markUsable(b, false);
-      deselectMany(targets.map((b) => b.id));
-      pushToast(t('已标记为能用，下次扫描不会再判失效'));
+      const controller = new AbortController();
+      setBatch({ label: t('正在标记为能用'), done: 0, total: targets.length, controller });
+      try {
+        const res = await runBatch(targets, {
+          concurrency: 1,
+          signal: controller.signal,
+          onProgress: (done, total) => setBatch({ label: t('正在标记为能用'), done, total, controller }),
+          worker: async (b) => {
+            await markUsable(b, false);
+            return b.id;
+          },
+        });
+        reportBatchFailures(res.failed, res.processed, pushToast);
+        const doneIds = res.results.filter((x): x is string => typeof x === 'string');
+        deselectMany(doneIds);
+        pushToast(
+          res.cancelled
+            ? t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: targets.length })
+            : t('已标记为能用，下次扫描不会再判失效'),
+        );
+      } finally {
+        setBatch(null);
+      }
     })();
   };
 

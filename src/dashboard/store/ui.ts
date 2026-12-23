@@ -80,6 +80,8 @@ export interface OrganizePlanRow {
 export interface OrganizeDraft {
   scopeId: string;
   generatedDepth: 1 | 2 | 3;
+  /** 用户指定的一级分类数量上限；null = 自动（系统决定）。 */
+  rootCount: number | null;
   viewDepth: 1 | 2 | 3;
   rows: OrganizePlanRow[] | null;
   taxonomy: unknown | null;
@@ -217,6 +219,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   organizeDraft: {
     scopeId: 'all',
     generatedDepth: 2,
+    rootCount: null,
     viewDepth: 2,
     rows: null,
     taxonomy: null,
@@ -265,6 +268,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       organizeDraft: {
         scopeId: 'all',
         generatedDepth: 2,
+        rootCount: null,
         viewDepth: 2,
         rows: null,
         taxonomy: null,

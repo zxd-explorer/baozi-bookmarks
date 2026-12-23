@@ -21,6 +21,7 @@ import {
   movePlanBookmark,
   movePlanBookmarkOrder,
   movePlanRow,
+  normalizeRootLimit,
   removePlanPath,
   renamePlanPath,
   sampleForTaxonomy,
@@ -62,6 +63,22 @@ describe('organize core', () => {
     expect(prompt).toContain('最多 2 层');
     expect(prompt).toContain('1 | T1 | example.com');
     expect(buildOrganizePrompt([], true, 9)).toContain('最多 3 层');
+  });
+
+  it('honors user-specified top-level category count and caps parsed roots', () => {
+    expect(normalizeRootLimit(null)).toBeNull();
+    expect(normalizeRootLimit(0)).toBeNull();
+    expect(normalizeRootLimit(4)).toBe(4);
+    expect(normalizeRootLimit(99)).toBe(10);
+    expect(buildOrganizePrompt([bm('1', 'https://example.com/a')], true, 2, 4)).toContain('超过 4 个（用户指定）');
+    expect(buildTaxonomyPrompt([bm('1', 'https://example.com/a')], true, 2, 3)).toContain('超过 3 个（用户指定）');
+    expect(buildRefinePrompt([], 'x', 2, 5)).toContain('超过 5 个（用户指定）');
+    const many = JSON.stringify({
+      folders: Array.from({ length: 8 }, (_, i) => ({ name: `C${i}`, children: [] })),
+    });
+    expect(parseTaxonomy(many, new Set(), 2, 3).length).toBe(3);
+    expect(parseTaxonomy(many, new Set(), 2).length).toBe(6);
+    expect(parseTaxonomy(many, new Set(), 2, 8).length).toBe(8);
   });
 
   it('samples evenly across folder+host groups', () => {

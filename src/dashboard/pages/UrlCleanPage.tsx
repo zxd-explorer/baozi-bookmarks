@@ -17,6 +17,8 @@ import { ThreeState } from '../components/ThreeState';
 import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
 import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
 import { EditedBookmarksSection } from '../components/EditedBookmarksSection';
+import { BatchProgress } from '../components/BatchProgress';
+import { useNavProgress } from '../lib/nav-progress';
 
 export function UrlCleanPage() {
   const index = useAppStore((s) => s.index);
@@ -37,6 +39,8 @@ export function UrlCleanPage() {
   const [replaceTo, setReplaceTo] = useState('');
   const [includeSubdomains, setIncludeSubdomains] = useState(false);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
+  const [replaceProgress, setReplaceProgress] = useState<{ done: number; total: number } | null>(null);
+  useNavProgress('url-clean', replaceProgress);
 
   const plan = useMemo(() => planUrlCleanup(index, meta), [index, meta]);
   const replaceRule = useMemo<UrlReplaceRule | null>(() => {
@@ -111,22 +115,28 @@ export function UrlCleanPage() {
       (replacePlan.changes.length > 3 ? t('等 {v0} 条', { v0: replacePlan.changes.length }) : '');
     askConfirm(t('把 {v0} 条书签的网址批量替换？执行前会自动创建恢复点，可撤销。', { v0: replacePlan.changes.length }), () => {
       void (async () => {
-        await snapshotBeforeChange('替换网址前');
         const opIds: string[] = [];
         let count = 0;
-        for (const ch of replacePlan.changes) {
-          const b = index.bookmarksById.get(ch.id);
-          if (!b) continue;
-          const currentMeta = useAppStore.getState().meta;
-          const res = await updateBookmarkUrlWithRecord(b, ch.after, { meta: currentMeta, verifiedOk: false });
-          if (res.metaRec) {
-            await setMeta(res.meta);
-            await pushOp(res.metaRec);
-            opIds.push(res.metaRec.id);
+        setReplaceProgress({ done: 0, total: replacePlan.changes.length });
+        try {
+          await snapshotBeforeChange('替换网址前');
+          for (const ch of replacePlan.changes) {
+            const b = index.bookmarksById.get(ch.id);
+            if (!b) continue;
+            const currentMeta = useAppStore.getState().meta;
+            const res = await updateBookmarkUrlWithRecord(b, ch.after, { meta: currentMeta, verifiedOk: false });
+            if (res.metaRec) {
+              await setMeta(res.meta);
+              await pushOp(res.metaRec);
+              opIds.push(res.metaRec.id);
+            }
+            await pushOp(res.updateRec);
+            opIds.push(res.updateRec.id);
+            count++;
+            setReplaceProgress({ done: count, total: replacePlan.changes.length });
           }
-          await pushOp(res.updateRec);
-          opIds.push(res.updateRec.id);
-          count++;
+        } finally {
+          setReplaceProgress(null);
         }
         await pushAudit({ at: Date.now(), action: 'update', count, summary: t('批量替换网址 {v0} 条', { v0: count }) });
         await reload();
@@ -181,18 +191,26 @@ export function UrlCleanPage() {
     if (selected.length === 0) return;
     askConfirm(t('优化 {v0} 条（去掉跟踪参数）？执行前会自动创建恢复点，可在「备份与恢复」里撤销。', { v0: selected.length }), () => {
       void (async () => {
-        await snapshotBeforeChange('优化网址前');
         const opIds: string[] = [];
-        for (const item of selected) {
-          const currentMeta = useAppStore.getState().meta;
-          const res = await updateBookmarkUrlWithRecord(item.bookmark, item.cleaned, { meta: currentMeta, verifiedOk: false });
-          if (res.metaRec) {
-            await setMeta(res.meta);
-            await pushOp(res.metaRec);
-            opIds.push(res.metaRec.id);
+        setReplaceProgress({ done: 0, total: selected.length });
+        try {
+          await snapshotBeforeChange('优化网址前');
+          let done = 0;
+          for (const item of selected) {
+            const currentMeta = useAppStore.getState().meta;
+            const res = await updateBookmarkUrlWithRecord(item.bookmark, item.cleaned, { meta: currentMeta, verifiedOk: false });
+            if (res.metaRec) {
+              await setMeta(res.meta);
+              await pushOp(res.metaRec);
+              opIds.push(res.metaRec.id);
+            }
+            await pushOp(res.updateRec);
+            opIds.push(res.updateRec.id);
+            done++;
+            setReplaceProgress({ done, total: selected.length });
           }
-          await pushOp(res.updateRec);
-          opIds.push(res.updateRec.id);
+        } finally {
+          setReplaceProgress(null);
         }
         await pushAudit({ at: Date.now(), action: 'update', count: selected.length, summary: t('优化网址 {v0} 条', { v0: selected.length }) });
         await reload();
@@ -221,6 +239,9 @@ export function UrlCleanPage() {
       </PageHeader>
 
       <ThreeState loading={loading} error={error} empty={false} onRetry={() => void reload()}>
+        {replaceProgress && (
+          <BatchProgress done={replaceProgress.done} total={replaceProgress.total} label={t('正在更新网址')} />
+        )}
         {plan.length === 0 ? (
           <EmptyState icon={Scissors} title={t('没有需要优化的网址')} desc={t('带多余跟踪参数的网址会出现在这里')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
         ) : (

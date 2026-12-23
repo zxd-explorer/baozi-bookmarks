@@ -18,10 +18,19 @@ export const ORGANIZE_BATCH_SIZE = 200;
 export const ORGANIZE_SAMPLE_SIZE = 100;
 const MAX_DEPTH = 3;
 const MAX_TAXONOMY_ROOTS = 6;
+export const MAX_ROOT_LIMIT = 10;
 const MAX_TAXONOMY_FOLDERS = 30;
 
 function clampDepth(depth: number): number {
   return Math.min(MAX_DEPTH, Math.max(1, Math.trunc(depth) || 1));
+}
+
+/** 用户指定的一级分类数上限；空/非法/非正数视为自动（null，由系统决定）。 */
+export function normalizeRootLimit(limit?: number | null): number | null {
+  if (typeof limit !== 'number' || !Number.isFinite(limit)) return null;
+  const n = Math.trunc(limit);
+  if (n < 1) return null;
+  return Math.min(MAX_ROOT_LIMIT, n);
 }
 
 /** 粗略估算 token：中文约 1 字 1 token，其余约 4 字符 1 token。 */
@@ -48,15 +57,18 @@ export function bookmarkLine(b: { id: string; title: string; url: string }, priv
   return `${b.id} | ${b.title} | ${host}`;
 }
 
-export function buildOrganizePrompt(bookmarks: FlatBookmark[], privacy = true, depth = 3): string {
+export function buildOrganizePrompt(bookmarks: FlatBookmark[], privacy = true, depth = 3, rootLimit: number | null = null): string {
   const maxDepth = clampDepth(depth);
+  const maxRoots = normalizeRootLimit(rootLimit);
   const lines = bookmarks
     .map((b) => bookmarkLine(b, privacy))
     .filter(Boolean)
     .join('\n');
   return [
     t('你是一个书签整理助手。请把下面的书签按主题重新整理成清晰的分类体系。'),
-    t('要求：一级分类最多 6 个，最多 {v0} 层，总分类数不超过 30 个；每个书签最多分到一个分类；分类名用中文或通用英文术语，不要写整句话。', { v0: maxDepth }),
+    maxRoots === null
+      ? t('要求：一级分类最多 6 个，最多 {v0} 层，总分类数不超过 30 个；每个书签最多分到一个分类；分类名用中文或通用英文术语，不要写整句话。', { v0: maxDepth })
+      : t('要求：一级分类不超过 {v0} 个（用户指定），最多 {v1} 层，总分类数不超过 30 个；每个书签最多分到一个分类；分类名用中文或通用英文术语，不要写整句话。', { v0: maxRoots, v1: maxDepth }),
     t('只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[],"bookmarkIds":["id1"]}],"bookmarkIds":[]}]}，不要输出任何其他内容。'),
     t('书签格式：id | 标题 | 网址'),
     '',
@@ -99,15 +111,18 @@ export function sampleForTaxonomy(bookmarks: FlatBookmark[], max = ORGANIZE_SAMP
   return out;
 }
 
-export function buildTaxonomyPrompt(sample: FlatBookmark[], privacy = true, depth = 3): string {
+export function buildTaxonomyPrompt(sample: FlatBookmark[], privacy = true, depth = 3, rootLimit: number | null = null): string {
   const maxDepth = clampDepth(depth);
+  const maxRoots = normalizeRootLimit(rootLimit);
   const lines = sample
     .map((b) => bookmarkLine(b, privacy))
     .filter(Boolean)
     .join('\n');
   return [
     t('你是一个书签整理助手。请根据下面的抽样书签设计一套主题分类树（先不分配书签）。'),
-    t('要求：一级分类最多 6 个，最多 {v0} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。', { v0: maxDepth }),
+    maxRoots === null
+      ? t('要求：一级分类最多 6 个，最多 {v0} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。', { v0: maxDepth })
+      : t('要求：一级分类不超过 {v0} 个（用户指定），最多 {v1} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。', { v0: maxRoots, v1: maxDepth }),
     t('只输出 JSON：{"folders":[{"name":"编程","children":[{"name":"前端","children":[]}]}]}，不要输出任何其他内容。'),
     t('抽样书签格式：id | 标题 | 网址'),
     '',
@@ -151,12 +166,14 @@ export function parseAssignments(text: string, allowedIds: Set<string>, paths: S
   }
 }
 
-export function buildRefinePrompt(rows: PlanRow[], requirement: string, depth: number): string {
+export function buildRefinePrompt(rows: PlanRow[], requirement: string, depth: number, rootLimit: number | null = null): string {
   const structure = JSON.stringify(rows.map((r) => ({ path: r.path, count: r.bookmarkIds.length })));
+  const maxRoots = normalizeRootLimit(rootLimit);
   return [
     t('当前分类方案（只含路径与数量，不含书签清单）：'),
     structure,
     t('分类路径：{v0}', { v0: rows.map((r) => r.path).join('；') }),
+    ...(maxRoots === null ? [] : [t('一级分类不超过 {v0} 个（用户指定）', { v0: maxRoots })]),
     t('请按用户要求调整（只调整分类结构，最多 {v0} 层，不要新增书签 id）：{v1}', { v0: depth, v1: requirement }),
     t('只输出 JSON：{"folders":[{"name":"分类","children":[]}]}，不要输出任何其他内容。'),
   ].join('\n');
@@ -235,8 +252,9 @@ function normalizeName(name: string): string {
   return name.trim().slice(0, 30);
 }
 
-export function parseTaxonomy(text: string, allowedIds: Set<string>, maxDepth = MAX_DEPTH): TaxonomyNode[] {
+export function parseTaxonomy(text: string, allowedIds: Set<string>, maxDepth = MAX_DEPTH, maxRoots?: number | null): TaxonomyNode[] {
   const depthLimit = clampDepth(maxDepth);
+  const rootCap = normalizeRootLimit(maxRoots) ?? MAX_TAXONOMY_ROOTS;
   const raw = extractJson(text, '{', '}');
   if (!raw) return [];
   try {
@@ -264,7 +282,7 @@ export function parseTaxonomy(text: string, allowedIds: Set<string>, maxDepth = 
     };
     const roots: TaxonomyNode[] = [];
     for (const folder of obj.folders) {
-      if (roots.length >= MAX_TAXONOMY_ROOTS) break;
+      if (roots.length >= rootCap) break;
       const parsed = parseNode(folder, 1);
       if (parsed) roots.push(parsed);
     }

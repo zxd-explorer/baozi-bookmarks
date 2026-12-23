@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { syncKeepAlive, type KeepAliveState } from './keep-alive';
+
+function initial(route: KeepAliveState['mounted'][number]): KeepAliveState {
+  return { mounted: [route], hadTask: {}, keepUntilVisit: new Set() };
+}
+
+describe('syncKeepAlive', () => {
+  it('unmounts taskless hidden pages immediately', () => {
+    let s = initial('tags');
+    s = syncKeepAlive(s, 'organize', {});
+    expect(s.mounted).toEqual(['organize']);
+  });
+
+  it('keeps a hidden page mounted while its task runs and after it finishes until visited', () => {
+    let s = initial('organize');
+    // 启动任务后跳到别的页面
+    s = syncKeepAlive(s, 'overview', { organize: { done: 1, total: 10 } });
+    expect(s.mounted).toEqual(['organize', 'overview']);
+    // 任务在隐藏期间完成
+    s = syncKeepAlive(s, 'overview', {});
+    expect(s.mounted).toEqual(['organize', 'overview']);
+    // 回来查看后保留；再离开时无任务则卸载
+    s = syncKeepAlive(s, 'organize', {});
+    expect(s.mounted).toEqual(['organize']);
+    s = syncKeepAlive(s, 'overview', {});
+    expect(s.mounted).toEqual(['overview']);
+  });
+
+  it('drops a completed background page after the visit leaves it', () => {
+    let s: KeepAliveState = {
+      mounted: ['tags', 'overview'],
+      hadTask: { tags: true, overview: false },
+      keepUntilVisit: new Set(),
+    };
+    s = syncKeepAlive(s, 'overview', {});
+    expect(s.mounted).toEqual(['tags', 'overview']);
+    s = syncKeepAlive(s, 'tags', {});
+    expect(s.mounted).toEqual(['tags']);
+    s = syncKeepAlive(s, 'overview', {});
+    expect(s.mounted).toEqual(['overview']);
+  });
+});
