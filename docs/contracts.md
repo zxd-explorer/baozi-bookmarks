@@ -197,6 +197,7 @@
 - **搜索引擎设置**：`settings.ui.searchEngine` 取值 `bing | google | baidu | duckduckgo | custom`，默认 `bing`；非法/缺失值规范化为 Bing；设置页「外观与显示」提供五选一（含「自定义」），自定义时显示地址输入框（无说明小字），`customSearchUrl` 持久化/同步。
 - **搜索按钮**：链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」按钮旁显示「搜索」；点击在新标签页打开配置引擎搜索书签名称（标题为空回退网址，均为空则禁用）；Bing `/search?q=`、Google `/search?q=`、百度 `/s?wd=`、DuckDuckGo `/?q=`；自定义模板支持 `{query}` / `%s`，缺占位符追加 `?q=` / `&q=`，非 http(s) 或空模板回退 Bing；查询参数做 URL 编码；扩展环境用 `chrome.tabs.create`，页面环境回退 `window.open`。
 - **行点击/单条站点**：链接检查与全部书签点击行内任意非交互区域等同勾选该行；链接检查站点面板仅 1 条书签时点击域名默认选中该书签，多条时只展开/收起不默认选中。
+- **跳出去核对即取消选中**：链接检查页点击条目标题外链（左键/中键新标签页）、行内「搜索」或操作栏「搜索」打开新标签页后，只取消该条书签的选中（`deselectId`），其他已选项保留，回来后该条直接显示行内 其实能用/编辑/搜索 按钮。
 - **已编辑书签区**：改地址后离开问题分组的已编辑书签在扫描/重复/网址优化页的「已编辑的书签 {v0} 条」区域集中展示，带修改后的标题/网址圆角框；不做重复展示（仍在问题列表内的行内显示圆角框）。
 - **批量选项统一**：`bulkActionsFor` 所有分组返回同一组动作 `edit/search/ok/update/recheck/ignore/delete`；`delete/ignore/recheck/update/ok` 作用于全部选中问题书签，不按分组区分；选中行隐藏行内 更新/其实能用/编辑/搜索 按钮。
 - **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时回退到站点面板头下；取消选择后自动清空。
@@ -243,7 +244,7 @@
 | `src/core/hash.test.ts` | hash 路由与查询参数编解码 |
 | `src/core/recent.test.ts` | 最近项去重置顶与上限 |
 | `src/core/bulk-actions.test.ts` | 扫描分组批量动作映射 |
-| `src/core/scan-select.test.ts` | 排除域名规范化/匹配、抽查排序与限额 |
+| `src/core/scan-select.test.ts` | 排除域名规范化/匹配、抽查排序与限额、取消单条选中 |
 | `src/core/scan-eta.test.ts` | 剩余时间格式化 |
 | `src/core/run-summary.test.ts` | 本次整理摘要计算 |
 | `src/core/snapshots.test.ts` | 恢复点导出导入校验/重命名/截断/差异 |

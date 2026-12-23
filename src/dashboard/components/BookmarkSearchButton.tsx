@@ -25,11 +25,13 @@ export function BookmarkSearchButton({
   url,
   edited,
   className,
+  onOpen,
 }: {
   title: string;
   url: string;
   edited?: boolean;
   className?: string;
+  onOpen?: () => void;
 }) {
   const engine = useAppStore((s) => s.settings.ui.searchEngine);
   const customUrl = useAppStore((s) => s.settings.ui.customSearchUrl);
@@ -43,7 +45,10 @@ export function BookmarkSearchButton({
       title={hint}
       aria-label={label}
       disabled={!target}
-      onClick={() => openBookmarkSearch(engine, customUrl, title, url)}
+      onClick={() => {
+        openBookmarkSearch(engine, customUrl, title, url);
+        onOpen?.();
+      }}
     >
       {edited ? <Check size={13} aria-hidden /> : <Search size={13} aria-hidden />}
       {label}

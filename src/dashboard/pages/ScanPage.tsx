@@ -25,7 +25,7 @@ import { reportBatchFailures, runBatch } from '../lib/batch';
 import { undoAll } from '../lib/undo-many';
 import { bulkActionsFor } from '../../core/bulk-actions';
 import { formatEta } from '../../core/scan-eta';
-import { countExcludedHosts, isHostExcluded, selectStaleBookmarks } from '../../core/scan-select';
+import { countExcludedHosts, deselectId, isHostExcluded, selectStaleBookmarks } from '../../core/scan-select';
 import type { CheckStatus, FlatBookmark, MetaMap } from '../../core/types';
 
 type Group = 'dead' | 'redirected' | 'needs-review';
@@ -240,13 +240,15 @@ export function ScanPage() {
     setSelected(next);
   };
 
-  const toggleMany = (ids: string[], deselect: boolean) => {
+  const deselect = (id: string) => setSelected((prev) => deselectId(prev, id));
+
+  const toggleMany = (ids: string[], off: boolean) => {
     const next = new Set(selected);
     for (const id of ids) {
-      if (deselect) next.delete(id);
+      if (off) next.delete(id);
       else next.add(id);
     }
-    if (!deselect && ids.length > 0) setLastSelectedId(ids[0]);
+    if (!off && ids.length > 0) setLastSelectedId(ids[0]);
     setSelected(next);
   };
 
@@ -618,6 +620,10 @@ export function ScanPage() {
                 rel="noopener noreferrer"
                 title={t('在新标签页打开看看')}
                 className="inline-flex h-7 min-w-0 items-center truncate text-sm font-medium leading-7 hover:text-[var(--accent-ink)] hover:underline"
+                onClick={() => deselect(b.id)}
+                onAuxClick={(e) => {
+                  if (e.button === 1) deselect(b.id);
+                }}
               >
                 {b.title || b.url}
               </a>
@@ -660,7 +666,7 @@ export function ScanPage() {
               >
                 <Pencil size={13} aria-hidden />
                 {t('编辑')}</button>
-              <BookmarkSearchButton title={b.title} url={b.url} edited={edited} />
+              <BookmarkSearchButton title={b.title} url={b.url} edited={edited} onOpen={() => deselect(b.id)} />
                 </>
               )}
             </span>
@@ -829,6 +835,7 @@ export function ScanPage() {
               singleSelected.title,
               singleSelected.url,
             );
+            deselect(singleSelected.id);
           }
         },
       });

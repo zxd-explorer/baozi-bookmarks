@@ -5,11 +5,12 @@
 ## 当前状态（2026-12-23）
 
 - 版本 `0.14.1`；主仓 `main` 已同步 `origin/main`（最新 `af18117`）；隐私站嵌套仓已同步 `origin/main`（`588bd26`，含 0.14.0/0.14.1 两笔）。
-- 验证：`npm test` 38 文件 / 257 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；`dist/` 可加载到 Edge 做真机验收（未做手工验收前不打 tag）。
+- 验证：`npm test` 38 文件 / 258 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；`dist/` 可加载到 Edge 做真机验收（未做手工验收前不打 tag）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；构建产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可在设置覆盖）；词典 1390+ 条，manifest 名称/描述/action 标题走 `_locales` 四语。
 - 0.14.1 最新完成：
   - 链接检查选中行按钮收起到橙色分隔线下的统一操作栏：编辑、搜索（已编辑显示绿勾）、其实能用/取消标记、更新所选、重新检测、忽略、删除所选、取消选择；各分组/站点选项一致，删除/忽略/重测/更新/标能作用于跨分组选中的全部问题书签。
+  - 跳出去核对即取消选中：链接检查点击标题外链（左键/中键）、行内或操作栏「搜索」后只取消该条选中（`deselectId`），其他已选保留，该条恢复显示行内按钮。
   - 链接检查/全部书签支持点击行内任意非交互空白区域切换勾选；链接检查站点仅 1 条书签时点击域名默认选中，多条不默认选中只展开。
   - 改网址后离开问题分组的已编辑书签集中显示在「已编辑的书签 N 条」区域（链接检查/重复书签/网址优化），不消失。
 - 0.14.0：设置页搜索引擎支持自定义模板（`{query}`/`%s`，缺占位符自动追加 `q=`，非法/空模板回退 Bing），移除设置项下方说明小字；`meta[urlKey].editedChanges` 记录改动的标题/网址前后值，`BookmarkEditedBox` 在链接检查/重复书签/网址优化/全部书签行内以绿色圆角框显示当前有效改动。
@@ -57,7 +58,7 @@
 ## 发布清单（Edge / Chrome）
 
 ### 技术与验证
-- [x] `npm test`（38 文件 257 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过
+- [x] `npm test`（38 文件 258 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过
 - [x] 历史真实扩展无头冒烟通过（18 页无控制台报错，旧版本验证）；本轮基于 dev mock + Chrome headless 交互验证
 - [ ] 0.14.1 真机手工验收（见上方清单；未验收前不要打 tag）
 - [x] `src/dev/mockChrome.ts` 不进入生产构建；`manifest.json` 无 `key`/`update_url`，`history`/`webRequest`/`<all_urls>` 为 optional；`_locales/` 四语随产物复制
@@ -76,7 +77,7 @@
 
 ## 最近 10 条记录
 
-0. **0.14.1 链接检查选中与已编辑展示**：选中行按钮收起到橙色分隔线下的统一操作栏（编辑/搜索/其实能用/更新/重新检测/忽略/删除/取消选择）；各分组/站点选项一致并补删除所选；跨分组批量生效；点击行任意空白切换选中；单书签站点点击域名默认选中、多条不默认；改网址离开问题组的书签集中显示「已编辑的书签 N 条」（扫描/重复/网址优化），带改动圆角框；测试 38 文件 257 项
+0. **0.14.1 链接检查选中与已编辑展示**：选中行按钮收起到橙色分隔线下的统一操作栏（编辑/搜索/其实能用/更新/重新检测/忽略/删除/取消选择）；各分组/站点选项一致并补删除所选；跨分组批量生效；点击行任意空白切换选中；单书签站点点击域名默认选中、多条不默认；打开外链或搜索跳出去后仅取消该条选中（`core/scan-select.ts:deselectId`）；改网址离开问题组的书签集中显示「已编辑的书签 N 条」（扫描/重复/网址优化），带改动圆角框；测试 38 文件 258 项
 1. **0.14.0 自定义搜索引擎与已编辑内容圆框**：设置页搜索引擎增加自定义模板（`{query}`/`%s`，非法回退 Bing）并移除说明小字；`core/edited.ts` 合并记录 `editedChanges`；链接检查/重复书签/网址优化/全部书签行内绿色圆角框展示当前有效改动；测试 38 文件 257 项
 2. **0.13.1 批量操作栏就近显示**：扫描页/全部书签 BulkBar 改为紧贴最后勾选行下方行内栏（`.bulk-bar-inline`，`lastSelectedId`），折叠网站挂站点面板头下；测试 37 文件 253 项
 3. **0.13.0 问题书签搜索与编辑标记**：`core/search-engine.ts`（Bing/Google/百度/DuckDuckGo，默认 Bing）；问题页「编辑」旁「搜索」按钮（名称优先、空回退 URL，新标签页打开）；保存编辑写 `meta[urlKey].editedAt/editedTitle` 标「已编辑」；四语 7 条词典；测试 37 文件 253 项

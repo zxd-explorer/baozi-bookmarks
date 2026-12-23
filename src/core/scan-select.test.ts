@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flattenTree } from './tree';
-import { countExcludedHosts, isHostExcluded, parseExcludedHosts, selectStaleBookmarks } from './scan-select';
+import { countExcludedHosts, deselectId, isHostExcluded, parseExcludedHosts, selectStaleBookmarks } from './scan-select';
 import type { MetaMap, TreeNode } from './types';
 
 function makeIndex() {
@@ -71,5 +71,15 @@ describe('selectStaleBookmarks', () => {
   it('counts distinct skipped hosts', () => {
     expect(countExcludedHosts(index, meta, ['example.com'])).toBe(3);
     expect(countExcludedHosts(index, meta, ['b.example.com'])).toBe(1);
+  });
+});
+
+describe('deselectId', () => {
+  it('removes only the given id and keeps the original set when absent', () => {
+    const selected = new Set(['a', 'b']);
+    const next = deselectId(selected, 'a');
+    expect([...next]).toEqual(['b']);
+    expect([...selected]).toEqual(['a', 'b']);
+    expect(deselectId(selected, 'x')).toBe(selected);
   });
 });

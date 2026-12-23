@@ -51,3 +51,11 @@ export function countExcludedHosts(index: BookmarkIndex, meta: MetaMap, excluded
   }
   return hosts.size;
 }
+
+/** 从勾选集合去掉一条（跳出去核对过的条目）；不在集合中时原样返回，避免无意义重渲染。 */
+export function deselectId(selected: Set<string>, id: string): Set<string> {
+  if (!selected.has(id)) return selected;
+  const next = new Set(selected);
+  next.delete(id);
+  return next;
+}
