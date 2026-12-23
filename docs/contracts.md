@@ -196,6 +196,8 @@
 ## 问题书签搜索、编辑标记与就近批量栏（0.13.0–0.14.0）
 - **搜索引擎设置**：`settings.ui.searchEngine` 取值 `bing | google | baidu | duckduckgo | custom`，默认 `bing`；非法/缺失值规范化为 Bing；设置页「外观与显示」提供五选一（含「自定义」），自定义时显示地址输入框（无说明小字），`customSearchUrl` 持久化/同步。
 - **搜索按钮**：链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」按钮旁显示「搜索」；点击在新标签页打开配置引擎搜索书签名称（标题为空回退网址，均为空则禁用）；Bing `/search?q=`、Google `/search?q=`、百度 `/s?wd=`、DuckDuckGo `/?q=`；自定义模板支持 `{query}` / `%s`，缺占位符追加 `?q=` / `&q=`，非 http(s) 或空模板回退 Bing；查询参数做 URL 编码；扩展环境用 `chrome.tabs.create`，页面环境回退 `window.open`。
+- **行点击/单条站点**：链接检查与全部书签点击行内任意非交互区域等同勾选该行；链接检查站点面板仅 1 条书签时点击域名默认选中该书签，多条时只展开/收起不默认选中。
+- **已编辑书签区**：改地址后离开问题分组的已编辑书签在扫描/重复/网址优化页的「已编辑的书签 {v0} 条」区域集中展示，带修改后的标题/网址圆角框；不做重复展示（仍在问题列表内的行内显示圆角框）。
 - **批量选项统一**：`bulkActionsFor` 所有分组返回同一组动作 `edit/search/ok/update/recheck/ignore/delete`；`delete/ignore/recheck/update/ok` 作用于全部选中问题书签，不按分组区分；选中行隐藏行内 更新/其实能用/编辑/搜索 按钮。
 - **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时回退到站点面板头下；取消选择后自动清空。
 - **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。

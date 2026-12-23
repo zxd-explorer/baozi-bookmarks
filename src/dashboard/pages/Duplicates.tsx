@@ -15,6 +15,7 @@ import { BatchProgress } from '../components/BatchProgress';
 import { TabStrip } from '../components/TabStrip';
 import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
 import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
+import { EditedBookmarksSection } from '../components/EditedBookmarksSection';
 import { reportBatchFailures, runBatch } from '../lib/batch';
 import { parseHttpUrl, urlKey } from '../../core/url';
 import { nextEditedChanges } from '../../core/edited';
@@ -45,6 +46,7 @@ export function Duplicates() {
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
 
   const groups = useMemo(() => groupDuplicates(index, meta), [index, meta]);
+  const listedIds = useMemo(() => new Set(groups.flatMap((g) => g.bookmarks.map((b) => b.id))), [groups]);
 
   useEffect(() => {
     if (!focus || focus.kind !== 'dup-group') return;
@@ -422,6 +424,7 @@ export function Duplicates() {
           })
         )}
       </ThreeState>
+      <EditedBookmarksSection bookmarks={index.bookmarks.filter((b) => !listedIds.has(b.id))} />
     </div>
   );
 }

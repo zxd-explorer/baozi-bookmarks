@@ -1029,7 +1029,16 @@ export function BookmarksPage() {
                             ref={virtualizer.measureElement}
                             draggable={!isEditing}
                             onDragStart={(e) => e.dataTransfer.setData('application/x-baozi', JSON.stringify({ type: 'bookmark', id: b.id }))}
-                            className={`bookmark-row grid items-start gap-3 px-4 py-2.5 ${highlightId === b.id ? 'row-highlight' : ''} ${
+                            onClick={
+                              isEditing
+                                ? undefined
+                                : (e) => {
+                                    const target = e.target as HTMLElement;
+                                    if (target.closest('button, a, input, select, textarea, label, summary')) return;
+                                    toggle(b.id);
+                                  }
+                            }
+                            className={`bookmark-row grid items-start gap-3 px-4 py-2.5 ${isEditing ? '' : 'cursor-pointer'} ${highlightId === b.id ? 'row-highlight' : ''} ${
                               isEditing
                                 ? 'grid-cols-1'
                                 : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_112px_104px_72px_100px]'

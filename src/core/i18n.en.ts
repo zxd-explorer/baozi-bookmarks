@@ -1400,4 +1400,5 @@ export const EN: Record<string, string> = {
   "已编辑过，点击仍可再次搜索": "Already edited; click to search again",
   "自定义": "Custom",
   "自定义搜索地址": "Custom search URL",
+  "已编辑的书签 {v0} 条": "{v0} edited bookmark|{v0} edited bookmarks",
 };

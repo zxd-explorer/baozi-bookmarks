@@ -16,6 +16,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ThreeState } from '../components/ThreeState';
 import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
 import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
+import { EditedBookmarksSection } from '../components/EditedBookmarksSection';
 
 export function UrlCleanPage() {
   const index = useAppStore((s) => s.index);
@@ -329,6 +330,7 @@ export function UrlCleanPage() {
           </div>
         )}
       </ThreeState>
+      <EditedBookmarksSection bookmarks={index.bookmarks.filter((b) => !plan.some((p) => p.bookmark.id === b.id))} />
       <Section title={t('把旧地址改成新地址')}>
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">

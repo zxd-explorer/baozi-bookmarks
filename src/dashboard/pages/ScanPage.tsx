@@ -18,6 +18,7 @@ import { ProgressBar } from '../components/Progress';
 import { BulkBar, type BulkAction } from '../components/BulkBar';
 import { BookmarkSearchButton, openBookmarkSearch } from '../components/BookmarkSearchButton';
 import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
+import { EditedBookmarksSection } from '../components/EditedBookmarksSection';
 import { BatchProgress } from '../components/BatchProgress';
 import { EmptyState } from '../components/EmptyState';
 import { reportBatchFailures, runBatch } from '../lib/batch';
@@ -543,6 +544,10 @@ export function ScanPage() {
   const normalItems = byStatus.ok.filter((b) => !isManualOk(b));
   const problemTotal =
     byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length + markedItems.length;
+  const problemIds = new Set(
+    [...groupItems('dead'), ...groupItems('redirected'), ...groupItems('needs-review')].map((b) => b.id),
+  );
+  const editedOutsideProblems = index.bookmarks.filter((b) => !problemIds.has(b.id));
 
   const jumps = [
     { key: 'dead' as const, label: t('打不开'), count: byStatus.dead.length },
@@ -589,7 +594,14 @@ export function ScanPage() {
     }
     return (
       <Fragment key={b.id}>
-      <div className="row !items-start">
+      <div
+        className="row !items-start cursor-pointer"
+        onClick={(e) => {
+          const target = e.target as HTMLElement;
+          if (target.closest('button, a, input, select, textarea, label, summary')) return;
+          toggle(b.id);
+        }}
+      >
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <input
             type="checkbox"
@@ -718,7 +730,19 @@ export function ScanPage() {
                       type="button"
                       className="flex min-w-0 flex-1 items-center gap-2 text-left"
                       aria-expanded={open}
-                      onClick={() => toggleSite(key)}
+                      onClick={() => {
+                        toggleSite(key);
+                        if (list.length === 1) {
+                          const only = list[0];
+                          setSelected((prev) => {
+                            if (prev.has(only.id)) return prev;
+                            const next = new Set(prev);
+                            next.add(only.id);
+                            return next;
+                          });
+                          setLastSelectedId(only.id);
+                        }
+                      }}
                     >
                       {open ? (
                         <ChevronDown size={15} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
@@ -1015,6 +1039,8 @@ export function ScanPage() {
                   </span>
                 </div>
               )}
+
+              <EditedBookmarksSection bookmarks={editedOutsideProblems} />
 
               {renderGroup('dead', t('打不开的书签'))}
               {renderGroup('redirected', t('网址已搬家'))}
