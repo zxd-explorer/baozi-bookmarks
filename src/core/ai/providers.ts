@@ -108,17 +108,30 @@ export function parseTagResponse(text: string): Record<number, string[]> {
     const out: Record<number, string[]> = {};
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
-      const row = item as { index?: number; tags?: unknown };
-      if (typeof row.index !== 'number' || !Array.isArray(row.tags)) continue;
+      const row = item as { index?: unknown; tags?: unknown; tag?: unknown };
+      const index =
+        typeof row.index === 'number'
+          ? row.index
+          : typeof row.index === 'string' && row.index.trim()
+            ? Number(row.index)
+            : Number.NaN;
+      if (!Number.isInteger(index) || index <= 0) continue;
+      const rawTags = row.tags ?? row.tag;
+      const values =
+        typeof rawTags === 'string'
+          ? rawTags.split(/[,，、\n]+/)
+          : Array.isArray(rawTags)
+            ? rawTags
+            : [];
       const tags = [
         ...new Set(
-          row.tags
+          values
             .filter((t): t is string => typeof t === 'string')
             .map((t) => t.trim())
             .filter(Boolean),
         ),
       ].slice(0, 5);
-      if (tags.length > 0) out[row.index] = tags;
+      if (tags.length > 0) out[index] = tags;
     }
     return out;
   } catch {

@@ -86,6 +86,7 @@ export function TagsPage() {
   const [renamePreview, setRenamePreview] = useState<RenameRow[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
+  const [tagMissing, setTagMissing] = useState<FlatBookmark[]>([]);
   useNavProgress('tags', progress ?? (batch ? { done: batch.done, total: batch.total } : busy ? 'busy' : null));
   const [dragTag, setDragTag] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -167,58 +168,95 @@ export function TagsPage() {
   const shown = matching.slice(0, 100);
 
   const aiReady = isAiReady(settings);
-  const eligible = useMemo(() => aiEligible(untagged.filter((b) => b.urlKey)), [untagged]);
+  const { eligible, ineligibleUntagged } = useMemo(() => {
+    const unique = [...new Map(untagged.filter((b) => b.urlKey).map((b) => [b.urlKey, b])).values()];
+    const ok = aiEligible(unique);
+    return { eligible: ok, ineligibleUntagged: unique.length - ok.length };
+  }, [untagged]);
 
-  const generateTags = async (targets: FlatBookmark[]) => {
+  const generateTags = async (targets: FlatBookmark[], appendToPreview = false) => {
     if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
     if (!mountedRef.current) return;
-    const list = aiEligible(targets.filter((b) => b.urlKey));
+    const uniqueTargets = [...new Map(targets.filter((b) => b.urlKey).map((b) => [b.urlKey, b])).values()];
+    const list = aiEligible(uniqueTargets);
+    const skipped = uniqueTargets.length - list.length;
+    if (skipped > 0) {
+      pushToast(t('有 {v0} 条未打标签的书签不会发给 AI（内网地址/含账号密码）', { v0: skipped }));
+    }
     if (list.length === 0) {
-      pushToast(t('没有可以发送的书签（内网地址不会发给 AI）'));
+      if (skipped === 0) pushToast(t('没有可以发送的书签（内网地址不会发给 AI）'));
       return;
     }
     setBusy('tags');
     const controller = new AbortController();
     abortRef.current = controller;
     setProgress({ done: 0, total: list.length });
-    const rows: TagPreviewRow[] = [];
+    const rows: TagPreviewRow[] = appendToPreview && preview ? [...preview] : [];
+    const beforeCovered = new Set(rows.map((r) => r.urlKey));
+    const rowIndex = new Map(rows.map((r, i) => [r.urlKey, i]));
+    let lastError: unknown = null;
     try {
       const batchSize = 10;
       for (let i = 0; i < list.length; i += batchSize) {
         if (!mountedRef.current || controller.signal.aborted) break;
         const batch = list.slice(i, i + batchSize);
-        const content = await callChat(
-          settings.ai,
-          buildTagPrompt(
-            batch.map((b) => ({ url: b.url, title: b.title })),
-            settings.ai.privacy,
-          ),
-          controller.signal,
+        const prompt = buildTagPrompt(
+          batch.map((b) => ({ url: b.url, title: b.title })),
+          settings.ai.privacy,
         );
-        if (!mountedRef.current) return;
-        const parsed = parseTagResponse(content);
-        for (const [idxStr, tags] of Object.entries(parsed)) {
-          const b = batch[Number(idxStr) - 1];
-          if (!b) continue;
-          rows.push({ urlKey: b.urlKey, url: b.url, title: b.title || b.url, tags, checked: true });
+        let content: string | null = null;
+        for (let attempt = 0; attempt < 2 && content === null; attempt++) {
+          if (!mountedRef.current || controller.signal.aborted) break;
+          try {
+            content = await callChat(settings.ai, prompt, controller.signal);
+          } catch (err) {
+            lastError = err;
+            const name = (err as { name?: string }).name;
+            if (name === 'AbortError' || controller.signal.aborted) break;
+            if (attempt === 0 && mountedRef.current) {
+              await new Promise((resolve) => setTimeout(resolve, 1200));
+            }
+          }
+        }
+        if (!mountedRef.current || controller.signal.aborted) break;
+        if (content !== null) {
+          const parsed = parseTagResponse(content);
+          batch.forEach((b, idx) => {
+            const tags = parsed[idx + 1];
+            if (!tags || tags.length === 0) return;
+            const row: TagPreviewRow = { urlKey: b.urlKey, url: b.url, title: b.title || b.url, tags, checked: true };
+            const at = rowIndex.get(b.urlKey);
+            if (at === undefined) {
+              rowIndex.set(b.urlKey, rows.length);
+              rows.push(row);
+            } else {
+              rows[at] = row;
+            }
+          });
         }
         setProgress({ done: Math.min(list.length, i + batchSize), total: list.length });
       }
-      if (controller.signal.aborted) {
-        if (mountedRef.current) pushToast(t('已取消'));
-        return;
-      }
       if (!mountedRef.current) return;
-      if (rows.length === 0) {
-        pushToast(t('AI 没有返回可用标签'));
+      const covered = new Set(rows.map((r) => r.urlKey));
+      const missing = list.filter((b) => !covered.has(b.urlKey));
+      const gained = rows.filter((r) => !beforeCovered.has(r.urlKey)).length;
+      if (gained === 0) {
+        const errName = (lastError as { name?: string } | null)?.name;
+        if (controller.signal.aborted || errName === 'AbortError') pushToast(t('已取消'));
+        else if (lastError) {
+          pushToast(
+            t('生成标签失败：{v0}', { v0: lastError instanceof Error ? lastError.message : String(lastError) }),
+          );
+        } else pushToast(t('AI 没有返回可用标签'));
         return;
       }
       setPreview(rows);
-    } catch (err) {
-      if (!mountedRef.current) return;
-      const e = err as { name?: string; message?: string };
-      if (e.name === 'AbortError') pushToast(t('已取消生成'));
-      else pushToast(t('生成标签失败：{v0}', { v0: e.message ?? String(err) }));
+      setTagMissing(missing);
+      if (controller.signal.aborted) {
+        pushToast(t('已取消，保留已生成的 {v0} 条预览', { v0: rows.length }));
+      } else if (missing.length > 0) {
+        pushToast(t('AI 已生成 {v0} 条，还有 {v1} 条未返回标签', { v0: gained, v1: missing.length }));
+      }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       if (mountedRef.current) {
@@ -233,6 +271,7 @@ export function TagsPage() {
     const rows = preview.filter((r) => r.checked);
     if (rows.length === 0) {
       setPreview(null);
+      setTagMissing([]);
       return;
     }
     const affected: AffectedItem[] = [];
@@ -267,6 +306,7 @@ export function TagsPage() {
     await pushAudit({ at: Date.now(), action: 'tag', count: applied, summary: rec.summary });
     setBatch(null);
     setPreview(null);
+    setTagMissing([]);
     pushToast(
       res.cancelled
         ? t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: rows.length })
@@ -549,7 +589,7 @@ export function TagsPage() {
           className={`btn ${aiReady ? 'btn-primary' : 'btn'}`}
           disabled={busy !== null || !aiReady || untagged.length === 0}
           title={aiReady ? undefined : t('需先配置 AI 助手')}
-          onClick={() => void generateTags(eligible)}
+          onClick={() => void generateTags(untagged)}
         >
           {aiReady ? <Sparkles size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
           {busy === 'tags' ? t('生成中…') : t('AI 打标签（{v0} 条未打）', { v0: untagged.length })}
@@ -607,12 +647,42 @@ export function TagsPage() {
               <div>
                 <h2 className="text-sm font-semibold">{t('AI 标签预览')}</h2>
                 <p className="mt-0.5 text-xs text-[var(--text-3)]">{t('勾选要写入的标签，已选 {v0} / {v1}', { v0: preview.filter((r) => r.checked).length, v1: preview.length })}</p>
+                {tagMissing.length > 0 && (
+                  <p className="mt-0.5 text-xs text-[var(--text-3)]">
+                    {t('还有 {v0} 条 AI 未返回标签', { v0: tagMissing.length })}
+                  </p>
+                )}
+                {ineligibleUntagged > 0 && (
+                  <p className="mt-0.5 text-xs text-[var(--text-3)]">
+                    {t('有 {v0} 条未打标签的书签不会发给 AI（内网地址/含账号密码）', { v0: ineligibleUntagged })}
+                  </p>
+                )}
               </div>
-              <div className="flex gap-2">
-                <button type="button" className="btn btn-sm" onClick={() => setPreview(null)}>
-                  {t('取消')}</button>
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => void applyPreview()}>
-                  {t('写入选中标签')}</button>
+              <div className="flex flex-wrap gap-2">
+                {tagMissing.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={busy !== null}
+                    onClick={() => void generateTags(tagMissing, true)}
+                  >
+                    {t('重试未返回')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setPreview(null);
+                    setTagMissing([]);
+                  }}
+                >
+                  {t('取消')}
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => void applyPreview()}>
+                  {t('写入选中标签')}
+                </button>
               </div>
             </div>
             <div className="card-body space-y-1">

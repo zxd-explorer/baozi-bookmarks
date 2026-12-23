@@ -88,7 +88,7 @@
 - 执行：确认 → 自动恢复点 → 建目录移动书签 → 写 move op + audit；清理空目录单独确认。
 
 ### AI 打标签 / 改标题
-- 打标签：未打标签书签过滤内网后每批 10 条；解析容错 ```json，每条最多 5 个标签；预览勾选后写入 `meta[urlKey].tags`（合并，最多 12 个，`mergeTags`），有变更时写 tag op 可撤销。
+- 打标签：未打标签书签过滤内网/含凭据后每批 10 条，`parseTagResponse` 容错 ```json、字符串 index、逗号/顿号分隔的 tags 字符串与单数 `tag` 字段，每条最多 5 个标签；每批独立容错并自动重试一次，失败/取消不再丢弃已生成批次，预览保留并显示「AI 未返回 N 条」「不会发给 AI 的未打数（内网/含账号密码）」，可「重试未返回」继续补齐；预览勾选后写入 `meta[urlKey].tags`（合并，最多 12 个，`mergeTags`），有变更时写 tag op 可撤销。
 - 改标题：`buildRenamePrompt/parseRenameResponse`；确认后逐条更新书签，记 rename op + audit。
 - 按规则打标签：应用带 tag 动作的规则，写 tag op + audit。
 

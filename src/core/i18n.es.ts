@@ -1402,4 +1402,9 @@ export const ES: Record<string, string> = {
   "自定义搜索地址": "URL de búsqueda personalizada",
   "已编辑的书签 {v0} 条": "{v0} marcador editado|{v0} marcadores editados",
   "进行中": "En curso",
+  "还有 {v0} 条 AI 未返回标签": "{v0} marcadores siguen sin etiquetas de la IA",
+  "重试未返回": "Reintentar pendientes",
+  "已取消，保留已生成的 {v0} 条预览": "Cancelado; se conservaron {v0} vistas previas generadas",
+  "AI 已生成 {v0} 条，还有 {v1} 条未返回标签": "La IA generó {v0}; {v1} aún no devolvieron etiquetas",
+  "有 {v0} 条未打标签的书签不会发给 AI（内网地址/含账号密码）": "{v0} marcadores sin etiquetas no se envían a la IA (red interna / credenciales)",
 };

@@ -1402,4 +1402,9 @@ export const EN: Record<string, string> = {
   "自定义搜索地址": "Custom search URL",
   "已编辑的书签 {v0} 条": "{v0} edited bookmark|{v0} edited bookmarks",
   "进行中": "In progress",
+  "还有 {v0} 条 AI 未返回标签": "{v0} bookmarks still have no tags from AI",
+  "重试未返回": "Retry missing",
+  "已取消，保留已生成的 {v0} 条预览": "Cancelled; kept {v0} generated previews",
+  "AI 已生成 {v0} 条，还有 {v1} 条未返回标签": "AI generated {v0}; {v1} still returned no tags",
+  "有 {v0} 条未打标签的书签不会发给 AI（内网地址/含账号密码）": "{v0} untagged bookmarks are not sent to AI (intranet addresses / credentials)",
 };

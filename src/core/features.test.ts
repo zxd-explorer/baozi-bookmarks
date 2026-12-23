@@ -261,7 +261,15 @@ describe('ai providers', () => {
   });
 
   it('parses tag json with code fences', () => {
-    expect(parseTagResponse('```json\n[{"index":1,"tags":["a","b","a"]},{"index":2,"tags":"bad"}]\n```')).toEqual({ 1: ['a', 'b'] });
+    expect(parseTagResponse('```json\n[{"index":1,"tags":["a","b","a"]},{"index":2,"tags":123}]\n```')).toEqual({ 1: ['a', 'b'] });
+  });
+
+  it('tolerates string index and delimited tag strings', () => {
+    expect(parseTagResponse('[{"index":"1","tags":"a, b、a"},{"index":2,"tag":"工具"}]')).toEqual({
+      1: ['a', 'b'],
+      2: ['工具'],
+    });
+    expect(parseTagResponse('[{"index":0,"tags":["x"]},{"index":"bad","tags":["y"]}]')).toEqual({});
   });
 
   it('parses rename json', () => {
