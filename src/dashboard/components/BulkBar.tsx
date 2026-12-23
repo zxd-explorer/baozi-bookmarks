@@ -15,18 +15,20 @@ export function BulkBar({
   actions,
   onClear,
   extra,
+  inline,
 }: {
   count: number;
   actions: BulkAction[];
   onClear: () => void;
   extra?: ReactNode;
+  inline?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const visible = count > 0;
 
   useEffect(() => {
     const root = document.documentElement;
-    if (!visible || !ref.current) {
+    if (!visible || inline || !ref.current) {
       root.style.removeProperty('--bulkbar-h');
       return;
     }
@@ -43,11 +45,16 @@ export function BulkBar({
       window.removeEventListener('resize', update);
       root.style.removeProperty('--bulkbar-h');
     };
-  }, [visible, actions.length]);
+  }, [visible, actions.length, inline]);
 
   if (!visible) return null;
   return (
-    <div ref={ref} className="card card-sub bulk-bar" role="region" aria-label={t('批量操作')}>
+    <div
+      ref={ref}
+      className={`card card-sub ${inline ? 'bulk-bar-inline' : 'bulk-bar'}`}
+      role="region"
+      aria-label={t('批量操作')}
+    >
       <div className="card-body flex flex-wrap items-center gap-2 !py-3">
         <span className="shrink-0 text-sm font-medium">{tn(count, '已选 {v0} 条')}</span>
         {extra}

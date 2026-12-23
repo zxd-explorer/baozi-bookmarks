@@ -1,5 +1,5 @@
 import { t, tn } from '../../core/i18n';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronRight, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
@@ -46,6 +46,7 @@ export function ScanPage() {
   const scan = useScanStore();
   const hydrate = useScanStore((s) => s.hydrate);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [expandedSites, setExpandedSites] = useState<Set<string>>(new Set());
   const [otherOpen, setOtherOpen] = useState(false);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
@@ -221,10 +222,18 @@ export function ScanPage() {
     await scanItems(items);
   };
 
+  useEffect(() => {
+    if (lastSelectedId && selected.has(lastSelectedId)) return;
+    setLastSelectedId(selected.size ? [...selected][0] : null);
+  }, [selected, lastSelectedId]);
+
   const toggle = (id: string) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
-    else next.add(id);
+    else {
+      next.add(id);
+      setLastSelectedId(id);
+    }
     setSelected(next);
   };
 
@@ -234,6 +243,7 @@ export function ScanPage() {
       if (deselect) next.delete(id);
       else next.add(id);
     }
+    if (!deselect && ids.length > 0) setLastSelectedId(ids[0]);
     setSelected(next);
   };
 
@@ -522,14 +532,15 @@ export function ScanPage() {
     { key: 'other' as const, label: t('正常/跳过'), count: normalItems.length + byStatus.skipped.length },
   ].filter((j) => j.count > 0);
 
-  const renderRow = (g: Group, b: FlatBookmark) => {
+  const renderRow = (g: Group, b: FlatBookmark, extra?: ReactNode) => {
     const result = liveMeta[b.urlKey]?.check;
     const editedEntry = liveMeta[b.urlKey];
     const edited = !!editedEntry?.editedAt && (!editedEntry.editedTitle || editedEntry.editedTitle === b.title);
     const confirmed = g === 'needs-review' && (isManualOk(b) || result?.status === 'ok');
     if (editing?.id === b.id) {
       return (
-        <div key={b.id} className="row !items-start">
+        <Fragment key={b.id}>
+        <div className="row !items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <input
               className="input w-full text-sm"
@@ -553,10 +564,13 @@ export function ScanPage() {
             </div>
           </div>
         </div>
+        {extra}
+        </Fragment>
       );
     }
     return (
-      <div key={b.id} className="row !items-start">
+      <Fragment key={b.id}>
+      <div className="row !items-start">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <input
             type="checkbox"
@@ -633,6 +647,8 @@ export function ScanPage() {
           </span>
         </div>
       </div>
+      {extra}
+      </Fragment>
     );
   };
 
@@ -668,6 +684,7 @@ export function ScanPage() {
               const siteIds = list.map((b) => b.id);
               const allSiteSelected = siteIds.every((id) => selected.has(id));
               const siteSelected = siteIds.filter((id) => selected.has(id)).length;
+              const anchorInSite = !!lastSelectedId && selected.has(lastSelectedId) && siteIds.includes(lastSelectedId);
               return (
                 <div key={host} className="panel overflow-hidden">
                   <div className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -697,7 +714,22 @@ export function ScanPage() {
                   </div>
                   {open && (
                     <div className="border-t" style={{ borderColor: 'var(--border)' }}>
-                      {list.map((b) => renderRow(g, b))}
+                      {list.map((b) =>
+                        renderRow(
+                          g,
+                          b,
+                          b.id === lastSelectedId && selected.has(b.id) ? (
+                            <div className="border-t" style={{ borderColor: 'var(--border)' }}>
+                              {inlineBulkBar()}
+                            </div>
+                          ) : undefined,
+                        ),
+                      )}
+                    </div>
+                  )}
+                  {!open && anchorInSite && (
+                    <div className="border-t" style={{ borderColor: 'var(--border)' }}>
+                      {inlineBulkBar()}
                     </div>
                   )}
                 </div>
@@ -768,6 +800,11 @@ export function ScanPage() {
       }
     }
   }
+
+  const inlineBulkBar = () =>
+    selectedProblemCount > 0 ? (
+      <BulkBar inline count={selectedProblemCount} actions={bulkActions} onClear={() => setSelected(new Set())} />
+    ) : null;
 
   return (
     <div className="page">
@@ -901,10 +938,6 @@ export function ScanPage() {
               </button>
             ))}
           </div>
-
-          {selectedProblemCount > 0 && (
-            <BulkBar count={selectedProblemCount} actions={bulkActions} onClear={() => setSelected(new Set())} />
-          )}
 
           <div className={jumps.length > 0 ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[168px_minmax(0,1fr)]' : undefined}>
             {jumps.length > 0 && (

@@ -1582,6 +1582,19 @@ html.dark .badge-purple {
 .bulk-bar .card-body {
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
+/* 行内上下文批量栏：紧贴最后勾选的书签行，不再固定到屏幕底部 */
+.bulk-bar-inline {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  box-shadow: none;
+  max-height: min(42vh, 280px);
+  overflow-y: auto;
+}
+.bulk-bar-inline .card-body {
+  padding: 10px 12px !important;
+}
 body:has(.bulk-bar) .page {
   padding-bottom: calc(var(--bulkbar-h, 72px) + 16px);
 }

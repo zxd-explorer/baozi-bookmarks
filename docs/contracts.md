@@ -17,7 +17,7 @@
 ### 全部书签页状态与 URL
 - 文件夹/搜索/域名/标签/状态同步到 `#/bookmarks?folder=&q=&domain=&tag=&status=`（`core/bookmark-query.ts` + `core/hash.ts`）：挂载读取、变更 `history.replaceState`、前进后退与刷新保持；`focus=<bookmarkId>` 定位并高亮书签；`#/folders?focus=<folderId>` 定位文件夹/收起区。
 - 选中文件夹显示面包屑（全部书签 / …）与「返回上一级」；搜索提交写入 `settings.ui.recentSearches`（去重最多 10），搜索框下拉展示最近 6 条。
-- 选中书签显示统一悬浮批量栏 `BulkBar`（取消选择 + 批量移动/打标签/生成规则/批量编辑/删除）；「批量编辑」弹窗可批量设置标签或跳转网址优化做批量替换。
+- 选中书签后在最后勾选的条目下方紧贴显示行内批量栏 `BulkBar`（取消选择 + 批量移动/打标签/生成规则/批量编辑/删除）；「批量编辑」弹窗可批量设置标签或跳转网址优化做批量替换。
 
 ### 搜索
 - 语法：`site:` `folder:` `tag:` `is:dead|dup|untagged`，其余为文本。
@@ -36,7 +36,7 @@
 - 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥20k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，单事件失败/父节点未知则回落全量 `reload`；<20k 仍全量重建。导入结束/子节点重排强制全量。
 - 排除域名：`settings.scan.excludedHosts`（设置页 textarea 一行一个，去空/小写/去重）；全量扫描与「抽查最久没查的 50 条」（`core/scan-select.ts` 跳过 ignored/排除域名并按 checkedAt 升序取前 50）均跳过等于或子域匹配的域名，页面与启动提示「已跳过 N 个域名」。
 - 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空；`startedAt`/`elapsedMs` 记录本次耗时（暂停累计不清零），done>0 且运行中显示 `core/scan-eta.ts:formatEta` 的「预计剩余 …」。
-- 批量操作：选中后显示悬浮 `BulkBar`（按 dead：删除/重扫/忽略/编辑；redirected：更新/忽略/编辑；needs-review：重扫/忽略/编辑），删除/更新走 `runBatch` + `BatchProgress` 可取消，取消后已完成项照常记 op 可撤销。
+- 批量操作：选中后在最后勾选的条目下方紧贴显示行内 `BulkBar`（按 dead：删除/重扫/忽略/编辑；redirected：更新/忽略/编辑；needs-review：重扫/忽略/编辑）；折叠网站时批量栏挂到该站点面板头下；删除/更新走 `runBatch` + `BatchProgress` 可取消，取消后已完成项照常记 op 可撤销。
 - 断点：暂停/异常存 `{ pending, done, total, results }` 到 `baozi.scanState`；下次打开扫描页 `hydrate()` 恢复 paused。
 - 结果写 `meta[urlKey].check`；完成后清空 `baozi.scanState`；Worker 结果按 50ms 批量写入 store。
 - 页面：实时统计与分组（打不开/网址已搬家/待确认/其他结果）；左侧黏性跳转；按网站分组默认折叠、可全选该网站；每条显示标题与完整网址；死链聚合提示整站异常。
@@ -193,9 +193,10 @@
 - **控件与布局对齐**：`.input` 基础样式位于 `@layer components`（Tailwind 宽度/最小高度/内边距工具类可覆盖）；全部书签筛选条单行对齐、清除按钮高 42px；智能文件夹工具栏、整理 AI 调整行、标签备注行输入与按钮统一 30px（移动 36px）；设置页分区间距 20px 与全站统一；文件夹页底层两块卡片 `self-start` 不拉伸；桌面/移动四语复核无横向溢出与控件错位。
 - **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；顶栏响应式修复、`.panel.overflow-*` 滚动放行与四语 320–1440 宽度/18 页审计通过；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
 
-## 问题书签搜索与编辑标记（0.13.0）
+## 问题书签搜索、编辑标记与就近批量栏（0.13.0–0.13.1）
 - **搜索引擎设置**：`settings.ui.searchEngine` 取值 `bing | google | baidu | duckduckgo`，默认 `bing`；非法/缺失值规范化为 Bing；设置页「外观与显示」四选一并持久化/同步。
 - **搜索按钮**：链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」按钮旁显示「搜索」；点击在新标签页打开配置引擎搜索书签名称（标题为空回退网址，均为空则禁用）；Bing `/search?q=`、Google `/search?q=`、百度 `/s?wd=`、DuckDuckGo `/?q=`，查询参数做 URL 编码；扩展环境用 `chrome.tabs.create`，页面环境回退 `window.open`。
+- **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时回退到站点面板头下；取消选择后自动清空。
 - **已编辑标记**：在问题页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt` 与 `meta[urlKey].editedTitle`；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标；撤销编辑不回滚该标记。
 
 ## 测试映射

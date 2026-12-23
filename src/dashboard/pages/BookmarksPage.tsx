@@ -126,6 +126,7 @@ export function BookmarksPage() {
   );
   const [urlFocus, setUrlFocus] = useState<string | null>(() => initialQuery.parsed.focus);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string; tags: string } | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null);
   const [batchTag, setBatchTag] = useState('');
@@ -374,16 +375,28 @@ export function BookmarksPage() {
     }
   };
 
+  useEffect(() => {
+    if (lastSelectedId && selected.has(lastSelectedId)) return;
+    setLastSelectedId(selected.size ? [...selected][0] : null);
+  }, [selected, lastSelectedId]);
+
   const toggle = (id: string) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
-    else next.add(id);
+    else {
+      next.add(id);
+      setLastSelectedId(id);
+    }
     setSelected(next);
   };
 
   const toggleAll = () => {
     const all = list.every((b) => selected.has(b.id));
-    setSelected(all ? new Set() : new Set(list.map((b) => b.id)));
+    if (all) setSelected(new Set());
+    else {
+      setSelected(new Set(list.map((b) => b.id)));
+      setLastSelectedId(list[0]?.id ?? null);
+    }
   };
 
   const selectedBookmarks = () => index.bookmarks.filter((b) => selected.has(b.id));
@@ -675,6 +688,40 @@ export function BookmarksPage() {
     },
   ];
 
+  const selectionBar = () =>
+    selected.size > 0 ? (
+      <BulkBar
+        inline
+        count={selected.size}
+        onClear={() => setSelected(new Set())}
+        extra={
+          <>
+            <select
+              className="input !w-40 shrink-0 text-sm"
+              value={moving?.to ?? ''}
+              onChange={(e) => setMoving({ id: '', to: e.target.value })}
+              aria-label={t('批量移动到')}
+            >
+              <option value="">{t('选择目标文件夹…')}</option>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.path}
+                </option>
+              ))}
+            </select>
+            <input
+              className="input min-w-0 flex-1 basis-24 text-sm sm:w-28 sm:flex-none"
+              placeholder={t('标签名')}
+              aria-label={t('标签名')}
+              value={batchTag}
+              onChange={(e) => setBatchTag(e.target.value)}
+            />
+          </>
+        }
+        actions={bulkActions}
+      />
+    ) : null;
+
   const saveNewBookmark = () => {
     if (!creating) return;
     const title = creating.title.trim();
@@ -918,38 +965,6 @@ export function BookmarksPage() {
               </div>
             </div>
 
-            {selected.size > 0 && (
-              <BulkBar
-                count={selected.size}
-                onClear={() => setSelected(new Set())}
-                extra={
-                  <>
-                    <select
-                      className="input !w-40 shrink-0 text-sm"
-                      value={moving?.to ?? ''}
-                      onChange={(e) => setMoving({ id: '', to: e.target.value })}
-                      aria-label={t('批量移动到')}
-                    >
-                      <option value="">{t('选择目标文件夹…')}</option>
-                      {folders.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.path}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      className="input min-w-0 flex-1 basis-24 text-sm sm:w-28 sm:flex-none"
-                      placeholder={t('标签名')}
-                      aria-label={t('标签名')}
-                      value={batchTag}
-                      onChange={(e) => setBatchTag(e.target.value)}
-                    />
-                  </>
-                }
-                actions={bulkActions}
-              />
-            )}
-
             <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
               {list.length === 0 ? (
                 <div className="p-4">
@@ -1123,6 +1138,10 @@ export function BookmarksPage() {
                                   </button>
                                 </div>
                               </>
+                            )}
+
+                            {selected.has(b.id) && b.id === lastSelectedId && (
+                              <div className="col-span-full">{selectionBar()}</div>
                             )}
 
                             {moving?.id === b.id && !isEditing && selected.size === 0 && (
