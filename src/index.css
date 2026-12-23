@@ -312,17 +312,20 @@ p {
   color: var(--text);
 }
 
-.input {
-  width: 100%;
-  min-height: 42px;
-  padding: 9px 13px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--card);
-  color: var(--text);
-  font-size: 14px;
-  outline: none;
-  transition: border-color 0.15s;
+/* 基础控件放在 components 层，允许 Tailwind 的宽度/高度/内边距工具类正常覆盖（原来非分层规则会压过 sm:w-* 等） */
+@layer components {
+  .input {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 13px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--card);
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
 }
 .input:focus {
   border-color: var(--accent);

@@ -614,7 +614,7 @@ export function OrganizePage() {
                   </button>
                 )}
                 <input
-                  className="input ml-auto !min-h-8 min-w-0 flex-1 basis-48 text-xs sm:max-w-sm"
+                  className="input ml-auto min-w-0 flex-1 basis-48 py-1 text-xs min-h-9 sm:min-h-[30px] sm:max-w-sm sm:py-1"
                   aria-label={t('调整要求')}
                   placeholder={t('不满意？输入调整要求，例如：把设计合并到工具')}
                   value={refineText}

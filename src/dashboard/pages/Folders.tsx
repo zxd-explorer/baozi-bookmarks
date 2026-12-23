@@ -442,7 +442,7 @@ export function Folders() {
 
           <Section
             id="folders-deep"
-            className={highlightId === '__deep__' ? 'row-highlight' : ''}
+            className={`self-start ${highlightId === '__deep__' ? 'row-highlight' : ''}`}
             title={t('层级太深的书签 {v0} 条', { v0: flattenMoves.length })}
             action={
               flattenMoves.length > 0 && (
@@ -489,7 +489,7 @@ export function Folders() {
             )}
           </Section>
 
-          <Section title={t('同类文件夹合并 {v0} 组', { v0: mergeGroups.length })}>
+          <Section className="self-start" title={t('同类文件夹合并 {v0} 组', { v0: mergeGroups.length })}>
             {mergeGroups.length === 0 ? (
               <EmptyState icon={Layers} title={t('没有可合并的同类文件夹')} action={{ label: t('去总览'), onClick: () => setRoute('overview') }} />
             ) : (

@@ -821,7 +821,7 @@ export function BookmarksPage() {
           <div className="flex min-h-0 min-w-0 flex-col gap-4">
             <div className="card shrink-0">
               <div className="card-body flex flex-wrap items-center gap-2 !py-3">
-                <div className="relative min-w-0 flex-1 basis-48 sm:w-44 sm:flex-none" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setShowRecent(false); commitRecentSearch(); } }}>
+                <div className="relative min-w-0 flex-1 basis-48" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setShowRecent(false); commitRecentSearch(); } }}>
                   <input
                     className="input w-full text-sm"
                     placeholder={t('搜索标题、网址、目录…')}
@@ -902,7 +902,7 @@ export function BookmarksPage() {
                 {pendingFilter || folderId || search || domainFilter || tagFilter || statusFilter !== 'all' ? (
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn h-[42px]"
                     onClick={() => {
                       setFolderId(null);
                       setSearch('');

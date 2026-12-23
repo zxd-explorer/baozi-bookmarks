@@ -12,6 +12,7 @@
 - **测试与基准补齐**：新增 storage 分片、roving、background、popup data、scan worker、scan store 单测；`smoke.test.ts` 每次重建 dist 并校验 `_locales`/popup 产物；bench 阈值收紧至当前中位数约 10 倍。
 - **顶栏布局修复**：`.topbar-right` 改 `flex:1 1 auto` 占满剩余宽度，主题 tab-strip 与工具组不收缩（`flex:0 0 auto`），`≤1023px` 隐藏上次扫描与扫描按钮文字；桌面顶栏恢复 65px、移动端两行约 101px，搜索框不再压住「开始扫描」、主题按钮不再折行；四语 × 320–1440 宽验证无顶栏重叠/主题折行/页面横向溢出。
 - **滚动面板修复**：`.panel { overflow:hidden }` 为非分层自定义 CSS，覆盖了 Tailwind 分层 `overflow-y-auto/overflow-auto`，导致恢复点「变更明细」、可撤销记录、分享导入预览、网址优化计划、整理预览/确认框示例等限高面板被裁切无法滚动；新增 `.panel.overflow-auto/.overflow-y-auto/.overflow-x-auto` 显式放行滚动，四语与 390px 移动端验证恢复点展开后滚动正常，全部渲染页面无复合面板被错误裁剪。
+- **页面控件与布局对齐（依据 999 UI skills）**：`.input` 基础样式迁入 `@layer components`，修复非分层规则压过 Tailwind 宽度/最小高度/内边距工具类的问题；全部书签筛选条恢复单行对齐（搜索框弹性填满、三个下拉固定宽、清除按钮与控件同高）；智能文件夹工具栏、整理页 AI 调整行、标签备注行的紧凑输入框与按钮统一 30px（移动 36px）；文件夹页「深层书签/同类合并」卡片取消拉伸避免巨大空白；设置页分区间距与全站统一；四语 18 页多宽度复核无溢出/错位。
 - **仓库清理**：删除 4 个未跟踪遗留旧文件（`index.html`、`scripts/dev.mjs`、`SafetyPage.tsx`、`vitest.bench.config.ts`）。
 - 版本号 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页；测试 36 文件 250 项通过。
 

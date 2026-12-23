@@ -152,7 +152,7 @@ export function SettingsPage() {
         </div>
       </Section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Section title={t('扫描方式')}>
           <details>
             <summary className="cursor-pointer py-1 text-sm text-[var(--text-2)]">{t('高级设置')}</summary>

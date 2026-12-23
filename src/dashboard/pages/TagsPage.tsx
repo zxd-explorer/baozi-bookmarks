@@ -928,8 +928,8 @@ export function TagsPage() {
                     </div>
                     {editing && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <input className="input max-w-48" aria-label={t('别名')} placeholder={t('别名')} value={aliasDraft} onChange={(e) => setAliasDraft(e.target.value)} />
-                        <input className="input max-w-64" aria-label={t('备注')} placeholder={t('备注')} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
+                        <input className="input max-w-48 py-1 text-xs min-h-9 sm:min-h-[30px] sm:py-1" aria-label={t('别名')} placeholder={t('别名')} value={aliasDraft} onChange={(e) => setAliasDraft(e.target.value)} />
+                        <input className="input max-w-64 py-1 text-xs min-h-9 sm:min-h-[30px] sm:py-1" aria-label={t('备注')} placeholder={t('备注')} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveNote(b)}>
                           {t('保存')}</button>
                       </div>

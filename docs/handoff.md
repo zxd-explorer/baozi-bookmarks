@@ -223,6 +223,7 @@
 - 内网判定 `isIntranet` 覆盖尾点/localhost 子域/云元数据/CGNAT；AI 无论 privacy 开关都跳过 credentials；AI 接口强制 HTTPS（localhost http 例外）；扫描重定向逐跳校验；分享码有输入/解压/字段上限；JSON 导入白名单+校验+恢复点+op+audit；HTML 导入过滤非 http 并复用子目录。
 - 界面规范：断点 480/640/1024；移动输入 16px；Dialog 最大高 92vh 滚动；BulkBar 固定底栏用 `--bulkbar-h` 避让 Toast；抽屉遮罩/ESC/inert/焦点陷阱；触屏合并标签按钮、Launcher 书签与全部书签文件夹树「移」按钮已补。
 - 顶栏约束：`.topbar-right` 必须 `flex:1 1 auto` 且 `.topbar-right > .tab-strip` / `.topbar-tools` 不收缩；`≤1023px` 隐藏 `.topbar-lastscan` 与 `.topbar-scan-label`；改顶栏后回归桌面 65px、移动两行 101px 与四语 320–1440 宽无重叠。（0.12.0 截图重叠问题根因）
+- 控件层级约束：`.input` 基础样式必须在 `@layer components` 内（否则非分层规则会压过 Tailwind 的 `sm:w-* / min-h-* / py-*`）；新增表单控件优先使用工具类控制宽高，别再往非分层 `.input` 加宽度；紧凑工具栏输入用 `min-h-9 sm:min-h-[30px] py-1 text-xs` 与 `btn-sm` 对齐。
 - 滚动面板约束：非分层自定义样式（如 `.panel { overflow:hidden }`）优先级高于 Tailwind 分层 `overflow-*` 工具类，直接写 `className="panel max-h-72 overflow-y-auto"` 会被裁切；已在 CSS 显式加 `.panel.overflow-auto/.overflow-y-auto/.overflow-x-auto`，新增限高面板优先加 `overflow-y-auto` 并验证 computed `overflowY==='auto'`（回归：恢复点展开变更明细、可撤销记录、分享预览、网址优化、整理预览、确认框示例）。
 - Chrome/Edge 的 `contextMenus` 不支持书签管理器上下文（无 `bookmark`/`folder` 类型，`OnClickData` 也无 `bookmarkId`）；C3 已按网页/链接菜单落地并通过 `info.pageUrl` / `info.linkUrl` 打开 `#/bookmarks?q=<url>`，不要再写非法的 bookmark/folder contexts，也不要在无 tabs 权限时依赖 `tab.url`（dashboard 聚焦用 `baozi.dashboardTabId` + `storage.session`）。
 - 破坏性操作：确认框 + 自动恢复点 + `ops`（可撤销）+ `audit`（内部记录，不在 UI 展示）。

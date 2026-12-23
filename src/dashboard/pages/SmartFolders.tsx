@@ -185,7 +185,7 @@ export function SmartFolders() {
                 <>
                   <div className="mb-3 flex flex-wrap items-center gap-2">
                     <select
-                      className="input max-w-44"
+                      className="input max-w-44 py-1 text-xs min-h-9 sm:min-h-[30px] sm:py-1"
                       value={moveTarget[folder.id] ?? ''}
                       onChange={(e) => setMoveTarget({ ...moveTarget, [folder.id]: e.target.value })}
                       aria-label={t('批量移动到')}
@@ -205,7 +205,7 @@ export function SmartFolders() {
                     >
                       {t('移动全部')}</button>
                     <input
-                      className="input max-w-32"
+                      className="input max-w-32 py-1 text-xs min-h-9 sm:min-h-[30px] sm:py-1"
                       aria-label={t('标签名')}
                       placeholder={t('标签名')}
                       value={batchTag[folder.id] ?? ''}
