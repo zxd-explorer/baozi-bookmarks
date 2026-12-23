@@ -5,7 +5,7 @@ import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { planUrlCleanup } from '../../core/url-clean';
 import { updateBookmarkWithRecord, updateBookmarkUrlWithRecord } from '../lib/ops';
-import { parseHttpUrl } from '../../core/url';
+import { parseHttpUrl, urlKey } from '../../core/url';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { undoAll } from '../lib/undo-many';
 import { isHostname, isHttpPrefix, planUrlReplace, type UrlReplaceRule } from '../../core/url-replace';
@@ -13,6 +13,7 @@ import { Section } from '../components/Guide';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ThreeState } from '../components/ThreeState';
+import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
 
 export function UrlCleanPage() {
   const index = useAppStore((s) => s.index);
@@ -22,6 +23,7 @@ export function UrlCleanPage() {
   const error = useAppStore((s) => s.error);
   const reload = useAppStore((s) => s.reload);
   const pushOp = useAppStore((s) => s.pushOp);
+  const updateMetaEntry = useAppStore((s) => s.updateMetaEntry);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
@@ -80,6 +82,8 @@ export function UrlCleanPage() {
             opIds.push(rec.id);
             await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
           }
+          const editedKey = url !== b.url ? (urlKey(url) ?? b.urlKey) : b.urlKey;
+          if (editedKey) await updateMetaEntry(editedKey, { editedAt: Date.now(), editedTitle: title });
           setEditing(null);
           await reload();
           pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
@@ -286,6 +290,16 @@ export function UrlCleanPage() {
                         >
                           <Pencil size={14} strokeWidth={1.75} aria-hidden />
                         </button>
+                        <BookmarkSearchButton
+                          title={item.bookmark.title}
+                          url={item.bookmark.url}
+                          edited={
+                            !!meta[item.bookmark.urlKey]?.editedAt &&
+                            (!meta[item.bookmark.urlKey]?.editedTitle ||
+                              meta[item.bookmark.urlKey]?.editedTitle === item.bookmark.title)
+                          }
+                          className="!h-8"
+                        />
                         <button type="button" className="btn btn-sm" onClick={() => applyOne(item)}>
                           {t('优化')}</button>
                       </span>

@@ -24,6 +24,7 @@ import {
 import { loadTree } from '../lib/chrome-bookmarks';
 import { undoRecord } from '../lib/ops';
 import { addSnapshot, snapshotFromIndex } from '../../core/snapshots';
+import { normalizeSearchEngine } from '../../core/search-engine';
 
 export const EMPTY_INDEX: BookmarkIndex = {
   bookmarks: [],
@@ -94,6 +95,7 @@ export function mergeSettings(raw: Partial<Settings> | undefined): Settings {
       ...raw.ui,
       recentSearches: [...(raw.ui?.recentSearches ?? DEFAULT_SETTINGS.ui.recentSearches ?? [])],
       recentRoutes: [...(raw.ui?.recentRoutes ?? DEFAULT_SETTINGS.ui.recentRoutes ?? [])],
+      searchEngine: normalizeSearchEngine(raw.ui?.searchEngine),
     },
     sync: raw.sync ?? false,
     customTags: [...(raw.customTags ?? [])],

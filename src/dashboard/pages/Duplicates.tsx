@@ -13,8 +13,9 @@ import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { BatchProgress } from '../components/BatchProgress';
 import { TabStrip } from '../components/TabStrip';
+import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
 import { reportBatchFailures, runBatch } from '../lib/batch';
-import { parseHttpUrl } from '../../core/url';
+import { parseHttpUrl, urlKey } from '../../core/url';
 import type { FlatBookmark } from '../../core/types';
 
 type KeepRule = 'visits' | 'earliest' | 'latest';
@@ -30,6 +31,7 @@ export function Duplicates() {
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const pushOp = useAppStore((s) => s.pushOp);
+  const updateMetaEntry = useAppStore((s) => s.updateMetaEntry);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
   const setMeta = useAppStore((s) => s.setMeta);
@@ -129,6 +131,8 @@ export function Duplicates() {
         opIds.push(rec.id);
         await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
       }
+      const editedKey = url !== b.url ? (urlKey(url) ?? b.urlKey) : b.urlKey;
+      if (editedKey) await updateMetaEntry(editedKey, { editedAt: Date.now(), editedTitle: title });
       setEditing(null);
       await reload();
       pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
@@ -378,6 +382,14 @@ export function Duplicates() {
                                 >
                                   <Pencil size={13} aria-hidden />
                                 </button>
+                                <BookmarkSearchButton
+                                  title={b.title}
+                                  url={b.url}
+                                  edited={
+                                    !!meta[b.urlKey]?.editedAt &&
+                                    (!meta[b.urlKey]?.editedTitle || meta[b.urlKey]?.editedTitle === b.title)
+                                  }
+                                />
                               </span>
                               <span className="meta-wrap text-xs text-[var(--text-3)]">
                                 <span className="break-all">{b.url}</span>

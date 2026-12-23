@@ -8,13 +8,14 @@ import { requestScanPermissions } from '../lib/permissions';
 import { deleteBookmarksWithRecord, updateBookmarkUrlWithRecord, updateBookmarkWithRecord } from '../lib/ops';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classify';
-import { hostOf, parseHttpUrl } from '../../core/url';
+import { hostOf, parseHttpUrl, urlKey } from '../../core/url';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
 import { BulkBar, type BulkAction } from '../components/BulkBar';
+import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
 import { BatchProgress } from '../components/BatchProgress';
 import { EmptyState } from '../components/EmptyState';
 import { reportBatchFailures, runBatch } from '../lib/batch';
@@ -316,6 +317,13 @@ export function ScanPage() {
     await pushOp(rec);
     opIds.push(rec.id);
     await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
+    const editedKey = changes.url !== undefined ? (urlKey(changes.url) ?? b.urlKey) : b.urlKey;
+    if (editedKey) {
+      await updateMetaEntry(editedKey, {
+        editedAt: Date.now(),
+        editedTitle: changes.title !== undefined ? changes.title : b.title,
+      });
+    }
     return { rec, opIds };
   };
 
@@ -516,6 +524,8 @@ export function ScanPage() {
 
   const renderRow = (g: Group, b: FlatBookmark) => {
     const result = liveMeta[b.urlKey]?.check;
+    const editedEntry = liveMeta[b.urlKey];
+    const edited = !!editedEntry?.editedAt && (!editedEntry.editedTitle || editedEntry.editedTitle === b.title);
     const confirmed = g === 'needs-review' && (isManualOk(b) || result?.status === 'ok');
     if (editing?.id === b.id) {
       return (
@@ -603,6 +613,7 @@ export function ScanPage() {
               >
                 <Pencil size={13} aria-hidden />
                 {t('编辑')}</button>
+              <BookmarkSearchButton title={b.title} url={b.url} edited={edited} />
             </span>
             <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
               <span title={b.url}>{b.url}</span>

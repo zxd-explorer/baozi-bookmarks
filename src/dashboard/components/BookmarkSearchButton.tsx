@@ -1,0 +1,42 @@
+import { Check, Search } from 'lucide-react';
+import { t } from '../../core/i18n';
+import { bookmarkSearchUrl } from '../../core/search-engine';
+import { useAppStore } from '../store/app';
+
+/** 问题书签旁的搜索按钮：用书签名称在配置的搜索引擎新标签页搜索；编辑后显示「已编辑」。 */
+export function BookmarkSearchButton({
+  title,
+  url,
+  edited,
+  className,
+}: {
+  title: string;
+  url: string;
+  edited?: boolean;
+  className?: string;
+}) {
+  const engine = useAppStore((s) => s.settings.ui.searchEngine);
+  const target = bookmarkSearchUrl(engine, title, url);
+  const label = edited ? t('已编辑') : t('搜索');
+  const hint = edited ? t('已编辑过，点击仍可再次搜索') : t('用搜索引擎搜索书签名称，找找新网址');
+  return (
+    <button
+      type="button"
+      className={`btn btn-sm !min-h-0 !py-0 ${edited ? 'btn-ok' : ''} ${className ?? '!h-7'}`}
+      title={hint}
+      aria-label={label}
+      disabled={!target}
+      onClick={() => {
+        if (!target) return;
+        if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+          void chrome.tabs.create({ url: target });
+        } else {
+          window.open(target, '_blank', 'noopener,noreferrer');
+        }
+      }}
+    >
+      {edited ? <Check size={13} aria-hidden /> : <Search size={13} aria-hidden />}
+      {label}
+    </button>
+  );
+}

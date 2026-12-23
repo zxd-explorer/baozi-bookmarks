@@ -3,7 +3,7 @@
 > 唯一 handoff：当前状态、未完成、发布清单、坑、最近 10 条记录。已完成版本变更归档在 `../CHANGELOG.md`；功能契约见 `contracts.md`；模块与决策见 `architecture.md`。
 
 ## 当前状态（2026-12-23）
-- 版本 `0.12.0`；`dist/` 可加载到 Edge 开发者模式测试；0.12.0 已完成 backlog 收口（大值同步分片与分片事件串行处理、触屏移动替代、HTML 解析健壮性、tab-strip/引导圆点键盘 roving、webRequest 跳转链监听收窄/异常清理、tn 单复数、manifest `_locales` 本地化、AI/Organize/Tags/Rules 卸载 abort、Popup 加载序号防竞态、background/popup/worker/scan-store 单测、smoke 每次重建产物、bench 阈值收紧、清理 4 个遗留旧文件、顶栏重叠与主题折行修复、限高面板滚动修复）；已通过 `npm test`（36 文件 250 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench`；四语 18 页 × 320/390/768/1280 宽逐页审计无横向溢出/占位符残留，顶栏 320–1440 无重叠/折行；限高面板（恢复点展开变更明细等）已验证可滚动；待用户真机验收。
+- 版本 `0.13.0`；`dist/` 可加载到 Edge 开发者模式测试；0.13.0 新增问题书签搜索（设置搜索引擎默认 Bing、扫描/重复/网址优化行内搜索按钮、编辑后标「已编辑」）；0.12.0 已完成 backlog 收口（大值同步分片与分片事件串行处理、触屏移动替代、HTML 解析健壮性、tab-strip/引导圆点键盘 roving、webRequest 跳转链监听收窄/异常清理、tn 单复数、manifest `_locales` 本地化、AI/Organize/Tags/Rules 卸载 abort、Popup 加载序号防竞态、background/popup/worker/scan-store 单测、smoke 每次重建产物、bench 阈值收紧、清理 4 个遗留旧文件、顶栏重叠与主题折行修复、限高面板滚动修复）；已通过 `npm test`（37 文件 253 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench`；四语 18 页 × 320/390/768/1280 宽逐页审计无横向溢出/占位符残留，顶栏 320–1440 无重叠/折行；限高面板（恢复点展开变更明细等）已验证可滚动；待用户真机验收。
 - `0.12.0` 新增/修复：同步存储超 8KB 自动按 generation 分片（原键存标记，`getSynced` 拼装，失败回滚新分片、旧值不坏；`App` 同步监听经 `getSynced` 还原）；书签导航每条书签和全部书签左侧非根文件夹增加「移」按钮（确认 + op + audit + 撤销，禁止移入自身/子目录）；`parseBookmarksHtml` 改标签扫描（单行多 `<DT>/<A>`、跨行、单/双/无引号属性）；`TabStrip` + `core/roving.ts` 接管全部 tab 条键盘导航（方向键/Home/End/跳过禁用项）；`webRequest` 仅 `main_frame`、注册失败回滚、60s 过期请求清理；英西词典 16 个计数模板 `单数|复数` 并切 `tn()`；manifest `default_locale=zh_CN` + `_locales` 四语；AI/Organize/Tags 卸载 abort 并忽略后续状态/toast；`smoke.test.ts` 每次构建并校验 `_locales`/popup；bench 阈值收紧。
 - 版本号规则（`AGENTS.md`）：`0.0.0`，加功能第二个数字 +1，修 bug 第三个数字 +1。
 - 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1392 条词典，含单复数形式）；manifest 名称/描述/action 标题走 `_locales` 四语。
@@ -22,7 +22,7 @@
 - **接续先看**：`docs/handoff.md`（本文件）→ `docs/contracts.md`（唯一行为契约）→ `docs/architecture.md`；改动前先跑 `npm test`，改行为同步 contracts/handoff/CHANGELOG 与版本号。
 - 版本号规则（`AGENTS.md`）：`0.0.0`，加功能第二个数字 +1，修 bug 第三个数字 +1。
 - 界面多语言：中文 / 英文 / 西班牙语 / 日语，默认跟随浏览器语言，设置页「界面语言」可切换；`src/core/i18n.ts` + `i18n.{en,es,ja}.ts`（1390 条词典）。
-- `npm test` 36 文件 / 250 项通过，`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；构建产物含 `popup.html` + `popup-*.js` 与 `_locales/` 四语；构建产物 JS 合计约 235KB gzip + CSS 约 11.4KB gzip（预算 < 300KB）。
+- `npm test` 37 文件 / 253 项通过，`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；构建产物含 `popup.html` + `popup-*.js` 与 `_locales/` 四语；构建产物 JS 合计约 235KB gzip + CSS 约 11.4KB gzip（预算 < 300KB）。
 - `0.5.0` 新增：侧栏徽标 `title`/`aria-label`；>20k 书签增量索引（`core/incremental.ts`）；拼音首字母搜索（`core/pinyin.ts`）与 >20k 字符倒排候选（`core/search.ts`）；optional `webRequest` 捕获真实跳转链（`lib/redirect-chain.ts` + `core/redirects.ts`，ScanPage 展示）；AI 上下文包 Markdown/JSON 导出（`core/ai-context.ts` + 导入导出页）；移动端 390px 18 页走查修复（`.tab-strip` 不折行滚动、`Ctrl K` 移动端隐藏、全部书签文件夹区限高 38vh）。
 - 隐私政策 URL 已填进 `docs/store/partner-center-copy.md`（https://zxd-explorer.github.io/baozi-privacy/），隐私页与 `release/privacy-site/index.html` 同步为 2026-12-23 / 版本 0.12.0。
 - `0.5.2` 修复批次：状态筛选国际化、Guide/预设/时间线/报告等 i18n、ignored 重复书签与安全清理、扫描忽略 op/audit、全局扫描结果回写、书签筛选清选择、重复清理最长标题、导入撤销删新建目录、标签 customTags 撤销与 AI 预览 op、切换服务商清 API Key、规则保存/导入校验、恢复点按 id 校准保留日期、跳转链重入/竞态、AI 内网 URL 硬过滤、分类总数 30、同步首次开启本地 seed、Onboarding aria-label。
@@ -183,9 +183,9 @@
 - `core/url-replace.ts` + `lib/ops.updateBookmarkUrlWithRecord` / `clearCheckForUrlChange` + UrlCleanPage 批量替换区块。
 
 ## 未完成（集中，给下一个 session）
-- **0.12.0 代码 backlog 已全部收口**（同步分片、触屏移动按钮、HTML 解析、tab roving、webRequest 收窄、tn 单复数、`_locales`、卸载 abort、单测补齐、smoke/bench 收紧、遗留文件清理）；无待做代码项。
-- **用户真机验收（唯一阻塞项）**：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML（含旧版单行/单引号文件）、拖拽移动与新增「移」按钮、撤销/恢复、离线分享码生成/解析/导入、右键菜单/popup、批量取消、恢复点导入导出、URL 筛选刷新保持、tab 条方向键、四语界面抽查；未验收前不要打 tag。
-- **正式发版（验收后）**：打 `v0.12.0` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；主仓与隐私站嵌套仓已本地提交（主仓本轮 HEAD / 隐私仓 `11ab15a`），`git push` 因网络连接失败未推送，待网络恢复后先 push 两仓再验收/打 tag；商店后台还需手动填写隐私政策 URL https://zxd-explorer.github.io/baozi-privacy/（文案已写入 `docs/store/partner-center-copy.md`）。
+- **0.13.0 功能已完成**：问题书签搜索（搜索引擎设置默认 Bing + 链接检查/重复书签/网址优化搜索按钮 + 编辑后 `editedAt/editedTitle` 标注「已编辑」）；0.12.0 backlog 已收口；无待做代码项。
+- **用户真机验收（唯一阻塞项）**：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML（含旧版单行/单引号文件）、拖拽移动与新增「移」按钮、撤销/恢复、离线分享码生成/解析/导入、右键菜单/popup、批量取消、恢复点导入导出、URL 筛选刷新保持、tab 条方向键、四语界面抽查、搜索引擎设置切换（Bing/Google/百度/DuckDuckGo）与问题书签搜索新标签、编辑后「已编辑」标记；未验收前不要打 tag。
+- **正式发版（验收后）**：打 `v0.13.0` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；主仓与隐私站嵌套仓本轮已提交，待网络可用后推送两仓再验收/打 tag；商店后台还需手动填写隐私政策 URL https://zxd-explorer.github.io/baozi-privacy/（文案已写入 `docs/store/partner-center-copy.md`）。
 - **隐私站嵌套仓**：`release/privacy-site/index.html` 已同步 2026-12-23 / 0.12.0，已本地提交（commit `11ab15a`）；`git push` 因网络连接被重置未成功，待网络恢复后推送并确认 Pages 刷新（不在主仓）。
 - **Firefox（暂停）**：用户明确暂停真机验证；`npm run build:firefox` 已确认可产出 `dist-firefox/`（含 `_locales/`、`browser_specific_settings`），待用户确认后再做真机。
 - **可选后续**：云端短码（基于 `BZ1-` 码加云存储索引，需后端，本轮不做）。
@@ -193,13 +193,13 @@
 
 ## 发布清单（Edge / Chrome）
 ### 技术与验证
-- [x] `npm test`、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过（36 文件 250 项）
+- [x] `npm test`、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过（37 文件 253 项）
 - [x] 真实扩展无头冒烟：`msedge --headless=new --load-extension=dist`，18 个页面加载正常、无控制台报错
 - [x] 真实扩展基础功能：读到真实 `chrome.bookmarks`、重复检测、URL 优化列表、创建恢复点写入 `chrome.storage`
 - [ ] 0.12.0 真机手工验收（扫描权限与结果、AI 测试连接、导入 HTML、拖拽与新增移按钮、撤销/恢复、分享码、右键菜单/popup、tab 方向键）
 - [x] `src/dev/mockChrome.ts` 不进入生产构建；`manifest.json` 无 `key`/`update_url`，`history`/`webRequest` 为 optional；`_locales/` 四语随产物复制
 - [x] 提交改动并打 `v0.3.0-rc1` tag
-- [x] 0.12.0 改动已本地提交（主仓本轮 HEAD）；待网络恢复推送、验收后打 `v0.12.0` tag
+- [x] 0.13.0 改动已本地提交；待推送、验收后打 `v0.13.0` tag
 
 ### 视觉与资产
 - [x] 左上角为带边框的「包子」文字框（`BaoziLogo.tsx`）；扩展图标为橙底圆角框 +「包子」PNG（`npm run icons`）
@@ -248,16 +248,17 @@
 - 离线分享码 `core/share-code.ts`：`BZ1-` + 模式字符（`z` = `deflate-raw`，`r` = 原文）+ base64url；解码校验版本/结构并丢弃非 http(s) 地址；导入走「导入的书签」根目录（新建则记入 import op），有标签时额外写一条 tag op，两者均可撤销；修改格式必须保留 `BZ1-` 前缀与版本字段；页面在独立路由 `#/share`（`SharePage.tsx`）。
 - 扫描页 `applyUpdate`：改网址时清旧 `urlKey` 的 check 并记 meta op，避免同一 urlKey 残留；行内编辑用同一函数。
 - 快照 `summary`/`changes` 存中文源 key，显示用 `t()`；新增快照 summary 不要再传 `t(...)`。
+- 问题书签搜索：引擎设置 `settings.ui.searchEngine`（默认 `bing`，用 `normalizeSearchEngine` 归一化）；需要搜索按钮的页面用 `BookmarkSearchButton`（`Search` 图标/`已编辑`绿色勾，搜索前取 `bookmarkSearchUrl`）；保存编辑后写 `meta[urlKey].editedAt/editedTitle`，不要按 bookmarkId 存（meta 统一按 urlKey），重复项用 `editedTitle` 防误标。
 
 ## 最近 10 条记录
 
-0. **0.12.0 backlog 收口与交付准备**：同步存储超 8KB 自动 generation 分片 + 回滚/清理 + `App` 分片子键/标记事件串行还原；书签导航书签与全部书签文件夹树加触屏「移」按钮（确认/op/audit/撤销，排除自身/父级/子目录）；`parseBookmarksHtml` 改标签扫描支持单行多 DT 与单/双/无引号属性；`TabStrip` + `core/roving.ts` 全站 tab 条与引导圆点方向键/Home/End/roving tabindex；`webRequest` 仅 `main_frame` + 注册回滚 + 60s 过期清理；16 个计数模板接入 `tn()` 与英西单复数词典；manifest `default_locale=zh_CN` + `_locales` 四语；AI/Organize/Tags/Rules 卸载 abort/忽略结果、Popup 加载序号防竞态；新增 background/popup data/worker/scan store/storage/roving 单测（36 文件 250 项）、smoke 每次重建并校验 `_locales`、bench 阈值收紧；删除 4 个遗留未跟踪旧文件；顶栏 `.topbar-right flex:1` + 不缩放的 tab/工具组 + ≤1023 隐藏次要素修复截图重叠与主题折行，四语 18 页 × 多宽审计通过；`.panel.overflow-*` 显式放行滚动修复变更明细等限高面板被裁剪；版本 0.12.0 同步各端
-1. **0.11.1 审计修复**：存储串行写/全键实时同步/加载失败重试；AI 与扫描隐私安全加固；分享码/JSON/HTML 导入上限与白名单；扫描 runToken/结果映射/落盘顺序/标记持久；空目录删除复核、undo 逆序与新 id 回填、恢复点 check 新值与根 id 匹配；界面 token/对比度/移动抽屉/BulkBar/Toast/四语布局与 a11y 修复；测试 30 文件 223 项
-2. **0.11.0 UX 阶段 2/3**：B2 URL 筛选状态 + 面包屑/搜索历史/最近路由；C2 BulkBar 批量栏；C5 排除域名 + 抽查最久 50 条；D3 确认框要点/示例/下拉；D4 恢复点重命名/导出导入/差异预览；E2 扫描 ETA；E3 runBatch 批量进度取消接入全部书签/扫描/重复/文件夹/标签/总览；A2 总览整理向导 + A3 理由；C3 contextMenus 网页/链接右键菜单 + popup 弹窗（manifest/vite/background/popup + 文档权限说明）；C4 重复/网址优化行内编辑 + 批量编辑；F1 本次整理摘要；F2 空状态动作；四语词典补齐；29 文件 208 项测试通过
-3. **0.10.0 阶段 1 体验改进**：B1 focus/highlight（ScanPage 展开分组、BookmarksPage 定位虚拟行、Folders/Duplicates 定位高亮）；A1 `core/next-step.ts` + Overview 行动卡 + `lib/scan-start.ts` 复用；D1 Toast 计时迁入组件、8s/3.2s、进度条、暂停、`undoAll` 与各页撤销/提示补齐；D2 toast hint；E1 `core/scan-diff.ts` + `store/scan.before/lastDiff` + 扫描摘要卡一键处理；C1 `core/url-replace.ts` + UrlCleanPage 批量替换 + `ops.updateBookmarkUrlWithRecord`（ScanPage 复用）；新增 next-step/scan-diff/url-replace/undo-many 测试（171 项）；dev 实测下一步卡、网址替换 17 条 + 撤销 + 备份提示
-4. **0.9.0 分享码导入预览与选择**：解析后条目清单（前 200 条渲染 + 总数提示、新增/已存在徽标、逐条勾选、默认勾新增、全选/只选新增/取消全选、已选计数）；导入位置下拉（新建「导入的书签」或现有文件夹）；同时导入标签开关；确认框显示目标；10 条四语词条；dev 实测解析 51 条→选 2 条导入、选「书签栏」为目标导入 51 条均成功
-5. **0.8.0 合并页面 + 根目录精简**：导入导出与恢复与撤销合并为「备份与恢复」（`#/transfer`，`#/safety` 映射；导航 18 页）；紧凑两列布局（导入/导出差异预览、恢复点/可撤销记录限高滚动、导出按钮两列、差异预览 3 列）；删 `index.html`（dev 中间件重写）与 `scripts/dev.mjs`、bench 配置移入 `bench/vitest.config.ts`；「恢复与撤销」文案统一改「备份与恢复」；新增 `parseRoute` 映射单测
-6. **0.7.0 离线分享范围选择 + 三种输出**：`collectShareItems` 支持 `ShareScope`（all/folder/tag，文件夹含子文件夹）；`SharePage` 顶部范围下拉 + 本范围计数；同一范围可生成 `BZ1-` 分享码、复制纯文本清单（`buildShareText`）、导出 `.html`（`serializeBookmarkListHtml`）；导入框 `decodeShareInput` 同时接受分享码与文本清单（宽松解析、去重）；12 条四语词条；单测 144 项通过；dev 实测文件夹范围 51→25 条、文本清单解析预览正常
-7. **0.6.4 总览统计行多语言换行**：`.stat-tile .footer` 加 `flex-wrap` + `gap: 4px 12px`；总览扣分统计行、无待处理横幅、链接检查设置摘要行去掉 `meta-sep` 改可换行 flex；en/es 桌面 + 390 移动端截图确认无挤压
-8. **0.6.3 引导弹窗多语言适配**：`.onboard-stats` 改 flex 换行（西语统计胶囊不再溢出）、`.onboard-mock-head` 允许换行、`.onboard-float` 允许折行并重排到顶部/底部两端（不再压住欢迎页 logo）、弹窗 `max-height: 92vh` 可滚动、≤700px 隐藏浮动标签；4 语言 × 3 步 × 1280/390 截图走查
-9. **0.6.2 离线分享页布局**：生成/导入分区 + 小标题（「分享给别人」/「导入别人的分享码」），生成码框 `!min-h-40`（160px，之前 `.input` 的 min-height 压过 Tailwind `min-h-*` 导致只有 68px）、导入框 `!min-h-32`（128px），长码自动换行；新增 2 条四语词条；dev 截图确认
+0. **0.13.0 问题书签搜索与编辑标记**：新增 `core/search-engine.ts`（Bing/Google/百度/DuckDuckGo，默认 Bing，非法值回退）；设置页「外观与显示」新增搜索引擎四选一；链接检查/重复书签/网址优化「编辑」旁新增「搜索」按钮，用书签名称（空则 URL）在新标签页搜索；保存标题/URL 编辑（含扫描页更新重定向）写 `meta[urlKey].editedAt/editedTitle`，按钮标为「已编辑」（仍可再次搜索）；四语 7 条词典；测试 37 文件 253 项
+1. **0.12.0 backlog 收口与交付准备**：同步存储超 8KB 自动 generation 分片 + 回滚/清理 + `App` 分片子键/标记事件串行还原；书签导航书签与全部书签文件夹树加触屏「移」按钮（确认/op/audit/撤销，排除自身/父级/子目录）；`parseBookmarksHtml` 改标签扫描支持单行多 DT 与单/双/无引号属性；`TabStrip` + `core/roving.ts` 全站 tab 条与引导圆点方向键/Home/End/roving tabindex；`webRequest` 仅 `main_frame` + 注册回滚 + 60s 过期清理；16 个计数模板接入 `tn()` 与英西单复数词典；manifest `default_locale=zh_CN` + `_locales` 四语；AI/Organize/Tags/Rules 卸载 abort/忽略结果、Popup 加载序号防竞态；新增 background/popup data/worker/scan store/storage/roving 单测（36 文件 250 项）、smoke 每次重建并校验 `_locales`、bench 阈值收紧；删除 4 个遗留未跟踪旧文件；顶栏 `.topbar-right flex:1` + 不缩放的 tab/工具组 + ≤1023 隐藏次要素修复截图重叠与主题折行，四语 18 页 × 多宽审计通过；`.panel.overflow-*` 显式放行滚动修复变更明细等限高面板被裁剪；版本 0.12.0 同步各端
+2. **0.11.1 审计修复**：存储串行写/全键实时同步/加载失败重试；AI 与扫描隐私安全加固；分享码/JSON/HTML 导入上限与白名单；扫描 runToken/结果映射/落盘顺序/标记持久；空目录删除复核、undo 逆序与新 id 回填、恢复点 check 新值与根 id 匹配；界面 token/对比度/移动抽屉/BulkBar/Toast/四语布局与 a11y 修复；测试 30 文件 223 项
+3. **0.11.0 UX 阶段 2/3**：B2 URL 筛选状态 + 面包屑/搜索历史/最近路由；C2 BulkBar 批量栏；C5 排除域名 + 抽查最久 50 条；D3 确认框要点/示例/下拉；D4 恢复点重命名/导出导入/差异预览；E2 扫描 ETA；E3 runBatch 批量进度取消接入全部书签/扫描/重复/文件夹/标签/总览；A2 总览整理向导 + A3 理由；C3 contextMenus 网页/链接右键菜单 + popup 弹窗（manifest/vite/background/popup + 文档权限说明）；C4 重复/网址优化行内编辑 + 批量编辑；F1 本次整理摘要；F2 空状态动作；四语词典补齐；29 文件 208 项测试通过
+4. **0.10.0 阶段 1 体验改进**：B1 focus/highlight（ScanPage 展开分组、BookmarksPage 定位虚拟行、Folders/Duplicates 定位高亮）；A1 `core/next-step.ts` + Overview 行动卡 + `lib/scan-start.ts` 复用；D1 Toast 计时迁入组件、8s/3.2s、进度条、暂停、`undoAll` 与各页撤销/提示补齐；D2 toast hint；E1 `core/scan-diff.ts` + `store/scan.before/lastDiff` + 扫描摘要卡一键处理；C1 `core/url-replace.ts` + UrlCleanPage 批量替换 + `ops.updateBookmarkUrlWithRecord`（ScanPage 复用）；新增 next-step/scan-diff/url-replace/undo-many 测试（171 项）；dev 实测下一步卡、网址替换 17 条 + 撤销 + 备份提示
+5. **0.9.0 分享码导入预览与选择**：解析后条目清单（前 200 条渲染 + 总数提示、新增/已存在徽标、逐条勾选、默认勾新增、全选/只选新增/取消全选、已选计数）；导入位置下拉（新建「导入的书签」或现有文件夹）；同时导入标签开关；确认框显示目标；10 条四语词条；dev 实测解析 51 条→选 2 条导入、选「书签栏」为目标导入 51 条均成功
+6. **0.8.0 合并页面 + 根目录精简**：导入导出与恢复与撤销合并为「备份与恢复」（`#/transfer`，`#/safety` 映射；导航 18 页）；紧凑两列布局（导入/导出差异预览、恢复点/可撤销记录限高滚动、导出按钮两列、差异预览 3 列）；删 `index.html`（dev 中间件重写）与 `scripts/dev.mjs`、bench 配置移入 `bench/vitest.config.ts`；「恢复与撤销」文案统一改「备份与恢复」；新增 `parseRoute` 映射单测
+7. **0.7.0 离线分享范围选择 + 三种输出**：`collectShareItems` 支持 `ShareScope`（all/folder/tag，文件夹含子文件夹）；`SharePage` 顶部范围下拉 + 本范围计数；同一范围可生成 `BZ1-` 分享码、复制纯文本清单（`buildShareText`）、导出 `.html`（`serializeBookmarkListHtml`）；导入框 `decodeShareInput` 同时接受分享码与文本清单（宽松解析、去重）；12 条四语词条；单测 144 项通过；dev 实测文件夹范围 51→25 条、文本清单解析预览正常
+8. **0.6.4 总览统计行多语言换行**：`.stat-tile .footer` 加 `flex-wrap` + `gap: 4px 12px`；总览扣分统计行、无待处理横幅、链接检查设置摘要行去掉 `meta-sep` 改可换行 flex；en/es 桌面 + 390 移动端截图确认无挤压
+9. **0.6.3 引导弹窗多语言适配**：`.onboard-stats` 改 flex 换行（西语统计胶囊不再溢出）、`.onboard-mock-head` 允许换行、`.onboard-float` 允许折行并重排到顶部/底部两端（不再压住欢迎页 logo）、弹窗 `max-height: 92vh` 可滚动、≤700px 隐藏浮动标签；4 语言 × 3 步 × 1280/390 截图走查

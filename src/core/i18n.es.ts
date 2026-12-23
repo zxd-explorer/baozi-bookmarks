@@ -1392,4 +1392,11 @@ export const ES: Record<string, string> = {
   "读取书签失败": "No se pudieron leer los marcadores",
   "把「{v0}」移到所选文件夹？": "¿Mover «{v0}» a la carpeta seleccionada?",
   "没有其他文件夹": "No hay otras carpetas",
+  "搜索": "Buscar",
+  "已编辑": "Editado",
+  "搜索引擎": "Motor de búsqueda",
+  "百度": "Baidu",
+  "搜索按钮会用书签名称在新标签页搜索": "El botón de búsqueda busca el título del marcador en una pestaña nueva",
+  "用搜索引擎搜索书签名称，找找新网址": "Busca el título del marcador para ver si hay una URL nueva",
+  "已编辑过，点击仍可再次搜索": "Ya editado; haz clic para buscar de nuevo",
 };

@@ -1,3 +1,5 @@
+import type { SearchEngine } from './search-engine';
+
 export type CheckStatus = 'ok' | 'redirected' | 'dead' | 'needs-review' | 'pending' | 'skipped';
 
 export interface CheckResult {
@@ -19,6 +21,9 @@ export interface MetaEntry {
   lastVisit?: number;
   visits?: number;
   ignored?: boolean;
+  /** 用户手动编辑过该地址的书签（问题页用于把搜索按钮标为已编辑）。 */
+  editedAt?: number;
+  editedTitle?: string;
 }
 
 export type MetaMap = Record<string, MetaEntry>;
@@ -34,6 +39,7 @@ export interface Settings {
     lang?: 'auto' | 'zh' | 'en' | 'es' | 'ja';
     recentSearches?: string[];
     recentRoutes?: string[];
+    searchEngine?: SearchEngine;
   };
   sync: boolean;
   customTags: string[];
@@ -42,7 +48,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true, reasoningEffort: 'low' },
   scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true, excludedHosts: [] },
-  ui: { onboarded: false, theme: 'system', displayMode: 'title_domain', perfect100: false, lang: 'auto', recentSearches: [], recentRoutes: [] },
+  ui: { onboarded: false, theme: 'system', displayMode: 'title_domain', perfect100: false, lang: 'auto', recentSearches: [], recentRoutes: [], searchEngine: 'bing' },
   sync: false,
   customTags: [],
 };

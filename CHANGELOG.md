@@ -1,3 +1,11 @@
+## 0.13.0
+
+### 问题书签搜索与编辑标记
+- **搜索引擎设置**：新增 `core/search-engine.ts`（Bing / Google / 百度 / DuckDuckGo，默认 Bing；未知值回退 Bing）；`settings.ui.searchEngine` 持久化与同步，`mergeSettings` 规范化；设置页「外观与显示」新增搜索引擎选择与说明。
+- **问题书签搜索**：新增 `components/BookmarkSearchButton.tsx`，链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」旁显示「搜索」按钮；点击用书签名称（名称为空回退网址）在新标签页打开配置的搜索引擎（扩展用 `chrome.tabs.create`，回退 `window.open`）。
+- **已编辑标记**：上述页面保存书签标题/网址编辑（含扫描页「更新」重定向地址）后记录 `meta[urlKey].editedAt` 与 `editedTitle`；对应条目的搜索按钮显示绿色勾「已编辑」（仍可点击再次搜索）；仅匹配同地址且标题一致的条目，避免同一 URL 的其他重复项被误标；撤销编辑不回滚该历史标记。
+- **四语/测试**：新增 7 条四语词条；新增 `search-engine.test.ts`，默认搜索引擎断言更新；测试 37 文件 253 项通过；版本 `0.13.0` 同步 package/manifest/config/lock/商店文案/隐私页。
+
 ## 0.12.0
 
 ### 收口 backlog 与交付准备

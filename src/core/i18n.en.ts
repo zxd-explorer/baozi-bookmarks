@@ -1392,4 +1392,11 @@ export const EN: Record<string, string> = {
   "读取书签失败": "Failed to read bookmarks",
   "把「{v0}」移到所选文件夹？": "Move “{v0}” to the selected folder?",
   "没有其他文件夹": "No other folder available",
+  "搜索": "Search",
+  "已编辑": "Edited",
+  "搜索引擎": "Search engine",
+  "百度": "Baidu",
+  "搜索按钮会用书签名称在新标签页搜索": "The search button searches the bookmark title in a new tab",
+  "用搜索引擎搜索书签名称，找找新网址": "Search the bookmark title for a possible new URL",
+  "已编辑过，点击仍可再次搜索": "Already edited; click to search again",
 };

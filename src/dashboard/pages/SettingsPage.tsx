@@ -10,6 +10,7 @@ import { Section } from '../components/Guide';
 import { THEMES } from '../lib/theme';
 import { TabStrip } from '../components/TabStrip';
 import { t, type LangPref } from '../../core/i18n';
+import { SEARCH_ENGINES, type SearchEngine } from '../../core/search-engine';
 import { parseExcludedHosts } from '../../core/scan-select';
 
 export function SettingsPage() {
@@ -57,6 +58,9 @@ export function SettingsPage() {
       location.reload();
     })();
   };
+
+  const engineLabel = (id: SearchEngine): string =>
+    id === 'baidu' ? t('百度') : id === 'duckduckgo' ? 'DuckDuckGo' : id === 'google' ? 'Google' : 'Bing';
 
   const patch = (next: Partial<typeof settings>) => {
     void useAppStore
@@ -148,6 +152,23 @@ export function SettingsPage() {
                 </button>
               ))}
             </TabStrip>
+          </div>
+          <div>
+            <div className="mb-3 text-xs text-[var(--text-3)]">{t('搜索引擎')}</div>
+            <TabStrip label={t('搜索引擎')}>
+              {SEARCH_ENGINES.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={(settings.ui.searchEngine ?? 'bing') === id}
+                  onClick={() => patch({ ui: { ...settings.ui, searchEngine: id } })}
+                >
+                  {engineLabel(id)}
+                </button>
+              ))}
+            </TabStrip>
+            <span className="mt-2 block text-xs text-[var(--text-3)]">{t('搜索按钮会用书签名称在新标签页搜索')}</span>
           </div>
         </div>
       </Section>
