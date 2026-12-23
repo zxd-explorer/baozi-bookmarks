@@ -201,7 +201,8 @@ export function OrganizePage() {
   };
 
   const propose = async () => {
-    if (!(await ensureAiReady(settings, pushToast))) return;
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    if (!mountedRef.current) return;
     if (scopeBookmarks.length === 0) {
       pushToast(t('整理范围内没有书签'));
       return;
@@ -301,7 +302,8 @@ export function OrganizePage() {
 
   const refine = async () => {
     if (!rows || !refineText.trim()) return;
-    if (!(await ensureAiReady(settings, pushToast))) return;
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    if (!mountedRef.current) return;
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;

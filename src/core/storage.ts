@@ -79,6 +79,8 @@ function chunkKey(key: string, gen: string, index: number): string {
 function jsonCharBytes(cp: number): number {
   if (cp === 0x22 || cp === 0x5c || cp === 0x08 || cp === 0x0c || cp === 0x0a || cp === 0x0d || cp === 0x09) return 2;
   if (cp < 0x20) return 6;
+  // 孤立代理项在 JSON.stringify 中会转义为 \\udxxx（6 字节）
+  if (cp >= 0xd800 && cp <= 0xdfff) return 6;
   if (cp <= 0x7f) return 1;
   if (cp <= 0x7ff) return 2;
   if (cp <= 0xffff) return 3;
@@ -150,7 +152,10 @@ export async function setSynced<T>(key: string, value: T): Promise<boolean> {
         if (prevMarker) await removeSyncChunks(key, prevMarker);
         return;
       }
-      const gen = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      let gen = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      while (prevMarker && prevMarker[CHUNK_GEN] === gen) {
+        gen = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      }
       const chunks = splitSyncPayload(key, JSON.stringify(value), gen);
       const entries: Record<string, string> = {};
       chunks.forEach((chunk, i) => {

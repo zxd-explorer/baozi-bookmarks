@@ -1,17 +1,17 @@
 ## 0.12.0
 
 ### 收口 backlog 与交付准备
-- **同步存储分片**：`core/storage.ts` 同步值超过单键 8KB 配额时自动按 generation 分片写入（原键仅存标记），`getSynced` 透明还原；写入失败回滚新分片、缩小时清理旧分片；`App` 同步监听改为经 `getSynced` 读取完整值（含分片标记），大 meta 不再只告警。
-- **触屏拖拽替代**：书签导航每个书签增加「移」按钮（选择目标文件夹后移动，可撤销）；全部书签左侧文件夹列表每个非根文件夹增加「移」按钮（排除自身/子目录，走确认 + op + audit + 撤销）；拖拽逻辑与按钮共用同一移动路径。
+- **同步存储分片**：`core/storage.ts` 同步值超过单键 8KB 配额时自动按 generation 分片写入（原键仅存标记），`getSynced` 透明还原；写入失败回滚新分片、缩小时清理旧分片；`App` 同步监听改用 `getSynced` 还原完整值，分片子键与标记事件都按基键归并、异步事件串行处理避免乱序回写旧值；`setSynced` 防止分片 generation 碰撞，孤立代理项按 JSON 转义字节计数。
+- **触屏拖拽替代**：书签导航每个书签增加「移」按钮（选择目标文件夹后移动，可撤销）；全部书签左侧文件夹列表每个非根文件夹增加「移」按钮（排除自身/当前父级/子目录，走确认 + op + audit + 撤销）；拖拽与按钮共用同一移动路径并拦截同父级空操作。
 - **HTML 导入健壮性**：`parseBookmarksHtml` 改为标签扫描，支持单行多个 `<DT>`/`<A>`、跨行标签、单引号/无引号属性。
-- **tab-strip 键盘可达**：新增 `core/roving.ts` 与 `components/TabStrip.tsx`，全部页面的 tab 条统一 roving tabindex，支持方向键/Home/End 并跳过禁用项。
+- **tab-strip 键盘可达**：新增 `core/roving.ts` 与 `components/TabStrip.tsx`，全部页面的 tab 条与引导步骤圆点统一 roving tabindex，支持方向键/Home/End 并跳过禁用项。
 - **跳转链监听收窄与清理**：`webRequest` 过滤器限定 `main_frame`，监听注册异常回滚已加监听器，超时未完成请求按 60s 清理，`stop` 幂等清理。
 - **四语单复数**：`tn()` 接入主要计数文案（16 个模板，覆盖侧栏徽标/批量结果/扫描结果/空文件夹等），英西词典补 `单数|复数` 形式并加校验。
 - **manifest 本地化**：新增 `public/_locales/{zh_CN,en,es,ja}/messages.json`，manifest 使用 `default_locale: zh_CN` 与 `__MSG_extName__`/`__MSG_extDescription__`/`__MSG_extActionTitle__`。
-- **异步请求卸载清理**：AI 测试连接、Organize 生成/调整、Tags 打标签/改名在页面卸载时 abort 并忽略后续状态/提示更新。
+- **异步请求卸载清理**：AI 测试连接、Organize 生成/调整、Tags 打标签/改名、Rules 自然语言指令在页面卸载时 abort 并忽略后续状态/提示更新；`ensureAiReady` 权限等待返回后重新检查挂载状态；Popup 异步加载加序号防旧结果覆盖新结果。
 - **测试与基准补齐**：新增 storage 分片、roving、background、popup data、scan worker、scan store 单测；`smoke.test.ts` 每次重建 dist 并校验 `_locales`/popup 产物；bench 阈值收紧至当前中位数约 10 倍。
 - **仓库清理**：删除 4 个未跟踪遗留旧文件（`index.html`、`scripts/dev.mjs`、`SafetyPage.tsx`、`vitest.bench.config.ts`）。
-- 版本号 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页；测试 36 文件 249 项通过。
+- 版本号 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页；测试 36 文件 250 项通过。
 
 ## 0.11.1
 

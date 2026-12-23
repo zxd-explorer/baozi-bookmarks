@@ -1,4 +1,5 @@
 import { t } from '../../core/i18n';
+import { rovingIndex } from '../../core/roving';
 import { useEffect, useState } from 'react';
 import { Activity, ArrowRight, Check, Copy, FolderMinus, Layers, Lock, Play, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -181,13 +182,29 @@ export function Onboarding() {
           </div>
 
           <div className="onboard-footer">
-            <div className="onboard-dots" role="tablist" aria-label={t('步骤')}>
+            <div
+              className="onboard-dots"
+              role="tablist"
+              aria-label={t('步骤')}
+              onKeyDown={(e) => {
+                if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+                const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+                if (items.length === 0) return;
+                const current = items.indexOf(e.target as HTMLButtonElement);
+                const next = rovingIndex(current < 0 ? step : current, items.length, e.key);
+                if (next === null) return;
+                e.preventDefault();
+                setStep(next);
+                items[next]?.focus();
+              }}
+            >
               {STEPS.map((s, i) => (
                 <button
                   key={s.key}
                   type="button"
                   role="tab"
                   aria-selected={i === step}
+                  tabIndex={i === step ? 0 : -1}
                   aria-label={t('第 {v0} 步：{v1}', { v0: i + 1, v1: t(s.eyebrow) })}
                   onClick={() => setStep(i)}
                   className={`onboard-dot-btn ${i === step ? 'onboard-dot-btn-active' : ''}`}

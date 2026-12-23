@@ -168,7 +168,8 @@ export function TagsPage() {
   const eligible = useMemo(() => aiEligible(untagged.filter((b) => b.urlKey)), [untagged]);
 
   const generateTags = async (targets: FlatBookmark[]) => {
-    if (!(await ensureAiReady(settings, pushToast))) return;
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    if (!mountedRef.current) return;
     const list = aiEligible(targets.filter((b) => b.urlKey));
     if (list.length === 0) {
       pushToast(t('没有可以发送的书签（内网地址不会发给 AI）'));
@@ -273,7 +274,8 @@ export function TagsPage() {
   };
 
   const aiRename = async (targets: FlatBookmark[]) => {
-    if (!(await ensureAiReady(settings, pushToast))) return;
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    if (!mountedRef.current) return;
     const list = aiEligible(targets);
     if (list.length === 0) {
       pushToast(t('没有可以发送的书签'));

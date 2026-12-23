@@ -365,8 +365,11 @@ export function App() {
   // 跨标签页/弹窗/同步存储变化实时反映到内存；自写事件通过 JSON 比对忽略，避免循环
   useEffect(() => {
     if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
+    let disposed = false;
+    let syncQueue: Promise<void> = Promise.resolve();
     const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (disposed) return;
       const state = useAppStore.getState();
       if (area === 'local') {
         const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
@@ -401,59 +404,69 @@ export function App() {
         }
         if (Object.keys(next).length > 0) useAppStore.setState(next);
       } else if (area === 'sync' && state.settings.sync) {
-        const syncKeys = [
-          STORAGE_KEYS.settings,
-          STORAGE_KEYS.meta,
-          STORAGE_KEYS.rules,
-          STORAGE_KEYS.smartFolders,
-        ] as const;
-        if (!syncKeys.some((k) => changes[k])) return;
-        // 大值在 sync 中按分片保存，读到的是标记对象；统一经 getSynced 还原完整值
-        void (async () => {
-          const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
-          if (changes[STORAGE_KEYS.settings]) {
-            const synced = await getSynced<Settings | null>(STORAGE_KEYS.settings, null);
-            const current = useAppStore.getState();
-            if (synced && current.settings.sync) {
-              const merged = mergeSettings({
-                ...synced,
-                ai: { ...(synced.ai ?? {}), apiKey: current.settings.ai.apiKey },
-              });
-              if (!same(merged, current.settings)) {
-                next.settings = merged;
-                void setStored(STORAGE_KEYS.settings, merged);
+        const baseKeys = ['settings', 'meta', 'rules', 'smartFolders'] as const;
+        // 分片子键（baozi.<key>.chunk.*）与标记先后到达都按基键归并触发重读
+        const changedBases = baseKeys.filter((base) => {
+          const key = STORAGE_KEYS[base];
+          return Boolean(changes[key]) || Object.keys(changes).some((k) => k.startsWith(`${key}.chunk.`));
+        });
+        if (changedBases.length === 0) return;
+        // 大值在 sync 中按分片保存，读到的是标记对象；统一经 getSynced 还原完整值。
+        // 事件串行处理，避免多个异步读取乱序回写旧值。
+        syncQueue = syncQueue
+          .then(async () => {
+            if (disposed) return;
+            const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
+            if (changedBases.includes('settings')) {
+              const synced = await getSynced<Settings | null>(STORAGE_KEYS.settings, null);
+              const current = useAppStore.getState();
+              if (synced && current.settings.sync) {
+                const merged = mergeSettings({
+                  ...synced,
+                  ai: { ...(synced.ai ?? {}), apiKey: current.settings.ai.apiKey },
+                });
+                if (!same(merged, current.settings)) {
+                  next.settings = merged;
+                  void setStored(STORAGE_KEYS.settings, merged);
+                }
               }
             }
-          }
-          if (changes[STORAGE_KEYS.meta]) {
-            const synced = await getSynced<typeof state.meta | null>(STORAGE_KEYS.meta, null);
-            if (synced && !same(synced, useAppStore.getState().meta)) {
-              next.meta = synced;
-              void setStored(STORAGE_KEYS.meta, synced);
+            if (disposed) return;
+            if (changedBases.includes('meta')) {
+              const synced = await getSynced<ReturnType<typeof useAppStore.getState>['meta'] | null>(STORAGE_KEYS.meta, null);
+              if (synced && !same(synced, useAppStore.getState().meta)) {
+                next.meta = synced;
+                void setStored(STORAGE_KEYS.meta, synced);
+              }
             }
-          }
-          if (changes[STORAGE_KEYS.rules]) {
-            const synced = await getSynced<Rule[] | null>(STORAGE_KEYS.rules, null);
-            if (synced && !same(synced, useAppStore.getState().rules)) {
-              next.rules = synced;
-              void setStored(STORAGE_KEYS.rules, synced);
+            if (disposed) return;
+            if (changedBases.includes('rules')) {
+              const synced = await getSynced<Rule[] | null>(STORAGE_KEYS.rules, null);
+              if (synced && !same(synced, useAppStore.getState().rules)) {
+                next.rules = synced;
+                void setStored(STORAGE_KEYS.rules, synced);
+              }
             }
-          }
-          if (changes[STORAGE_KEYS.smartFolders]) {
-            const synced = await getSynced<SmartFolder[] | null>(STORAGE_KEYS.smartFolders, null);
-            if (synced && !same(synced, useAppStore.getState().smartFolders)) {
-              next.smartFolders = synced;
-              void setStored(STORAGE_KEYS.smartFolders, synced);
+            if (disposed) return;
+            if (changedBases.includes('smartFolders')) {
+              const synced = await getSynced<SmartFolder[] | null>(STORAGE_KEYS.smartFolders, null);
+              if (synced && !same(synced, useAppStore.getState().smartFolders)) {
+                next.smartFolders = synced;
+                void setStored(STORAGE_KEYS.smartFolders, synced);
+              }
             }
-          }
-          if (useAppStore.getState().settings.sync && Object.keys(next).length > 0) {
-            useAppStore.setState(next);
-          }
-        })();
+            if (!disposed && useAppStore.getState().settings.sync && Object.keys(next).length > 0) {
+              useAppStore.setState(next);
+            }
+          })
+          .catch(() => {});
       }
     };
     chrome.storage.onChanged.addListener(onChanged);
-    return () => chrome.storage.onChanged.removeListener(onChanged);
+    return () => {
+      disposed = true;
+      chrome.storage.onChanged.removeListener(onChanged);
+    };
   }, []);
 
   useEffect(() => {

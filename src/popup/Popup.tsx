@@ -50,10 +50,12 @@ export function Popup() {
 
   useEffect(() => {
     let disposed = false;
+    let loadSeq = 0;
     const load = async () => {
+      const seq = ++loadSeq;
       try {
         const data = await loadPopupData();
-        if (disposed) return;
+        if (disposed || seq !== loadSeq) return;
         const pref = data.settings.ui?.lang ?? 'auto';
         setLang(resolveLang(pref, navigator.language));
         document.documentElement.lang = localeTag();
@@ -62,7 +64,7 @@ export function Popup() {
         document.documentElement.classList.toggle('dark', dark);
         setStats(data.stats);
       } catch {
-        if (!disposed) setMsg(t('读取书签失败'));
+        if (!disposed && seq === loadSeq) setMsg(t('读取书签失败'));
       }
     };
     void load();

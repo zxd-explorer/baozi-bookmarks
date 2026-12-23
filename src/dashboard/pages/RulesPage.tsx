@@ -1,5 +1,5 @@
 import { t } from '../../core/i18n';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Download, GripVertical, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
@@ -66,7 +66,17 @@ export function RulesPage() {
   const [dragRuleId, setDragRuleId] = useState<string | null>(null);
   const [dropRuleIndex, setDropRuleIndex] = useState<number | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
   const aiReady = isAiReady(settings);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const rulePlans = useMemo(
     () => rules.map((rule) => ({ rule, items: planRule(rule, index) })),
@@ -233,10 +243,14 @@ export function RulesPage() {
 
   const previewNl = async () => {
     if (!nl.trim()) return;
-    if (!(await ensureAiReady(settings, pushToast))) return;
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    if (!mountedRef.current) return;
     setBusy(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const content = await callChat(settings.ai, buildNlCommandPrompt(nl));
+      const content = await callChat(settings.ai, buildNlCommandPrompt(nl), controller.signal);
+      if (!mountedRef.current || controller.signal.aborted) return;
       const cmd = parseNlCommand(content);
       if (!cmd) {
         pushToast(t('没听懂这条指令，换个说法试试'));
@@ -260,9 +274,11 @@ export function RulesPage() {
       }
       setNlPreview({ cmd, targets });
     } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return;
       pushToast(t('指令失败：{v0}', { v0: err instanceof Error ? err.message : String(err) }));
     } finally {
-      setBusy(false);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (mountedRef.current) setBusy(false);
     }
   };
 

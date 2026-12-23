@@ -181,14 +181,14 @@
 - **四语/版本**：补齐动态快照 summary、JSON 导入、AI 接口校验、UI 标签等四语词条；日语清理残留中文与品牌名；版本 `0.11.1` 同步 package/manifest/config/lock/商店/隐私页；`package.json` 增加 Node engines。
 
 ## 0.12.0 收口 backlog
-- **同步分片**：`setSynced/getSynced` 单键超过 8KB 时按 generation 分片写入（原键存 `__baoziSyncChunks/__baoziSyncGen` 标记），读取透明拼装；写入失败回滚新分片、不破坏旧值；缩小或改直存时清理旧分片；`isSyncChunkMarker` 供 `App` 同步监听识别并从 `getSynced` 取完整值。
-- **移动端移动替代**：书签导航书签条与全部书签左侧文件夹（非根）均有「移」按钮；选择目标文件夹后经确认移动，文件夹移动记录 op（可撤销）+ audit；禁止移动到自身/子目录。
+- **同步分片**：`setSynced/getSynced` 单键超过 8KB 时按 generation 分片写入（原键存 `__baoziSyncChunks/__baoziSyncGen` 标记），读取透明拼装；写入失败回滚新分片、不破坏旧值；缩小或改直存时清理旧分片；`App` 同步监听识别标记与分片子键（按基键归并）并从 `getSynced` 取完整值，异步事件串行处理避免乱序覆盖；分片 generation 防碰撞、JSON 字节计数覆盖孤立代理项。
+- **移动端移动替代**：书签导航书签条与全部书签左侧文件夹（非根）均有「移」按钮；选择目标文件夹后经确认移动，文件夹移动记录 op（可撤销）+ audit；禁止移动到自身、当前父级或子目录。
 - **HTML 导入**：`parseBookmarksHtml` 按标签扫描，支持单行多 `<DT>/<A>`、跨行标签、单/双/无引号属性；实体解码与文件夹嵌套保持。
-- **tab-strip 键盘**：所有 tab 条经 `components/TabStrip.tsx` 渲染，roving tabindex（选中项或首个可用项 `tabIndex=0`），方向键循环、Home/End 跳首尾、跳过禁用项并激活。
+- **tab-strip 键盘**：所有 tab 条经 `components/TabStrip.tsx` 渲染，roving tabindex（选中项或首个可用项 `tabIndex=0`），方向键循环、Home/End 跳首尾、跳过禁用项并激活；引导步骤圆点同用 `roving.ts`。
 - **跳转链监听**：`webRequest` 仅订阅 `main_frame`；注册异常回滚已注册监听器；活跃请求超 60s 视为过期清理；`stop()` 容错逐项移除并清空缓存。
 - **单复数**：`tn(n, zh, vars)` 用于主要计数文案；英/西词典以 `单数|复数` 存储，`t()` 不得用于含复数形式的键；四语词典键集与占位符保持一致。
 - **manifest 本地化**：`default_locale: zh_CN`，名称/描述/action 标题用 `__MSG_extName__` / `__MSG_extDescription__` / `__MSG_extActionTitle__`；`public/_locales/{zh_CN,en,es,ja}/messages.json` 四语同键，构建产物包含 `_locales/`。
-- **异步取消**：AI 测试连接、Organize 生成/调整、Tags 生成/改名的在途请求在页面卸载时 abort，并忽略后续状态与 toast 更新。
+- **异步取消**：AI 测试连接、Organize 生成/调整、Tags 生成/改名、Rules 自然语言指令的在途请求在页面卸载时 abort，并忽略后续状态与 toast 更新；`ensureAiReady` 返回后重新检查挂载；Popup 异步加载按序号丢弃旧结果。
 - **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
 
 ## 测试映射
@@ -216,7 +216,7 @@
 | `src/dashboard/lib/ops.test.ts` | meta op 撤销（ignored/check）、import op 撤销书签与新建文件夹 |
 | `src/dashboard/lib/snapshot-ops.test.ts` | 恢复点按 id 校准、保留 dateAdded、跨根目录移动 |
 | `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见、main_frame 过滤、注册回滚、过期清理 |
-| `src/core/storage.test.ts` | 同步 8KB 分片往返、直存/缩容清旧分片、配额失败保留旧值、clearAllStored |
+| `src/core/storage.test.ts` | 同步 8KB 分片往返、直存/缩容清旧分片、配额失败保留旧值、并发写、孤立代理项、clearAllStored |
 | `src/core/roving.test.ts` | tab 方向键/Home/End/禁用跳过/空列表 |
 | `src/background.test.ts` | 右键菜单注册与语言切换、菜单点击新建/聚焦 dashboard |
 | `src/popup/data.test.ts` | 弹窗统计计算、同步优先合并与本地 apiKey 保留 |

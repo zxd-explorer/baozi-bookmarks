@@ -300,7 +300,7 @@ export function BookmarksPage() {
   };
 
   const moveFolderTo = async (src: FlatFolder, target: FlatFolder) => {
-    if (src.id === target.id || target.path.startsWith(`${src.path}/`)) return;
+    if (src.id === target.id || target.id === src.parentId || target.path.startsWith(`${src.path}/`)) return;
     await moveBookmark(src.id, target.id);
     const rec = {
       id: newOpId(),
@@ -318,7 +318,9 @@ export function BookmarksPage() {
   };
 
   const askMoveFolder = (src: FlatFolder) => {
-    const targets = index.folders.filter((f) => f.id !== src.id && !f.path.startsWith(`${src.path}/`));
+    const targets = index.folders.filter(
+      (f) => f.id !== src.id && f.id !== src.parentId && !f.path.startsWith(`${src.path}/`),
+    );
     if (targets.length === 0) {
       pushToast(t('没有其他文件夹'));
       return;

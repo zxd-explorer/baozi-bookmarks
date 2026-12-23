@@ -88,6 +88,24 @@ describe('sync storage chunking', () => {
     expect(await getSynced('baozi.meta', {})).toEqual(first);
   });
 
+  it('handles lone surrogates and concurrent writes under the quota', async () => {
+    const sync = makeSync({}, 8192);
+    vi.stubGlobal('chrome', { storage: { sync } });
+    const weird = { text: '\ud800'.repeat(3000) };
+    expect(await setSynced('baozi.meta', weird)).toBe(true);
+    for (const [k, v] of sync.data) {
+      expect(new TextEncoder().encode(JSON.stringify({ [k]: v })).length).toBeLessThanOrEqual(8192);
+    }
+    expect(await getSynced('baozi.meta', {})).toEqual(weird);
+    const results = await Promise.all([
+      setSynced('baozi.meta', { order: 1 }),
+      setSynced('baozi.meta', { order: 2 }),
+      setSynced('baozi.meta', { order: 3 }),
+    ]);
+    expect(results.every(Boolean)).toBe(true);
+    expect(await getSynced('baozi.meta', {})).toEqual({ order: 3 });
+  });
+
   it('clears chunked keys with clearAllStored', async () => {
     const sync = makeSync({}, 8192);
     const local = new Map<string, unknown>();
