@@ -15,6 +15,7 @@
   - 链接检查/全部书签支持点击行内任意非交互空白区域切换勾选。
   - 改网址后离开问题分组的已编辑书签集中显示在「已编辑的书签 N 条」区域（链接检查/重复书签/网址优化），不消失。
   - 切页不中断任务（路由保活）：`App.tsx` + `lib/keep-alive.ts:syncKeepAlive`，当前页常驻；`ui.navProgress` 有任务的路由切走只 `hidden` 不卸载，任务继续、侧栏进度条继续、返回时进度/预览/结果都在；隐藏期间完成的任务页面保留到访问一次后离开才卸载；无任务页切走照旧卸载；网址优化批量替换/优化也上报进度与 `BatchProgress`（正在更新网址）。
+  - 并发防重复：标签 AI/预览/规则按钮在 `busy`/`batch` 中禁用；智能整理 `applyProgress` 期间禁用范围/数量/层级/思考强度/放弃/调整；网址优化 `replaceProgress` 期间禁用优化/全选/单条优化；链接检查批处理期间行内操作按钮禁用并加处理函数 batch 守卫；`BookmarkSearchButton` 支持 disabled。
   - 补齐任务进度上报：网址优化批量优化/替换、链接检查「其实能用」（改走 `runBatch` + `BatchProgress`）、智能整理执行（`applyProgress` + `BatchProgress`）、规则应用/自然语言执行（`applying`）、分享导入（`importing`）均上报侧栏并路由保活；规则/分享执行 catch 提示失败。
   - 智能整理一级分类数量：`organizeDraft.rootCount`（默认 `null` 自动/系统决定最多 6，或用户指定 1–10）；`core/organize.ts:normalizeRootLimit` 与 `buildOrganizePrompt/buildTaxonomyPrompt/buildRefinePrompt` 提示词同步表达，`parseTaxonomy` 按指定值限制一级数（最大 10、总分类 ≤30 不变）；整理页新增下拉「一级分类数量」。
   - AI 标签全量容错：`parseTagResponse` 兼容字符串 index/tags 字符串/`tag` 字段；`generateTags` 每批独立 try/catch + 瞬时失败重试一次，失败/取消保留已生成预览（不再整批丢弃）；预览显示未返回条数与不会发给 AI 的未打数，支持「重试未返回」；生成时提示内网/含凭据跳过数。

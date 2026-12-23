@@ -26,12 +26,14 @@ export function BookmarkSearchButton({
   edited,
   className,
   onOpen,
+  disabled,
 }: {
   title: string;
   url: string;
   edited?: boolean;
   className?: string;
   onOpen?: () => void;
+  disabled?: boolean;
 }) {
   const engine = useAppStore((s) => s.settings.ui.searchEngine);
   const customUrl = useAppStore((s) => s.settings.ui.customSearchUrl);
@@ -44,7 +46,7 @@ export function BookmarkSearchButton({
       className={`btn btn-sm !min-h-0 !py-0 ${edited ? 'btn-ok' : ''} ${className ?? '!h-7'}`}
       title={hint}
       aria-label={label}
-      disabled={!target}
+      disabled={!target || disabled}
       onClick={() => {
         openBookmarkSearch(engine, customUrl, title, url);
         onOpen?.();

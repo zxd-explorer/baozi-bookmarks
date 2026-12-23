@@ -511,7 +511,13 @@ export function OrganizePage() {
   const scopeCard = (
     <Section title={t('整理范围')}>
       <div className="flex flex-wrap items-center gap-2">
-        <select className="input !min-h-9 max-w-60 text-sm" aria-label={t('整理范围')} value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
+        <select
+          className="input !min-h-9 max-w-60 text-sm"
+          aria-label={t('整理范围')}
+          value={scopeId}
+          disabled={busy || !!applyProgress}
+          onChange={(e) => setScopeId(e.target.value)}
+        >
           <option value="all">{t('全部书签（{v0} 条）', { v0: index.bookmarks.length })}</option>
           {folders.map((f) => (
             <option key={f.id} value={f.id}>
@@ -519,7 +525,7 @@ export function OrganizePage() {
           ))}
         </select>
         {aiReady ? (
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void propose()}>
+          <button type="button" className="btn btn-primary" disabled={busy || !!applyProgress} onClick={() => void propose()}>
             <Sparkles size={14} strokeWidth={1.75} aria-hidden />
             {busy ? t('AI 正在整理…') : t('让 AI 提出分类方案')}
           </button>
@@ -542,7 +548,7 @@ export function OrganizePage() {
             className="input !min-h-9 max-w-28 text-xs"
             aria-label={t('一级分类数量')}
             value={rootCount === null ? 'auto' : String(rootCount)}
-            disabled={busy}
+            disabled={busy || !!applyProgress}
             onChange={(e) => setRootCount(e.target.value === 'auto' ? null : Number(e.target.value))}
           >
             <option value="auto">{t('自动（系统决定）')}</option>
@@ -562,7 +568,7 @@ export function OrganizePage() {
                 type="button"
                 role="tab"
                 aria-selected={generatedDepth === d}
-                disabled={busy}
+                disabled={busy || !!applyProgress}
                 onClick={() => setGeneratedDepth(d)}
                 title={d === 1 ? t('只分大类') : d === 2 ? t('大类 + 小类') : t('大类 + 小类 + 细分')}
               >
@@ -580,7 +586,7 @@ export function OrganizePage() {
                 type="button"
                 role="tab"
                 aria-selected={(settings.ai.reasoningEffort ?? 'low') === e}
-                disabled={busy}
+                disabled={busy || !!applyProgress}
                 onClick={() =>
                   void updateSettings((cur) => ({
                     ...cur,
@@ -621,7 +627,7 @@ export function OrganizePage() {
             title={t('分类方案预览')}
             action={
               <>
-                <button type="button" className="btn btn-sm" onClick={resetPlan}>
+                <button type="button" className="btn btn-sm" disabled={!!applyProgress} onClick={resetPlan}>
                   {t('放弃')}</button>
                 <button
                   type="button"
@@ -656,7 +662,7 @@ export function OrganizePage() {
                     if (e.key === 'Enter' && refineText.trim() && !busy) void refine();
                   }}
                 />
-                <button type="button" className="btn btn-sm shrink-0" disabled={busy || !refineText.trim()} onClick={() => void refine()}>
+                <button type="button" className="btn btn-sm shrink-0" disabled={busy || !!applyProgress || !refineText.trim()} onClick={() => void refine()}>
                   {busy ? t('调整中…') : t('让 AI 调整')}
                 </button>
               </div>

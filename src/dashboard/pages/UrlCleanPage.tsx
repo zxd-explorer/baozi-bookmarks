@@ -109,7 +109,7 @@ export function UrlCleanPage() {
   };
 
   const applyReplace = () => {
-    if (!replaceRule || !replacePlan || replacePlan.changes.length === 0) return;
+    if (!replaceRule || !replacePlan || replacePlan.changes.length === 0 || replaceProgress) return;
     const names =
       replacePlan.changes.slice(0, 3).map((c) => `「${c.title}」`).join('、') +
       (replacePlan.changes.length > 3 ? t('等 {v0} 条', { v0: replacePlan.changes.length }) : '');
@@ -166,6 +166,7 @@ export function UrlCleanPage() {
   };
 
   const applyOne = (item: (typeof plan)[number]) => {
+    if (replaceProgress) return;
     askConfirm(t('把网址里的 {v0} 去掉？可在「备份与恢复」里撤销。', { v0: item.removed.join('、') }), () => {
       void (async () => {
         await snapshotBeforeChange('优化网址前');
@@ -188,7 +189,7 @@ export function UrlCleanPage() {
   };
 
   const applySelected = () => {
-    if (selected.length === 0) return;
+    if (selected.length === 0 || replaceProgress) return;
     askConfirm(t('优化 {v0} 条（去掉跟踪参数）？执行前会自动创建恢复点，可在「备份与恢复」里撤销。', { v0: selected.length }), () => {
       void (async () => {
         const opIds: string[] = [];
@@ -227,10 +228,10 @@ export function UrlCleanPage() {
       <PageHeader title={t('网址优化')} subtitle={t('去掉网址里多余的跟踪参数，网页内容不变')}>
         {plan.length > 0 && (
           <>
-            <button type="button" className="btn" onClick={toggleAll}>
+            <button type="button" className="btn" disabled={!!replaceProgress} onClick={toggleAll}>
               {unchecked.size === 0 ? t('取消全选') : t('全选')}
             </button>
-            <button type="button" className="btn btn-primary" disabled={selected.length === 0} onClick={applySelected}>
+            <button type="button" className="btn btn-primary" disabled={selected.length === 0 || !!replaceProgress} onClick={applySelected}>
               <Wand2 size={14} strokeWidth={1.75} aria-hidden />
               {selected.length > 0 ? t('优化所选 {v0}', { v0: selected.length }) : t('优化所选')}
             </button>
@@ -340,7 +341,7 @@ export function UrlCleanPage() {
                           }
                           className="!h-8"
                         />
-                        <button type="button" className="btn btn-sm" onClick={() => applyOne(item)}>
+                        <button type="button" className="btn btn-sm" disabled={!!replaceProgress} onClick={() => applyOne(item)}>
                           {t('优化')}</button>
                       </span>
                     </div>
@@ -420,7 +421,7 @@ export function UrlCleanPage() {
                       {t('仅显示前 {v0} 条，共 {v1} 条', { v0: 20, v1: replacePlan.changes.length })}</span>
                   )}
                   <div>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={applyReplace}>
+                    <button type="button" className="btn btn-sm btn-primary" disabled={!!replaceProgress} onClick={applyReplace}>
                       {t('替换 {v0} 条网址', { v0: replacePlan.changes.length })}</button>
                   </div>
                 </>

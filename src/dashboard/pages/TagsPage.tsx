@@ -267,7 +267,7 @@ export function TagsPage() {
   };
 
   const applyPreview = async () => {
-    if (!preview) return;
+    if (!preview || batch || busy !== null) return;
     const rows = preview.filter((r) => r.checked);
     if (rows.length === 0) {
       setPreview(null);
@@ -370,7 +370,7 @@ export function TagsPage() {
   };
 
   const applyRenamePreview = () => {
-    if (!renamePreview) return;
+    if (!renamePreview || batch || busy !== null) return;
     const selected = renamePreview.filter((r) => r.checked);
     if (selected.length === 0) return;
     askConfirm(t('把 {v0} 条书签改成 AI 建议的标题？可以在操作记录里撤销。', { v0: selected.length }), () => {
@@ -405,6 +405,7 @@ export function TagsPage() {
   };
 
   const applyLocalRules = async () => {
+    if (batch || busy !== null) return;
     const tagRules = rules.filter((r) => r.action.tag);
     const planned = tagRules
       .map((rule) => ({ rule, targets: planRule(rule, index).map((p) => p.bookmark) }))
@@ -587,7 +588,7 @@ export function TagsPage() {
         <button
           type="button"
           className={`btn ${aiReady ? 'btn-primary' : 'btn'}`}
-          disabled={busy !== null || !aiReady || untagged.length === 0}
+          disabled={busy !== null || batch !== null || !aiReady || untagged.length === 0}
           title={aiReady ? undefined : t('需先配置 AI 助手')}
           onClick={() => void generateTags(untagged)}
         >
@@ -597,7 +598,7 @@ export function TagsPage() {
         <button
           type="button"
           className="btn"
-          disabled={busy !== null || !aiReady || eligible.length === 0}
+          disabled={busy !== null || batch !== null || !aiReady || eligible.length === 0}
           title={aiReady ? undefined : t('需先配置 AI 助手')}
           onClick={() => void generateTags(eligible.slice(0, 10))}
         >
@@ -605,13 +606,13 @@ export function TagsPage() {
         <button
           type="button"
           className="btn"
-          disabled={busy !== null || !aiReady}
+          disabled={busy !== null || batch !== null || !aiReady}
           title={aiReady ? undefined : t('需先配置 AI 助手')}
           onClick={() => void aiRename(untagged.length > 0 ? untagged : index.bookmarks)}
         >
           {busy === 'rename' ? t('重命名中…') : t('AI 改标题')}
         </button>
-        <button type="button" className="btn" disabled={rules.filter((r) => r.action.tag).length === 0} onClick={() => void applyLocalRules()}>
+        <button type="button" className="btn" disabled={batch !== null || busy !== null || rules.filter((r) => r.action.tag).length === 0} onClick={() => void applyLocalRules()}>
           <Wand2 size={14} aria-hidden />
           {t('按规则打标签')}</button>
       </PageHeader>
@@ -663,7 +664,7 @@ export function TagsPage() {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    disabled={busy !== null}
+                    disabled={busy !== null || batch !== null}
                     onClick={() => void generateTags(tagMissing, true)}
                   >
                     {t('重试未返回')}
@@ -672,7 +673,7 @@ export function TagsPage() {
                 <button
                   type="button"
                   className="btn btn-sm"
-                  disabled={busy !== null}
+                  disabled={busy !== null || batch !== null}
                   onClick={() => {
                     setPreview(null);
                     setTagMissing([]);
@@ -680,7 +681,7 @@ export function TagsPage() {
                 >
                   {t('取消')}
                 </button>
-                <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => void applyPreview()}>
+                <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null || batch !== null} onClick={() => void applyPreview()}>
                   {t('写入选中标签')}
                 </button>
               </div>
@@ -723,9 +724,9 @@ export function TagsPage() {
                 <p className="mt-0.5 text-xs text-[var(--text-3)]">{t('已选 {v0} / {v1}', { v0: renamePreview.filter((r) => r.checked).length, v1: renamePreview.length })}</p>
               </div>
               <div className="flex gap-2">
-                <button type="button" className="btn btn-sm" onClick={() => setRenamePreview(null)}>
+                <button type="button" className="btn btn-sm" disabled={busy !== null || batch !== null} onClick={() => setRenamePreview(null)}>
                   {t('取消')}</button>
-                <button type="button" className="btn btn-sm btn-primary" onClick={applyRenamePreview}>
+                <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null || batch !== null} onClick={applyRenamePreview}>
                   {t('应用选中标题')}</button>
               </div>
             </div>

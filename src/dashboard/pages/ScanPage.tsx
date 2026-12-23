@@ -276,7 +276,7 @@ export function ScanPage() {
   ];
 
   const removeTargets = (targets: FlatBookmark[]) => {
-    if (targets.length === 0) return;
+    if (targets.length === 0 || batch) return;
     const names = targets.slice(0, 3).map((b) => `「${b.title || b.url}」`).join('、') + (targets.length > 3 ? t('等 {v0} 条', { v0: targets.length }) : '');
     askConfirm(
       t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: names }),
@@ -360,7 +360,7 @@ export function ScanPage() {
   };
 
   const saveEdit = async (b: FlatBookmark) => {
-    if (!editing) return;
+    if (!editing || batch) return;
     const title = editing.title.trim();
     const url = editing.url.trim();
     if (!parseHttpUrl(url)) {
@@ -378,6 +378,7 @@ export function ScanPage() {
   };
 
   const updateTargets = (targets: FlatBookmark[]) => {
+    if (batch) return;
     const updatable = targets.filter((b) => !!liveMeta[b.urlKey]?.check?.finalUrl);
     if (updatable.length === 0) {
       pushToast(t('选中的书签没有可更新的新地址'));
@@ -448,7 +449,7 @@ export function ScanPage() {
   };
 
   const markUsableTargets = (targets: FlatBookmark[]) => {
-    if (targets.length === 0) return;
+    if (targets.length === 0 || batch) return;
     void (async () => {
       const controller = new AbortController();
       setBatch({ label: t('正在标记为能用'), done: 0, total: targets.length, controller });
@@ -507,7 +508,7 @@ export function ScanPage() {
   };
 
   const ignoreTargets = (targets: FlatBookmark[]) => {
-    if (targets.length === 0) return;
+    if (targets.length === 0 || batch) return;
     const nextMeta = { ...useAppStore.getState().meta };
     const affected: { before: { urlKey: string; ignored: boolean }; after: { urlKey: string; ignored: boolean } }[] = [];
     for (const b of targets) {
@@ -538,7 +539,7 @@ export function ScanPage() {
 
   const recheckSelected = async () => {
     const targets = selectedProblemBookmarks();
-    if (targets.length === 0) return;
+    if (targets.length === 0 || batch) return;
     const perm = await requestScanPermissions();
     if (!perm.host) {
       pushToast(t('没有获得访问网站的权限，无法重新检测'));
@@ -610,7 +611,7 @@ export function ScanPage() {
               onChange={(e) => setEditing({ ...editing, url: e.target.value })}
             />
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveEdit(b)}>
+              <button type="button" className="btn btn-sm btn-primary" disabled={!!batch} onClick={() => void saveEdit(b)}>
                 {t('保存')}</button>
               <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
                 {t('取消')}</button>
@@ -679,6 +680,7 @@ export function ScanPage() {
               {g === 'redirected' && result?.finalUrl && (
                 <button
                   type="button"
+                  disabled={!!batch}
                   className="btn btn-sm !h-7 !min-h-0 !py-0"
                   onClick={() => {
                     askConfirm(t('把「{v0}」的地址改成 {v1}？', { v0: b.title || b.url, v1: result.finalUrl ?? '' }), () => {
@@ -696,6 +698,7 @@ export function ScanPage() {
                 (confirmed ? (
                   <button
                     type="button"
+                    disabled={!!batch}
                     className="btn btn-ok btn-sm !h-7 !min-h-0 !py-0"
                     title={t('点击取消标记')}
                     onClick={() => unmarkUsable(b)}
@@ -703,12 +706,13 @@ export function ScanPage() {
                     <Check size={13} aria-hidden />
                     {t('已标记能用（取消）')}</button>
                 ) : (
-                  <button type="button" className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
+                  <button type="button" disabled={!!batch} className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
                     {t('其实能用')}</button>
                 ))}
-              <BookmarkSearchButton title={b.title} url={b.url} edited={edited} onOpen={() => deselect(b.id)} />
+              <BookmarkSearchButton title={b.title} url={b.url} edited={edited} disabled={!!batch} onOpen={() => deselect(b.id)} />
               <button
                 type="button"
+                disabled={!!batch}
                 className="btn btn-sm !h-7 !min-h-0 !py-0"
                 onClick={() => setEditing({ id: b.id, title: b.title, url: b.url })}
               >
@@ -716,12 +720,14 @@ export function ScanPage() {
                 {t('编辑')}</button>
               <button
                 type="button"
+                disabled={!!batch}
                 className="btn btn-sm !h-7 !min-h-0 !py-0"
                 onClick={() => ignoreTargets([b])}
               >
                 {t('忽略')}</button>
               <button
                 type="button"
+                disabled={!!batch}
                 className="btn btn-danger btn-sm !h-7 !min-h-0 !py-0"
                 onClick={() => removeTargets([b])}
               >
