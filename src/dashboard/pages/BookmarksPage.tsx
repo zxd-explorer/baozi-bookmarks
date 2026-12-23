@@ -17,6 +17,7 @@ import { createBookmark, firstRootFolderId, moveBookmark } from '../lib/chrome-b
 import { hostOf, parseHttpUrl, urlKey } from '../../core/url';
 import { buildBookmarkHash, parseBookmarkQuery } from '../../core/bookmark-query';
 import { parseRoute } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { pushRecent } from '../../core/recent';
 import { undoAll } from '../lib/undo-many';
 import { tagColorClass } from '../../core/tags';
@@ -138,6 +139,7 @@ export function BookmarksPage() {
   const [showRecent, setShowRecent] = useState(false);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
+  useNavProgress('bookmarks', batch ? { done: batch.done, total: batch.total } : null);
   const parentRef = useRef<HTMLDivElement>(null);
 
   // 一次性跳转筛选已用于初始化后立即消费，后续回到 #/bookmarks 不再复活旧筛选

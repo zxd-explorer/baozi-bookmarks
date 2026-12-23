@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Copy, Pencil, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { groupDuplicates, pickKeep } from '../../core/dedupe';
 import { keepReason } from '../../core/changes';
 import { deleteBookmarksWithRecord, updateBookmarkUrlWithRecord, updateBookmarkWithRecord } from '../lib/ops';
@@ -44,6 +45,7 @@ export function Duplicates() {
   const [keepChoice, setKeepChoice] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<{ id: string; title: string; url: string } | null>(null);
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
+  useNavProgress('duplicates', batch ? { done: batch.done, total: batch.total } : null);
 
   const groups = useMemo(() => groupDuplicates(index, meta), [index, meta]);
   const listedIds = useMemo(() => new Set(groups.flatMap((g) => g.bookmarks.map((b) => b.id))), [groups]);

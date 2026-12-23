@@ -22,6 +22,7 @@ import { EditedBookmarksSection } from '../components/EditedBookmarksSection';
 import { BatchProgress } from '../components/BatchProgress';
 import { EmptyState } from '../components/EmptyState';
 import { reportBatchFailures, runBatch } from '../lib/batch';
+import { useNavProgress } from '../lib/nav-progress';
 import { undoAll } from '../lib/undo-many';
 import { bulkActionsFor } from '../../core/bulk-actions';
 import { formatEta } from '../../core/scan-eta';
@@ -56,6 +57,7 @@ export function ScanPage() {
   const [highlight, setHighlight] = useState<string | null>(null);
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  useNavProgress('scan', batch ? { done: batch.done, total: batch.total } : null);
   const focus = useUiStore((s) => s.focus);
   const setFocus = useUiStore((s) => s.setFocus);
 

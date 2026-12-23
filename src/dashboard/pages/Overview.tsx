@@ -24,6 +24,7 @@ import { BatchProgress } from '../components/BatchProgress';
 import type { OpRecord } from '../../core/undo';
 import type { FlatBookmark } from '../../core/types';
 import type { FocusTarget } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 
 export function Overview() {
   const index = useAppStore((s) => s.index);
@@ -48,6 +49,7 @@ export function Overview() {
   const [demoBusy, setDemoBusy] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
+  useNavProgress('overview', batch ? { done: batch.done, total: batch.total } : null);
 
   const data = useMemo(() => {
     const ov = computeOverviewData(index, meta);

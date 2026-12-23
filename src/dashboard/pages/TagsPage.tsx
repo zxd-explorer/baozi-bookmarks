@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Merge, MessageSquare, Pencil, Plus, Sparkles, Tag, Wand2, X } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { mergeTags, tagColorClass } from '../../core/tags';
 import { aiEligible, buildRenamePrompt, buildTagPrompt, callChat, parseRenameResponse, parseTagResponse } from '../../core/ai/providers';
 import { planRule } from '../../core/rules';
@@ -85,6 +86,7 @@ export function TagsPage() {
   const [renamePreview, setRenamePreview] = useState<RenameRow[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
+  useNavProgress('tags', progress ?? (batch ? { done: batch.done, total: batch.total } : busy ? 'busy' : null));
   const [dragTag, setDragTag] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [dropTagName, setDropTagName] = useState<string | null>(null);

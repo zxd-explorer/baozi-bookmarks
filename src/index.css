@@ -1235,6 +1235,47 @@ html.dark .tag-c7 { background: rgba(236, 72, 153, 0.18); color: #f9a8d4; }
   font-weight: 500;
 }
 
+/* 侧栏导航项底部的任务进度条（进行中） */
+.nav-progress {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+  pointer-events: none;
+}
+.nav-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+.nav-progress-busy .nav-progress-bar {
+  width: 35%;
+  animation: navProgressBusy 1.4s ease-in-out infinite;
+}
+@keyframes navProgressBusy {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress-bar {
+    transition: none;
+  }
+  .nav-progress-busy .nav-progress-bar {
+    animation: none;
+    transform: none;
+  }
+}
+
 .search-field {
   display: flex;
   align-items: center;

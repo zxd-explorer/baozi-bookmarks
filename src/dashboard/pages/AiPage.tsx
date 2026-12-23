@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { AI_PRESETS, REASONING_EFFORTS, callChat, isAiConfigured, type ReasoningEffort } from '../../core/ai/providers';
 import { requestHostPermission } from '../lib/permissions';
 import { PageHeader } from '../components/PageHeader';
@@ -14,6 +15,7 @@ export function AiPage() {
   const updateSettings = useAppStore((s) => s.updateSettings);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [testing, setTesting] = useState(false);
+  useNavProgress('ai', testing ? 'busy' : null);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);

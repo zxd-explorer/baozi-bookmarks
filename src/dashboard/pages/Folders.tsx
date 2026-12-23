@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderMinus, GitMerge, Layers } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { findEmptyFolders, findSingleBookmarkFolders } from '../../core/folder';
 import { barRootFolder, barTopLevelCount, BAR_LIMIT } from '../../core/pollute';
 import { planFlatten } from '../../core/flatten';
@@ -45,6 +46,7 @@ export function Folders() {
   const barRoot = barRootFolder(index);
   const [selectedEmpty, setSelectedEmpty] = useState<Set<string>>(new Set());
   const [batch, setBatch] = useState<{ label: string; done: number; total: number; controller: AbortController } | null>(null);
+  useNavProgress('folders', batch ? { done: batch.done, total: batch.total } : null);
   const urlFocusDone = useRef(false);
 
   const deleteEmpty = (ids: string[]) => {

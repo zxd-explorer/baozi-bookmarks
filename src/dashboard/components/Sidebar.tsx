@@ -23,8 +23,9 @@ import {
   Share2,
   Tags,
 } from 'lucide-react';
-import { NAV, navLabel, useUiStore, type Route } from '../store/ui';
+import { NAV, navLabel, useUiStore, type NavProgress, type Route } from '../store/ui';
 import { useAppStore } from '../store/app';
+import { useScanStore } from '../store/scan';
 import { computeTaskCounts } from '../../core/tasks';
 import { planUrlCleanup } from '../../core/url-clean';
 import { BaoziLogo } from './BaoziLogo';
@@ -65,11 +66,13 @@ function groupLabel(key: string): string {
 
 type Badge = { count: number; tone: 'accent' | 'danger' | 'muted'; title: string } | null;
 
-function NavButton({ id, label, badge }: { id: Route; label: string; badge?: Badge }) {
+function NavButton({ id, label, badge, progress }: { id: Route; label: string; badge?: Badge; progress?: NavProgress }) {
   const route = useUiStore((s) => s.route);
   const setRoute = useUiStore((s) => s.setRoute);
   const Icon = ICONS[id];
   const active = route === id;
+  const percent =
+    progress && progress !== 'busy' ? (progress.total > 0 ? Math.round(Math.max(0, Math.min(1, progress.done / progress.total)) * 100) : 0) : null;
   return (
     <button
       type="button"
@@ -88,6 +91,19 @@ function NavButton({ id, label, badge }: { id: Route; label: string; badge?: Bad
           {badge.count > 999 ? '999+' : badge.count}
         </span>
       )}
+      {progress && (
+        <>
+          <span
+            className={`nav-progress${progress === 'busy' ? ' nav-progress-busy' : ''}`}
+            aria-hidden="true"
+          >
+            <span className="nav-progress-bar" style={percent === null ? undefined : { width: `${percent}%` }} />
+          </span>
+          <span className="sr-only">
+            {progress === 'busy' ? t('进行中') : t('{v0} / {v1}', { v0: progress.done, v1: progress.total })}
+          </span>
+        </>
+      )}
     </button>
   );
 }
@@ -96,6 +112,10 @@ export function Sidebar() {
   const index = useAppStore((s) => s.index);
   const meta = useAppStore((s) => s.meta);
   const route = useUiStore((s) => s.route);
+  const navProgress = useUiStore((s) => s.navProgress);
+  const scanStatus = useScanStore((s) => s.status);
+  const scanDone = useScanStore((s) => s.done);
+  const scanTotal = useScanStore((s) => s.total);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set<string>());
   const [earlyOpen, setEarlyOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -156,6 +176,8 @@ export function Sidebar() {
     'url-clean': urlCleanCount > 0 ? { count: urlCleanCount, tone: 'muted', title: tn(urlCleanCount, '{v0} 条可优化网址') } : null,
     bookmarks: { count: index.bookmarks.length, tone: 'muted', title: tn(index.bookmarks.length, '共 {v0} 条书签') },
   };
+  const tasks: Partial<Record<Route, NavProgress>> = { ...navProgress };
+  if (scanStatus === 'running' && scanTotal > 0) tasks.scan = { done: scanDone, total: scanTotal };
 
   return (
     <aside
@@ -191,7 +213,7 @@ export function Sidebar() {
               )}
               {!closed &&
                 NAV.filter((n) => n.group === group).map((n) => (
-                  <NavButton key={n.id} id={n.id} label={navLabel(n.id)} badge={badges[n.id]} />
+                  <NavButton key={n.id} id={n.id} label={navLabel(n.id)} badge={badges[n.id]} progress={tasks[n.id]} />
                 ))}
             </div>
           );
@@ -199,7 +221,7 @@ export function Sidebar() {
       </nav>
       <div className="px-2 pb-2" style={{ borderTop: '1px solid var(--border)' }}>
         {bottom.map((n) => (
-          <NavButton key={n.id} id={n.id} label={navLabel(n.id)} />
+          <NavButton key={n.id} id={n.id} label={navLabel(n.id)} progress={tasks[n.id]} />
         ))}
       </div>
       <div className="flex items-center justify-between px-4 pb-3 text-xs text-[var(--text-3)]">

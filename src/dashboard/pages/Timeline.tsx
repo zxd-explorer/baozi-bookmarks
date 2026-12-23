@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { History, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { EmptyState } from '../components/EmptyState';
 import { groupTimeline } from '../../core/timeline';
 import { computeHabits } from '../../core/habits';
@@ -36,6 +37,7 @@ export function Timeline() {
   const [dormantBucket, setDormantBucket] = useState('never');
   const [hasHistory, setHasHistory] = useState<boolean | null>(null);
   const [historyProgress, setHistoryProgress] = useState<{ done: number; total: number } | null>(null);
+  useNavProgress('timeline', historyProgress);
 
   const groups = useMemo(() => groupTimeline(index), [index]);
   const habits = useMemo(() => computeHabits(index, visits), [index, visits]);

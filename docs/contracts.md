@@ -161,6 +161,7 @@
 
 - 单页 dashboard，hash 路由 `#/<route>`（带查询参数时按路由部分匹配），未知路由回落 `overview`；扩展图标点击弹出 `popup.html` 轻量面板（失效/重复/空文件夹/顶层超标 + 打开整理/开始扫描/创建恢复点）；`contextMenus` 注册网页/链接右键菜单「在包子书签整理中查找当前页面 / 此链接」并打开或聚焦 dashboard `#/bookmarks?q=<url>`（Chrome/Edge 不支持书签管理器右键上下文；书签/文件夹入口通过弹窗/总览/列表进行）；共 18 个页面；「导入导出」与「恢复与撤销」已合并为「备份与恢复」（`#/transfer`，旧 `#/safety` 映射到 `transfer`），内含导入、导出与差异预览、恢复点、可撤销操作记录、回写步骤。
 - 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
+- 侧栏任务进度条：对应导航项底部显示 3px 进度条（`.nav-progress`，装饰性 `aria-hidden`，按钮内 `sr-only` 文本播报 `done / total` 或「进行中」，reduced-motion 关闭动画）；扫描运行中由扫描 store（done/total）驱动、切页后仍保留；其余页面任务经 `lib/nav-progress.ts:useNavProgress` 写入 `ui.navProgress`，任务结束或离开页面自动清除；覆盖批量操作（总览/全部书签/链接检查/重复书签/文件夹/标签）、AI 生成/重命名（标签）、读取访问记录（时间线）、导入/恢复（备份与恢复）、智能整理、规则解析、AI 测试连接；无总项数的忙碌态为不确定进度动画（`busy`）。
 - 顶栏：上次扫描时间、整理度徽标、开始/暂停/继续扫描、搜索入口（Ctrl/Cmd+K）、主题切换。
 - 命令面板：过滤页面与前 20 条书签；空输入先列「最近」（`ui.recentRoutes`）再列全部页面；Enter 跳页/打开书签；Esc 关闭。
 - 三态组件：loading / error（可重试）/ empty / 正常。
@@ -245,6 +246,7 @@
 | `src/core/hash.test.ts` | hash 路由与查询参数编解码 |
 | `src/core/recent.test.ts` | 最近项去重置顶与上限 |
 | `src/core/bulk-actions.test.ts` | 扫描分组批量动作映射、单条/多条动作集（多条不含编辑/搜索） |
+| `src/dashboard/store/ui.test.ts` | 路由/toast/确认选项/焦点与导航任务进度清理 |
 | `src/core/scan-select.test.ts` | 排除域名规范化/匹配、抽查排序与限额、取消单条选中 |
 | `src/core/scan-eta.test.ts` | 剩余时间格式化 |
 | `src/core/run-summary.test.ts` | 本次整理摘要计算 |

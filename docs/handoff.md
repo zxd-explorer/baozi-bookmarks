@@ -5,7 +5,7 @@
 ## 当前状态（2026-12-23）
 
 - 版本 `0.14.1`；主仓 `main` 已同步 `origin/main`（最新 `af18117`）；隐私站嵌套仓已同步 `origin/main`（`588bd26`，含 0.14.0/0.14.1 两笔）。
-- 验证：`npm test` 38 文件 / 259 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；`dist/` 可加载到 Edge 做真机验收（未做手工验收前不打 tag）。
+- 验证：`npm test` 38 文件 / 260 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；`dist/` 可加载到 Edge 做真机验收（未做手工验收前不打 tag）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；构建产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可在设置覆盖）；词典 1390+ 条，manifest 名称/描述/action 标题走 `_locales` 四语。
 - 0.14.1 最新完成：
@@ -14,6 +14,7 @@
   - 展开站点不自动勾选；折叠站点清掉该站点内勾选并隐藏批量栏；勾选折叠站点的「全选该网站」或分组「全选」自动展开对应站点；「已编辑的书签」区在页面最底部（扫描/网址优化；重复页本就在底部）。
   - 链接检查/全部书签支持点击行内任意非交互空白区域切换勾选。
   - 改网址后离开问题分组的已编辑书签集中显示在「已编辑的书签 N 条」区域（链接检查/重复书签/网址优化），不消失。
+  - 左侧导航任务进度条：导航项底部 3px 进度条；扫描运行由扫描 store 驱动（切页保留），其余页面任务用 `lib/nav-progress.ts:useNavProgress` 上报 `ui.navProgress`（批量操作/AI 生成重命名/访问记录/导入恢复/智能整理/规则解析/AI 测试），无总数显示不确定动画，任务结束或离开页面自动清除。
 - 0.14.0：设置页搜索引擎支持自定义模板（`{query}`/`%s`，缺占位符自动追加 `q=`，非法/空模板回退 Bing），移除设置项下方说明小字；`meta[urlKey].editedChanges` 记录改动的标题/网址前后值，`BookmarkEditedBox` 在链接检查/重复书签/网址优化/全部书签行内以绿色圆角框显示当前有效改动。
 - 0.13.x：问题书签搜索按钮（链接检查/重复/网址优化编辑旁；Bing/Google/百度/DuckDuckGo/自定义；用书签名称搜索、空则回退 URL，新标签页打开）；保存编辑写 `editedAt/editedTitle` 标「已编辑」；扫描页/全部书签批量栏紧贴最后勾选行（`.bulk-bar-inline`）。
 - 0.12.0 收口：同步值超 8KB 自动 generation 分片并透明还原（App 同步事件串行 + 分片子键归并）；触屏「移」按钮（Launcher 书签 + 全部书签非根文件夹）；`parseBookmarksHtml` 支持单行多 DT/跨行/单双无引号属性；`TabStrip` + `core/roving.ts` 全站键盘 roving（含引导圆点）；`webRequest` 仅 `main_frame` + 注册回滚 + 60s 过期清理；`tn()` 单复数覆盖 16 个计数模板；manifest `_locales` 四语；AI/Organize/Tags/Rules 卸载 abort、Popup 加载序号防竞态；补单测（background/popup data/worker/scan store/storage/roving），`smoke.test.ts` 每次重建 dist 并校验产物；bench 阈值收紧；顶栏 `.topbar-right flex:1` 修复重叠；`.panel.overflow-*` 显式放行滚动修复变更明细等面板被裁剪。
@@ -23,6 +24,7 @@
 
 - **Storage / sync**：所有写入走 `core/storage.ts` 串行队列；页面更新 meta/settings 用 `updateMeta/updateMetaEntry/updateSettings`（不要用渲染闭包整表写回）；`storage.onChanged` 监听全 `baozi.*` 键。同步大值由 `setSynced` 按 generation 分片（原键存标记），读取必须 `getSynced`；App 同步事件必须串行且把 `.chunk.` 子键归并到基键；`background` 只监听 local settings。
 - **meta 键**：统一按 `urlKey` 存（不规范化为 bookmarkId）；忽略书签 `ignored` 必须在所有统计/清理/任务前过滤。编辑标记：`meta[urlKey].editedAt/editedTitle/editedChanges`；圆框用 `visibleEditedChanges` 仅显示当前值仍等于修改后值的字段；不跟踪 tags/note/alias 修改，撤销只隐藏不改写 meta 历史。
+- **导航任务进度**：页面任务用 `lib/nav-progress.ts:useNavProgress(route, progress)` 登记 `ui.navProgress`（`{done,total}` 或 `busy`），卸载自动清除；扫描运行状态由 Sidebar 直接读 `useScanStore`（切页保留）；不要用渲染闭包写 UI store 的其他字段。
 - **批量栏**：`BulkBar` 现在只走 `inline` 模式贴在最后勾选行下方（`.bulk-bar-inline`，`lastSelectedId`）；扫描页折叠站点时清掉该站点勾选并隐藏批量栏（勾选折叠站点全选会自动展开）；全部书签虚拟列表锚点行滚出可视区时批量栏会随行卸载（需滚回）。
 - **CSS 层级坑**：非分层自定义 CSS 优先级高于 Tailwind 分层工具类：
   - `.panel { overflow:hidden }` 会压过 `overflow-y-auto`，已用 `.panel.overflow-auto/.overflow-y-auto/.overflow-x-auto` 显式放行；新增限高面板必须验证 computed overflowY。
@@ -46,6 +48,7 @@
    - 全部书签：筛选/搜索/URL 状态刷新保持、点击行空白选中、行内编辑/移动、批量编辑/移动/标签/规则/删除/取消；
    - 链接检查：未选中行右侧单条操作簇（其实能用/更新、搜索、编辑、忽略、删除）与点击行空白选中；展开不自动勾选、折叠清该站点勾选、全选自动展开；已选 1 条完整动作 / 多条仅批量动作；跨分组批量操作；已编辑书签集中区；
    - 重复书签/网址优化/文件夹（含「移」按钮与合并/清理）、标签、时间线、规则、智能文件夹、总览安全清理与整理度；
+   - 侧栏任务进度条：扫描运行切页（链接检查）/标签 AI 生成重命名/总览及列表批量操作/时间线读取记录/备份恢复/智能整理/规则解析/AI 测试连接，窄屏侧栏抽屉内显示与动画；
    - 导入 HTML（含旧格式单行/单引号）、JSON 合并、恢复点创建/重命名/导出/导入/差异恢复、撤销、离线分享码生成/解析/导入；
    - AI 测试连接（可选 Key）/AI 打标签/改标题/Organize/规则自然语言（可验证卸载不残留异常）；
    - 设置：搜索引擎自定义模板、四语切换、主题、重置；popup 四数字/快捷动作；右键菜单；
@@ -59,7 +62,7 @@
 ## 发布清单（Edge / Chrome）
 
 ### 技术与验证
-- [x] `npm test`（38 文件 259 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过
+- [x] `npm test`（38 文件 260 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过
 - [x] 历史真实扩展无头冒烟通过（18 页无控制台报错，旧版本验证）；本轮基于 dev mock + Chrome headless 交互验证
 - [ ] 0.14.1 真机手工验收（见上方清单；未验收前不要打 tag）
 - [x] `src/dev/mockChrome.ts` 不进入生产构建；`manifest.json` 无 `key`/`update_url`，`history`/`webRequest`/`<all_urls>` 为 optional；`_locales/` 四语随产物复制
@@ -78,7 +81,7 @@
 
 ## 最近 10 条记录
 
-0. **0.14.1 链接检查操作流与已编辑展示**：未选中行右侧单条操作簇（其实能用/更新、搜索、编辑、忽略、删除，删除最右）；展开不自动勾选，折叠清该站点勾选，全选/全选该网站自动展开；已选 1 条批量栏完整动作、多条仅批量动作（`core/bulk-actions.ts`）；跳出去核对取消该条选中（`deselectId`）；跨分组批量生效；改网址离开问题组的书签集中显示在最底部「已编辑的书签 N 条」带改动圆角框；测试 38 文件 259 项
+0. **0.14.1 链接检查操作流与已编辑展示**：未选中行右侧单条操作簇（其实能用/更新、搜索、编辑、忽略、删除，删除最右）；展开不自动勾选，折叠清该站点勾选，全选/全选该网站自动展开；已选 1 条批量栏完整动作、多条仅批量动作（`core/bulk-actions.ts`）；跳出去核对取消该条选中（`deselectId`）；跨分组批量生效；改网址离开问题组的书签集中显示在最底部「已编辑的书签 N 条」带改动圆角框；左侧导航项任务进度条（扫描全局/批量/AI 生成/读取记录/导入/整理/规则/AI 测试）；测试 38 文件 260 项
 1. **0.14.0 自定义搜索引擎与已编辑内容圆框**：设置页搜索引擎增加自定义模板（`{query}`/`%s`，非法回退 Bing）并移除说明小字；`core/edited.ts` 合并记录 `editedChanges`；链接检查/重复书签/网址优化/全部书签行内绿色圆角框展示当前有效改动；测试 38 文件 257 项
 2. **0.13.1 批量操作栏就近显示**：扫描页/全部书签 BulkBar 改为紧贴最后勾选行下方行内栏（`.bulk-bar-inline`，`lastSelectedId`），折叠网站挂站点面板头下；测试 37 文件 253 项
 3. **0.13.0 问题书签搜索与编辑标记**：`core/search-engine.ts`（Bing/Google/百度/DuckDuckGo，默认 Bing）；问题页「编辑」旁「搜索」按钮（名称优先、空回退 URL，新标签页打开）；保存编辑写 `meta[urlKey].editedAt/editedTitle` 标「已编辑」；四语 7 条词典；测试 37 文件 253 项

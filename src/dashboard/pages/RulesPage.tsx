@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Download, GripVertical, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { planRule, ruleMatchFromFilter, sanitizeRules, type RulePlanItem } from '../../core/rules';
 import { buildNlCommandPrompt, callChat, parseNlCommand, type NlCommand } from '../../core/ai/providers';
 import { findOrCreateFolderPath, firstRootFolderId } from '../lib/chrome-bookmarks';
@@ -61,6 +62,7 @@ export function RulesPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [nl, setNl] = useState('');
   const [busy, setBusy] = useState(false);
+  useNavProgress('rules', busy ? 'busy' : null);
   const [nlPreview, setNlPreview] = useState<{ cmd: NlCommand; targets: FlatBookmark[] } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [dragRuleId, setDragRuleId] = useState<string | null>(null);

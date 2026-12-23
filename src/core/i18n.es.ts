@@ -1401,4 +1401,5 @@ export const ES: Record<string, string> = {
   "自定义": "Personalizado",
   "自定义搜索地址": "URL de búsqueda personalizada",
   "已编辑的书签 {v0} 条": "{v0} marcador editado|{v0} marcadores editados",
+  "进行中": "En curso",
 };

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore, type OrganizeTurn } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { REASONING_EFFORTS, callChat, type ReasoningEffort } from '../../core/ai/providers';
 import { TabStrip } from '../components/TabStrip';
 import {
@@ -93,6 +94,7 @@ export function OrganizePage() {
   const pendingDeletes = draft.pendingDeletes;
   const setPendingDeletes = (v: string[] | null) => setDraft({ pendingDeletes: v });
   const [busy, setBusy] = useState(false);
+  useNavProgress('organize', busy ? 'busy' : null);
   const [progress, setProgress] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [showUncovered, setShowUncovered] = useState(false);

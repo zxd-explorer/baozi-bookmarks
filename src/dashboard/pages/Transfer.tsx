@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Download, FileUp, History, Pencil, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
+import { useNavProgress } from '../lib/nav-progress';
 import { checksum, exportJson, parseBookmarksHtml, previewImport, serializeBookmarksHtml, type ParsedNode } from '../../core/importexport';
 import { parseHttpUrl, urlKey } from '../../core/url';
 import { buildMarkdownReport } from '../../core/report';
@@ -49,6 +50,7 @@ export function Transfer() {
   const [dragging, setDragging] = useState(false);
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  useNavProgress('transfer', importProgress ?? (busy ? 'busy' : null));
 
   const preview = useMemo(() => (parsed ? previewImport(parsed, index) : null), [parsed, index]);
   const dupExtras = useMemo(() => countDuplicateExtras(index, meta), [index, meta]);

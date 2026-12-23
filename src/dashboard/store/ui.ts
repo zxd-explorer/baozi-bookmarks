@@ -144,8 +144,12 @@ export interface BookmarkFilter {
   status?: string;
 }
 
+export type NavProgress = { done: number; total: number } | 'busy';
+
 export interface UiState {
   route: Route;
+  navProgress: Partial<Record<Route, NavProgress>>;
+  setNavProgress: (route: Route, progress: NavProgress | null) => void;
   bookmarkFilter: BookmarkFilter | null;
   setBookmarkFilter: (f: BookmarkFilter | null) => void;
   toasts: ToastItem[];
@@ -184,6 +188,28 @@ function transition(apply: () => void): void {
 
 export const useUiStore = create<UiState>((set, get) => ({
   route: parseRoute(typeof location !== 'undefined' ? location.hash : ''),
+  navProgress: {},
+  setNavProgress: (route, progress) => {
+    const prev = get().navProgress;
+    if (progress === null) {
+      if (!(route in prev)) return;
+      const next = { ...prev };
+      delete next[route];
+      set({ navProgress: next });
+      return;
+    }
+    const cur = prev[route];
+    if (
+      cur === progress ||
+      (typeof cur === 'object' &&
+        typeof progress === 'object' &&
+        cur.done === progress.done &&
+        cur.total === progress.total)
+    ) {
+      return;
+    }
+    set({ navProgress: { ...prev, [route]: progress } });
+  },
   bookmarkFilter: null,
   setBookmarkFilter: (bookmarkFilter) => set({ bookmarkFilter }),
   toasts: [],

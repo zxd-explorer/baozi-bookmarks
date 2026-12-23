@@ -58,6 +58,16 @@ describe('toast duration and focus', () => {
     useUiStore.getState().setFocus(null);
     expect(useUiStore.getState().focus).toBeNull();
   });
+
+  it('tracks per-route task progress and clears it', () => {
+    const s = useUiStore.getState();
+    s.setNavProgress('tags', { done: 1, total: 4 });
+    expect(useUiStore.getState().navProgress.tags).toEqual({ done: 1, total: 4 });
+    s.setNavProgress('tags', 'busy');
+    expect(useUiStore.getState().navProgress.tags).toBe('busy');
+    s.setNavProgress('tags', null);
+    expect(useUiStore.getState().navProgress.tags).toBeUndefined();
+  });
 });
 
 describe('confirm options', () => {
