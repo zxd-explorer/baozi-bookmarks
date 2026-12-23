@@ -60,7 +60,15 @@ export function SettingsPage() {
   };
 
   const engineLabel = (id: SearchEngine): string =>
-    id === 'baidu' ? t('百度') : id === 'duckduckgo' ? 'DuckDuckGo' : id === 'google' ? 'Google' : 'Bing';
+    id === 'baidu'
+      ? t('百度')
+      : id === 'duckduckgo'
+        ? 'DuckDuckGo'
+        : id === 'google'
+          ? 'Google'
+          : id === 'custom'
+            ? t('自定义')
+            : 'Bing';
 
   const patch = (next: Partial<typeof settings>) => {
     void useAppStore
@@ -168,7 +176,15 @@ export function SettingsPage() {
                 </button>
               ))}
             </TabStrip>
-            <span className="mt-2 block text-xs text-[var(--text-3)]">{t('搜索按钮会用书签名称在新标签页搜索')}</span>
+            {settings.ui.searchEngine === 'custom' && (
+              <input
+                className="input mt-3 max-w-80 text-sm"
+                value={settings.ui.customSearchUrl ?? ''}
+                onChange={(e) => patch({ ui: { ...settings.ui, customSearchUrl: e.target.value } })}
+                placeholder="https://example.com/search?q={query}"
+                aria-label={t('自定义搜索地址')}
+              />
+            )}
           </div>
         </div>
       </Section>

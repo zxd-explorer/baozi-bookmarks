@@ -193,11 +193,12 @@
 - **控件与布局对齐**：`.input` 基础样式位于 `@layer components`（Tailwind 宽度/最小高度/内边距工具类可覆盖）；全部书签筛选条单行对齐、清除按钮高 42px；智能文件夹工具栏、整理 AI 调整行、标签备注行输入与按钮统一 30px（移动 36px）；设置页分区间距 20px 与全站统一；文件夹页底层两块卡片 `self-start` 不拉伸；桌面/移动四语复核无横向溢出与控件错位。
 - **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；顶栏响应式修复、`.panel.overflow-*` 滚动放行与四语 320–1440 宽度/18 页审计通过；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
 
-## 问题书签搜索、编辑标记与就近批量栏（0.13.0–0.13.1）
-- **搜索引擎设置**：`settings.ui.searchEngine` 取值 `bing | google | baidu | duckduckgo`，默认 `bing`；非法/缺失值规范化为 Bing；设置页「外观与显示」四选一并持久化/同步。
-- **搜索按钮**：链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」按钮旁显示「搜索」；点击在新标签页打开配置引擎搜索书签名称（标题为空回退网址，均为空则禁用）；Bing `/search?q=`、Google `/search?q=`、百度 `/s?wd=`、DuckDuckGo `/?q=`，查询参数做 URL 编码；扩展环境用 `chrome.tabs.create`，页面环境回退 `window.open`。
+## 问题书签搜索、编辑标记与就近批量栏（0.13.0–0.14.0）
+- **搜索引擎设置**：`settings.ui.searchEngine` 取值 `bing | google | baidu | duckduckgo | custom`，默认 `bing`；非法/缺失值规范化为 Bing；设置页「外观与显示」提供五选一（含「自定义」），自定义时显示地址输入框（无说明小字），`customSearchUrl` 持久化/同步。
+- **搜索按钮**：链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」按钮旁显示「搜索」；点击在新标签页打开配置引擎搜索书签名称（标题为空回退网址，均为空则禁用）；Bing `/search?q=`、Google `/search?q=`、百度 `/s?wd=`、DuckDuckGo `/?q=`；自定义模板支持 `{query}` / `%s`，缺占位符追加 `?q=` / `&q=`，非 http(s) 或空模板回退 Bing；查询参数做 URL 编码；扩展环境用 `chrome.tabs.create`，页面环境回退 `window.open`。
 - **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时回退到站点面板头下；取消选择后自动清空。
-- **已编辑标记**：在问题页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt` 与 `meta[urlKey].editedTitle`；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标；撤销编辑不回滚该标记。
+- **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
+- **已编辑内容圆框**：`BookmarkEditedBox`（`.edited-box` 绿色圆角框）显示「已编辑 · 标题：新值 · 网址：新值」，只用 `visibleEditedChanges` 展示当前仍等于改动后值的字段；扫描页/重复页/网址优化/全部书签行内展示，撤销或后再改后不再展示旧改动。
 
 ## 测试映射
 
@@ -215,7 +216,8 @@
 | `src/core/url-replace.test.ts` | 前缀/域名替换、保留路径查询、跳过 ignored/无效/未变化 |
 | `src/dashboard/lib/undo-many.test.ts` | 逆序撤销、失败继续并汇总 |
 | `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致、单复数 |
-| `src/core/search-engine.test.ts` | 搜索引擎 URL、默认/非法值回退 Bing、标题优先与网址回退 |
+| `src/core/search-engine.test.ts` | 搜索引擎 URL、默认/非法值与自定义模板回退 Bing、标题优先与网址回退 |
+| `src/core/edited.test.ts` | 编辑变更合并、原值保留、按当前值隐藏过期改动 |
 | `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |
 | `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落） |
 | `src/core/ai-context.test.ts` | AI 上下文包去重/隐私过滤/Markdown/JSON |

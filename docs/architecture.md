@@ -19,7 +19,7 @@ src/
     tags.ts / rules.ts / smart-folders.ts / timeline.ts / habits.ts / dormant.ts
     importexport.ts / changes.ts / snapshots.ts / report.ts / undo.ts / audit.ts
     next-step.ts / scan-diff.ts / url-replace.ts / bookmark-query.ts / hash.ts / recent.ts
-    bulk-actions.ts / scan-select.ts / scan-eta.ts / run-summary.ts / roving.ts / search-engine.ts
+    bulk-actions.ts / scan-select.ts / scan-eta.ts / run-summary.ts / roving.ts / search-engine.ts / edited.ts
     scanner/classify.ts / ai/providers.ts
   worker/scan.worker.ts
   popup/                main.tsx / Popup.tsx / data.ts（轻量弹窗，不加载 app store）
@@ -27,7 +27,7 @@ src/
     main.tsx / App.tsx
     store/            app.ts（主状态）/ scan.ts（扫描 Worker）/ ui.ts（路由/弹窗/toast/整理草稿）
     lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain / scan-start / undo-many / batch
-    components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / BatchProgress / BulkBar / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice / TabStrip / BookmarkSearchButton
+    components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / BatchProgress / BulkBar / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice / TabStrip / BookmarkSearchButton / BookmarkEditedBox
     pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、备份与恢复、离线分享、AI 助手、设置、使用指南）
   dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建
   index.css            全站样式与响应式
@@ -62,6 +62,6 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 - **URL 状态与批量任务**：全部书签筛选用 `core/bookmark-query.ts` 编解码到 hash 查询参数（`replaceState` 不跳路由）；批处理统一 `lib/batch.ts:runBatch`（并发/100ms 节流/AbortSignal，取消保留已处理结果），`BatchProgress` 展示进度与取消。
 - **弹窗/仪表盘恢复点同步**：弹窗直接写 `baozi.snapshots`；仪表盘通过 `chrome.storage.onChanged` 监听 local snapshots 变更并刷新内存，避免后续操作以旧列表覆盖新恢复点；快照 summary 仍存中文源 key（如「弹窗手动创建」「每日自动恢复点」）。
 - **上下文菜单与弹窗**：manifest 必需权限仅新增 `contextMenus`，`action.default_popup: popup.html`；background 注册网页/链接菜单（Chromium 无书签管理器上下文类型），用 `storage.session` 记 dashboard tabId 聚焦已有标签或新建；popup 独立入口、最小依赖，不加载整个 app store，读取设置/meta 时遵守 sync 优先分支。
-- **问题书签搜索（0.13.0）**：`core/search-engine.ts` 纯函数生成 Bing/Google/百度/DuckDuckGo 搜索 URL（默认 Bing、非法回退）；`BookmarkSearchButton` 放在问题页编辑旁，点击用标题（空回退 URL）新标签搜索；保存编辑写 `meta[urlKey].editedAt/editedTitle` 并把按钮标为「已编辑」（地址+标题匹配，避免重复项误标）。
+- **问题书签搜索（0.13.0–0.14.0）**：`core/search-engine.ts` 纯函数生成 Bing/Google/百度/DuckDuckGo/自定义模板搜索 URL（默认 Bing、非法回退）；`customSearchUrl` 支持 `{query}`/`%s`；`core/edited.ts` 维护 `meta[urlKey].editedChanges` 并由 `BookmarkEditedBox` 在行内圆角框展示当前仍有效的改动内容；`BookmarkSearchButton` 放在问题页编辑旁，点击用标题（空回退 URL）新标签搜索；保存编辑写 `meta[urlKey].editedAt/editedTitle` 并把按钮标为「已编辑」（地址+标题匹配，避免重复项误标）。
 - **文档收敛**：只保留 `docs/handoff.md`、`docs/architecture.md`、`docs/contracts.md` 和 `docs/store/`；不新增零散文档，行为变更同步 `contracts.md` 与 `handoff.md`。
 - **交付 backlog 收口（0.12.0）**：同步大值分片与分片事件串行处理；tab-strip 统一 `TabStrip` + `core/roving.ts`（引导圆点同用）；`webRequest` 仅 `main_frame` + 注册回滚 + 60s 过期清理；HTML 导入改标签扫描支持单行多 DT/单引号属性；Launcher 书签与全部书签文件夹树增加触屏移动按钮；`tn()` 覆盖 16 个计数模板（英西词典 `单数|复数`）；manifest 接 `_locales` 四语；AI/Organize/Tags/Rules 卸载 abort 忽略结果、Popup 加载序号防竞态；background/popup data/worker/scan store/storage/roving 补单测，`smoke.test.ts` 每次构建并校验产物/本地化；bench 阈值收紧；顶栏 `.topbar-right flex:1` + `≤1023` 隐藏次要标签修复重叠与主题折行，四语 320–1440 宽度逐页审计。

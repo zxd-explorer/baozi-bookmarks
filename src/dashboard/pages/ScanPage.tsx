@@ -9,6 +9,7 @@ import { deleteBookmarksWithRecord, updateBookmarkUrlWithRecord, updateBookmarkW
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { reasonHint, reasonLabel, statusLabel } from '../../core/scanner/classify';
 import { hostOf, parseHttpUrl, urlKey } from '../../core/url';
+import { nextEditedChanges } from '../../core/edited';
 import { newOpId } from '../../core/undo';
 import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
@@ -16,6 +17,7 @@ import { Section } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
 import { BulkBar, type BulkAction } from '../components/BulkBar';
 import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
+import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
 import { BatchProgress } from '../components/BatchProgress';
 import { EmptyState } from '../components/EmptyState';
 import { reportBatchFailures, runBatch } from '../lib/batch';
@@ -312,8 +314,9 @@ export function ScanPage() {
   const applyUpdate = async (b: FlatBookmark, changes: { title?: string; url?: string }, verifiedOk: boolean) => {
     let rec;
     const opIds: string[] = [];
+    const beforeMeta = useAppStore.getState().meta;
     if (changes.url !== undefined) {
-      const currentMeta = useAppStore.getState().meta;
+      const currentMeta = beforeMeta;
       const res = await updateBookmarkUrlWithRecord(b, changes.url, { meta: currentMeta, verifiedOk, title: changes.title });
       rec = res.updateRec;
       if (res.metaRec) {
@@ -329,9 +332,13 @@ export function ScanPage() {
     await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
     const editedKey = changes.url !== undefined ? (urlKey(changes.url) ?? b.urlKey) : b.urlKey;
     if (editedKey) {
+      const prevChanges =
+        (editedKey !== b.urlKey ? beforeMeta[editedKey]?.editedChanges : undefined) ?? beforeMeta[b.urlKey]?.editedChanges;
+      const editedChanges = nextEditedChanges(prevChanges, { title: b.title, url: b.url }, changes);
       await updateMetaEntry(editedKey, {
         editedAt: Date.now(),
         editedTitle: changes.title !== undefined ? changes.title : b.title,
+        editedChanges,
       });
     }
     return { rec, opIds };
@@ -644,6 +651,9 @@ export function ScanPage() {
                 {t('跳转链：')}{result.redirectChain.join(' → ')}
               </span>
             )}
+            <div>
+              <BookmarkEditedBox changes={liveMeta[b.urlKey]?.editedChanges} title={b.title} url={b.url} />
+            </div>
           </span>
         </div>
       </div>

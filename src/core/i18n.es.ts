@@ -1396,7 +1396,8 @@ export const ES: Record<string, string> = {
   "已编辑": "Editado",
   "搜索引擎": "Motor de búsqueda",
   "百度": "Baidu",
-  "搜索按钮会用书签名称在新标签页搜索": "El botón de búsqueda busca el título del marcador en una pestaña nueva",
   "用搜索引擎搜索书签名称，找找新网址": "Busca el título del marcador para ver si hay una URL nueva",
   "已编辑过，点击仍可再次搜索": "Ya editado; haz clic para buscar de nuevo",
+  "自定义": "Personalizado",
+  "自定义搜索地址": "URL de búsqueda personalizada",
 };

@@ -5,6 +5,8 @@ import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { BulkBar, type BulkAction } from '../components/BulkBar';
+import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
+import { nextEditedChanges } from '../../core/edited';
 import { TabStrip } from '../components/TabStrip';
 import { BatchProgress } from '../components/BatchProgress';
 import { reportBatchFailures, runBatch } from '../lib/batch';
@@ -80,6 +82,7 @@ export function BookmarksPage() {
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const setMeta = useAppStore((s) => s.setMeta);
+  const updateMetaEntry = useAppStore((s) => s.updateMetaEntry);
   const pushOp = useAppStore((s) => s.pushOp);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const reload = useAppStore((s) => s.reload);
@@ -422,6 +425,7 @@ export function BookmarksPage() {
       () => {
         void (async () => {
           const opIds: string[] = [];
+          const beforeMeta = useAppStore.getState().meta;
           if (changes.url !== undefined) {
             const currentMeta = useAppStore.getState().meta;
             const res = await updateBookmarkUrlWithRecord(b, rawUrl, { meta: currentMeta, verifiedOk: false, title: changes.title });
@@ -461,6 +465,19 @@ export function BookmarksPage() {
               await pushOp(tagRec);
               opIds.push(tagRec.id);
               await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: tagRec.summary });
+            }
+          }
+          if (changes.title !== undefined || changes.url !== undefined) {
+            const editedKey = changes.url !== undefined ? (urlKey(rawUrl) ?? b.urlKey) : b.urlKey;
+            if (editedKey) {
+              const prevChanges =
+                (editedKey !== b.urlKey ? beforeMeta[editedKey]?.editedChanges : undefined) ??
+                beforeMeta[b.urlKey]?.editedChanges;
+              await updateMetaEntry(editedKey, {
+                editedAt: Date.now(),
+                editedTitle: changes.title ?? b.title,
+                editedChanges: nextEditedChanges(prevChanges, { title: b.title, url: b.url }, changes),
+              });
             }
           }
           await reload();
@@ -1068,6 +1085,9 @@ export function BookmarksPage() {
                                   <div className="meta-sep mt-0.5 overflow-hidden text-xs text-[var(--text-3)]">
                                     <span>{b.url}</span>
                                     {b.dateAdded && <span>{new Date(b.dateAdded).toLocaleDateString(localeTag())}</span>}
+                                  </div>
+                                  <div>
+                                    <BookmarkEditedBox changes={entry.editedChanges} title={b.title} url={b.url} />
                                   </div>
                                   <div className="mt-1.5 flex flex-wrap items-center gap-1 md:hidden">
                                     <span className="tag-chip">{b.folderPath || t('根目录')}</span>

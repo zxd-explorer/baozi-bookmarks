@@ -1441,6 +1441,41 @@ html.dark .badge-purple {
   gap: 2px 8px;
   min-width: 0;
 }
+.edited-box {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--ok);
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+.edited-box-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  color: var(--ok);
+  font-weight: 600;
+}
+.edited-box-item {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edited-box-item + .edited-box-item::before {
+  content: "·";
+  margin-right: 8px;
+  color: var(--text-3);
+}
 .meta-wrap > * {
   min-width: 0;
 }

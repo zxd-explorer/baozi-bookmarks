@@ -16,7 +16,8 @@ export function BookmarkSearchButton({
   className?: string;
 }) {
   const engine = useAppStore((s) => s.settings.ui.searchEngine);
-  const target = bookmarkSearchUrl(engine, title, url);
+  const customUrl = useAppStore((s) => s.settings.ui.customSearchUrl);
+  const target = bookmarkSearchUrl(engine, title, url, customUrl);
   const label = edited ? t('已编辑') : t('搜索');
   const hint = edited ? t('已编辑过，点击仍可再次搜索') : t('用搜索引擎搜索书签名称，找找新网址');
   return (

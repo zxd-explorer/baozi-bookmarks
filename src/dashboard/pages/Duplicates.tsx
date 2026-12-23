@@ -14,8 +14,10 @@ import { EmptyState } from '../components/EmptyState';
 import { BatchProgress } from '../components/BatchProgress';
 import { TabStrip } from '../components/TabStrip';
 import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
+import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
 import { reportBatchFailures, runBatch } from '../lib/batch';
 import { parseHttpUrl, urlKey } from '../../core/url';
+import { nextEditedChanges } from '../../core/edited';
 import type { FlatBookmark } from '../../core/types';
 
 type KeepRule = 'visits' | 'earliest' | 'latest';
@@ -111,6 +113,7 @@ export function Duplicates() {
     }
     void (async () => {
       const opIds: string[] = [];
+      const beforeMeta = useAppStore.getState().meta;
       if (url !== b.url) {
         const res = await updateBookmarkUrlWithRecord(b, url, {
           meta: useAppStore.getState().meta,
@@ -132,7 +135,15 @@ export function Duplicates() {
         await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
       }
       const editedKey = url !== b.url ? (urlKey(url) ?? b.urlKey) : b.urlKey;
-      if (editedKey) await updateMetaEntry(editedKey, { editedAt: Date.now(), editedTitle: title });
+      if (editedKey) {
+        const prevChanges =
+          (editedKey !== b.urlKey ? beforeMeta[editedKey]?.editedChanges : undefined) ?? beforeMeta[b.urlKey]?.editedChanges;
+        await updateMetaEntry(editedKey, {
+          editedAt: Date.now(),
+          editedTitle: title,
+          editedChanges: nextEditedChanges(prevChanges, { title: b.title, url: b.url }, { title, url }),
+        });
+      }
       setEditing(null);
       await reload();
       pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
@@ -396,6 +407,9 @@ export function Duplicates() {
                                 <span>{b.folderPath}</span>
                                 <span>{visits[b.id] ? t('访问 {v0} 次', { v0: visits[b.id] }) : b.dateAdded ? t('添加于 {v0}', { v0: new Date(b.dateAdded).toLocaleDateString(localeTag()) }) : t('无访问记录')}</span>
                               </span>
+                              <div>
+                                <BookmarkEditedBox changes={meta[b.urlKey]?.editedChanges} title={b.title} url={b.url} />
+                              </div>
                             </>
                           )}
                         </span>

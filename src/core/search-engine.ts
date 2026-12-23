@@ -1,10 +1,10 @@
-export type SearchEngine = 'bing' | 'google' | 'baidu' | 'duckduckgo';
+export type SearchEngine = 'bing' | 'google' | 'baidu' | 'duckduckgo' | 'custom';
 
-export const SEARCH_ENGINES: SearchEngine[] = ['bing', 'google', 'baidu', 'duckduckgo'];
+export const SEARCH_ENGINES: SearchEngine[] = ['bing', 'google', 'baidu', 'duckduckgo', 'custom'];
 
 export const DEFAULT_SEARCH_ENGINE: SearchEngine = 'bing';
 
-const SEARCH_URLS: Record<SearchEngine, string> = {
+const SEARCH_URLS: Record<Exclude<SearchEngine, 'custom'>, string> = {
   bing: 'https://www.bing.com/search?q=',
   google: 'https://www.google.com/search?q=',
   baidu: 'https://www.baidu.com/s?wd=',
@@ -18,9 +18,28 @@ export function normalizeSearchEngine(engine: unknown): SearchEngine {
     : DEFAULT_SEARCH_ENGINE;
 }
 
-export function searchEngineUrl(engine: SearchEngine | undefined, query: string): string {
+/**
+ * 自定义搜索模板支持 `{query}` 或 `%s` 占位符；缺占位符时按 `?q=`/`&q=` 追加。
+ * 模板不是 http(s) 地址时回退 Bing，避免把无效地址拼成搜索页。
+ */
+export function searchEngineUrl(
+  engine: SearchEngine | undefined,
+  query: string,
+  customUrl?: string,
+): string {
   const id = normalizeSearchEngine(engine);
-  return `${SEARCH_URLS[id]}${encodeURIComponent(query.trim() || query)}`;
+  const q = query.trim() || query;
+  if (id === 'custom') {
+    const template = (customUrl ?? '').trim();
+    if (/^https?:\/\//i.test(template)) {
+      const encoded = encodeURIComponent(q);
+      if (template.includes('{query}')) return template.replaceAll('{query}', encoded);
+      if (template.includes('%s')) return template.replaceAll('%s', encoded);
+      return `${template}${template.includes('?') ? '&' : '?'}q=${encoded}`;
+    }
+  }
+  const base = SEARCH_URLS[id === 'custom' ? 'bing' : id];
+  return `${base}${encodeURIComponent(q)}`;
 }
 
 /** 搜索问题书签：优先书签名称，名称为空时退回 URL；没有可搜内容返回 null。 */
@@ -28,8 +47,9 @@ export function bookmarkSearchUrl(
   engine: SearchEngine | undefined,
   title: string,
   url: string,
+  customUrl?: string,
 ): string | null {
   const query = title.trim() || url.trim();
   if (!query) return null;
-  return searchEngineUrl(engine, query);
+  return searchEngineUrl(engine, query, customUrl);
 }

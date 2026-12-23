@@ -40,6 +40,7 @@ describe('settings defaults', () => {
     expect(DEFAULT_SETTINGS.ui.recentSearches).toEqual([]);
     expect(DEFAULT_SETTINGS.ui.recentRoutes).toEqual([]);
     expect(DEFAULT_SETTINGS.ui.searchEngine).toBe('bing');
+    expect(DEFAULT_SETTINGS.ui.customSearchUrl).toBe('');
     expect(DEFAULT_SETTINGS.scan.excludedHosts).toEqual([]);
   });
 });

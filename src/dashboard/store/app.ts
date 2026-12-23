@@ -96,6 +96,7 @@ export function mergeSettings(raw: Partial<Settings> | undefined): Settings {
       recentSearches: [...(raw.ui?.recentSearches ?? DEFAULT_SETTINGS.ui.recentSearches ?? [])],
       recentRoutes: [...(raw.ui?.recentRoutes ?? DEFAULT_SETTINGS.ui.recentRoutes ?? [])],
       searchEngine: normalizeSearchEngine(raw.ui?.searchEngine),
+      customSearchUrl: typeof raw.ui?.customSearchUrl === 'string' ? raw.ui.customSearchUrl : '',
     },
     sync: raw.sync ?? false,
     customTags: [...(raw.customTags ?? [])],

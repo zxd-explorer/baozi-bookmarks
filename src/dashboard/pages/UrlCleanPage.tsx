@@ -6,6 +6,7 @@ import { useUiStore } from '../store/ui';
 import { planUrlCleanup } from '../../core/url-clean';
 import { updateBookmarkWithRecord, updateBookmarkUrlWithRecord } from '../lib/ops';
 import { parseHttpUrl, urlKey } from '../../core/url';
+import { nextEditedChanges } from '../../core/edited';
 import { snapshotBeforeChange } from '../lib/autoSnapshot';
 import { undoAll } from '../lib/undo-many';
 import { isHostname, isHttpPrefix, planUrlReplace, type UrlReplaceRule } from '../../core/url-replace';
@@ -14,6 +15,7 @@ import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ThreeState } from '../components/ThreeState';
 import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
+import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
 
 export function UrlCleanPage() {
   const index = useAppStore((s) => s.index);
@@ -65,8 +67,9 @@ export function UrlCleanPage() {
       () => {
         void (async () => {
           const opIds: string[] = [];
+          const beforeMeta = useAppStore.getState().meta;
           if (url !== b.url) {
-            const currentMeta = useAppStore.getState().meta;
+            const currentMeta = beforeMeta;
             const res = await updateBookmarkUrlWithRecord(b, url, { meta: currentMeta, verifiedOk: false, title: title !== b.title ? title : undefined });
             await pushOp(res.updateRec);
             opIds.push(res.updateRec.id);
@@ -83,7 +86,15 @@ export function UrlCleanPage() {
             await pushAudit({ at: Date.now(), action: 'update', count: 1, summary: rec.summary });
           }
           const editedKey = url !== b.url ? (urlKey(url) ?? b.urlKey) : b.urlKey;
-          if (editedKey) await updateMetaEntry(editedKey, { editedAt: Date.now(), editedTitle: title });
+          if (editedKey) {
+            const prevChanges =
+              (editedKey !== b.urlKey ? beforeMeta[editedKey]?.editedChanges : undefined) ?? beforeMeta[b.urlKey]?.editedChanges;
+            await updateMetaEntry(editedKey, {
+              editedAt: Date.now(),
+              editedTitle: title,
+              editedChanges: nextEditedChanges(prevChanges, { title: b.title, url: b.url }, { title, url }),
+            });
+          }
           setEditing(null);
           await reload();
           pushToast(t('已保存修改'), opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined);
@@ -276,6 +287,13 @@ export function UrlCleanPage() {
                                   </span>
                                 ))}
                               </span>
+                              <div>
+                                <BookmarkEditedBox
+                                  changes={meta[item.bookmark.urlKey]?.editedChanges}
+                                  title={item.bookmark.title}
+                                  url={item.bookmark.url}
+                                />
+                              </div>
                             </>
                           )}
                         </span>
