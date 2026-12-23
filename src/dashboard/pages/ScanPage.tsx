@@ -241,6 +241,7 @@ export function ScanPage() {
   };
 
   const deselect = (id: string) => setSelected((prev) => deselectId(prev, id));
+  const deselectMany = (ids: string[]) => setSelected((prev) => ids.reduce((acc, id) => deselectId(acc, id), prev));
 
   const toggleMany = (ids: string[], off: boolean) => {
     const next = new Set(selected);
@@ -259,6 +260,10 @@ export function ScanPage() {
       else next.add(key);
       return next;
     });
+  };
+
+  const expandSite = (key: string) => {
+    setExpandedSites((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   };
 
   const selectedBookmarks = (g: Group) => groupItems(g).filter((b) => selected.has(b.id));
@@ -291,7 +296,7 @@ export function ScanPage() {
           reportBatchFailures(res.failed, res.processed, pushToast);
           const opIds = res.results.filter((x): x is string => typeof x === 'string');
           await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('删除 {v0} 条书签', { v0: res.processed }) });
-          setSelected(new Set());
+          deselectMany(targets.map((b) => b.id));
           setBatch(null);
           await reload();
           if (res.cancelled) {
@@ -397,7 +402,7 @@ export function ScanPage() {
           reportBatchFailures(res.failed, res.processed, pushToast);
           const opIds = res.results.flatMap((x) => x ?? []);
           await pushAudit({ at: Date.now(), action: 'update', count: res.processed, summary: t('更新重定向网址 {v0} 条', { v0: res.processed }) });
-          setSelected(new Set());
+          deselectMany(targets.map((b) => b.id));
           setBatch(null);
           await reload();
           if (res.cancelled) {
@@ -444,7 +449,7 @@ export function ScanPage() {
     if (targets.length === 0) return;
     void (async () => {
       for (const b of targets) await markUsable(b, false);
-      setSelected(new Set());
+      deselectMany(targets.map((b) => b.id));
       pushToast(t('已标记为能用，下次扫描不会再判失效'));
     })();
   };
@@ -503,7 +508,7 @@ export function ScanPage() {
       await setMeta(nextMeta);
       await pushOp(rec);
       await pushAudit({ at: Date.now(), action: 'ignore', count: affected.length, summary: rec.summary });
-      setSelected(new Set());
+      deselectMany(targets.map((b) => b.id));
       pushToast(rec.summary, { label: t('撤销'), run: () => void undo(rec.id) });
     })();
   };
@@ -518,7 +523,7 @@ export function ScanPage() {
       return;
     }
     await scanItems(targets);
-    setSelected(new Set());
+    deselectMany(targets.map((b) => b.id));
   };
 
   const scrollToGroup = (target: Group | 'other') => {
@@ -604,7 +609,7 @@ export function ScanPage() {
           toggle(b.id);
         }}
       >
-        <div className="flex min-w-0 flex-1 items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-3">
           <input
             type="checkbox"
             className="mt-1.5 accent-[var(--accent)]"
@@ -612,7 +617,7 @@ export function ScanPage() {
             onChange={() => toggle(b.id)}
             aria-label={t('选择 {v0}', { v0: b.title || b.url })}
           />
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 basis-56">
             <span className="flex flex-wrap items-center gap-2">
               <a
                 href={b.url}
@@ -627,8 +632,28 @@ export function ScanPage() {
               >
                 {b.title || b.url}
               </a>
-              {!selected.has(b.id) && (
-                <>
+            </span>
+            <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
+              <span title={b.url}>{b.url}</span>
+              {g === 'redirected' ? <span>{t('网址已搬家')}</span> : result?.reasonCode ? <span>{reasonLabel(result.reasonCode)}</span> : null}
+              {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>{t('可能需要 VPN')}</span> : null}
+              {result?.code ? <span>HTTP {result.code}</span> : null}
+              {g === 'redirected' && result?.finalUrl ? <span>{t('新地址：')}{result.finalUrl}</span> : null}
+            </span>
+            {g !== 'redirected' && reasonHint(result?.reasonCode) && (
+              <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
+            )}
+            {result?.redirectChain && result.redirectChain.length > 1 && (
+              <span className="mt-0.5 block break-all text-xs text-[var(--text-3)]">
+                {t('跳转链：')}{result.redirectChain.join(' → ')}
+              </span>
+            )}
+            <div>
+              <BookmarkEditedBox changes={liveMeta[b.urlKey]?.editedChanges} title={b.title} url={b.url} />
+            </div>
+          </span>
+          {!selected.has(b.id) && (
+            <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               {g === 'redirected' && result?.finalUrl && (
                 <button
                   type="button"
@@ -659,6 +684,7 @@ export function ScanPage() {
                   <button type="button" className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
                     {t('其实能用')}</button>
                 ))}
+              <BookmarkSearchButton title={b.title} url={b.url} edited={edited} onOpen={() => deselect(b.id)} />
               <button
                 type="button"
                 className="btn btn-sm !h-7 !min-h-0 !py-0"
@@ -666,29 +692,21 @@ export function ScanPage() {
               >
                 <Pencil size={13} aria-hidden />
                 {t('编辑')}</button>
-              <BookmarkSearchButton title={b.title} url={b.url} edited={edited} onOpen={() => deselect(b.id)} />
-                </>
-              )}
+              <button
+                type="button"
+                className="btn btn-sm !h-7 !min-h-0 !py-0"
+                onClick={() => ignoreTargets([b])}
+              >
+                {t('忽略')}</button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm !h-7 !min-h-0 !py-0"
+                onClick={() => removeTargets([b])}
+              >
+                <Trash2 size={13} aria-hidden />
+                {t('删除')}</button>
             </span>
-            <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
-              <span title={b.url}>{b.url}</span>
-              {g === 'redirected' ? <span>{t('网址已搬家')}</span> : result?.reasonCode ? <span>{reasonLabel(result.reasonCode)}</span> : null}
-              {g === 'dead' && (result?.reasonCode === 'dns' || result?.reasonCode === 'refused') ? <span>{t('可能需要 VPN')}</span> : null}
-              {result?.code ? <span>HTTP {result.code}</span> : null}
-              {g === 'redirected' && result?.finalUrl ? <span>{t('新地址：')}{result.finalUrl}</span> : null}
-            </span>
-            {g !== 'redirected' && reasonHint(result?.reasonCode) && (
-              <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">{reasonHint(result?.reasonCode)}</span>
-            )}
-            {result?.redirectChain && result.redirectChain.length > 1 && (
-              <span className="mt-0.5 block break-all text-xs text-[var(--text-3)]">
-                {t('跳转链：')}{result.redirectChain.join(' → ')}
-              </span>
-            )}
-            <div>
-              <BookmarkEditedBox changes={liveMeta[b.urlKey]?.editedChanges} title={b.title} url={b.url} />
-            </div>
-          </span>
+          )}
         </div>
       </div>
       {extra}
@@ -716,7 +734,20 @@ export function ScanPage() {
         <Section
           title={t('{v0} {v1} 条', { v0: title, v1: items.length })}
           action={
-            <button type="button" className="btn btn-sm" onClick={() => toggleMany(ids, allSelected)}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                if (!allSelected) {
+                  setExpandedSites((prev) => {
+                    const next = new Set(prev);
+                    for (const [host] of siteEntries) next.add(`${g}:${host}`);
+                    return next;
+                  });
+                }
+                toggleMany(ids, allSelected);
+              }}
+            >
               {allSelected ? t('取消全选') : t('全选')}
             </button>
           }
@@ -736,17 +767,8 @@ export function ScanPage() {
                       className="flex min-w-0 flex-1 items-center gap-2 text-left"
                       aria-expanded={open}
                       onClick={() => {
+                        if (open) deselectMany(siteIds);
                         toggleSite(key);
-                        if (list.length === 1) {
-                          const only = list[0];
-                          setSelected((prev) => {
-                            if (prev.has(only.id)) return prev;
-                            const next = new Set(prev);
-                            next.add(only.id);
-                            return next;
-                          });
-                          setLastSelectedId(only.id);
-                        }
                       }}
                     >
                       {open ? (
@@ -763,7 +785,10 @@ export function ScanPage() {
                         type="checkbox"
                         className="accent-[var(--accent)]"
                         checked={allSiteSelected}
-                        onChange={() => toggleMany(siteIds, allSiteSelected)}
+                        onChange={() => {
+                          if (!allSiteSelected) expandSite(key);
+                          toggleMany(siteIds, allSiteSelected);
+                        }}
                       />
                       {t('全选该网站')}</label>
                   </div>
@@ -807,7 +832,7 @@ export function ScanPage() {
     if (actionId === 'edit') {
       bulkActions.push({
         id: 'edit',
-        label: t('编辑 {v0}', { v0: selectedProblemCount }),
+        label: t('编辑'),
         icon: <Pencil size={13} aria-hidden />,
         disabled: !singleSelected || !!batch,
         onClick: () => {
