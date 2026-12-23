@@ -185,7 +185,7 @@
 ## 未完成（集中，给下一个 session）
 - **0.13.0 功能已完成**：问题书签搜索（搜索引擎设置默认 Bing + 链接检查/重复书签/网址优化搜索按钮 + 编辑后 `editedAt/editedTitle` 标注「已编辑」）；0.12.0 backlog 已收口；无待做代码项。
 - **用户真机验收（唯一阻塞项）**：扫描权限弹窗与结果、AI 测试连接（可选 Key）、导入 HTML（含旧版单行/单引号文件）、拖拽移动与新增「移」按钮、撤销/恢复、离线分享码生成/解析/导入、右键菜单/popup、批量取消、恢复点导入导出、URL 筛选刷新保持、tab 条方向键、四语界面抽查、搜索引擎设置切换（Bing/Google/百度/DuckDuckGo）与问题书签搜索新标签、编辑后「已编辑」标记；未验收前不要打 tag。
-- **正式发版（验收后）**：打 `v0.13.0` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；主仓与隐私站嵌套仓本轮已提交，待网络可用后推送两仓再验收/打 tag；商店后台还需手动填写隐私政策 URL https://zxd-explorer.github.io/baozi-privacy/（文案已写入 `docs/store/partner-center-copy.md`）。
+- **正式发版（验收后）**：打 `v0.13.0` tag（本地当前只有 `v0.3.0`/`v0.3.0-rc1`）并提交商店审核；主仓与隐私站嵌套仓本轮已提交并推送（隐私仓提交 `ea6b21f`）；验收后再打 tag；商店后台还需手动填写隐私政策 URL https://zxd-explorer.github.io/baozi-privacy/（文案已写入 `docs/store/partner-center-copy.md`）。
 - **隐私站嵌套仓**：`release/privacy-site/index.html` 已同步 2026-12-23 / 0.12.0，已本地提交（commit `11ab15a`）；`git push` 因网络连接被重置未成功，待网络恢复后推送并确认 Pages 刷新（不在主仓）。
 - **Firefox（暂停）**：用户明确暂停真机验证；`npm run build:firefox` 已确认可产出 `dist-firefox/`（含 `_locales/`、`browser_specific_settings`），待用户确认后再做真机。
 - **可选后续**：云端短码（基于 `BZ1-` 码加云存储索引，需后端，本轮不做）。
@@ -199,7 +199,7 @@
 - [ ] 0.12.0 真机手工验收（扫描权限与结果、AI 测试连接、导入 HTML、拖拽与新增移按钮、撤销/恢复、分享码、右键菜单/popup、tab 方向键）
 - [x] `src/dev/mockChrome.ts` 不进入生产构建；`manifest.json` 无 `key`/`update_url`，`history`/`webRequest` 为 optional；`_locales/` 四语随产物复制
 - [x] 提交改动并打 `v0.3.0-rc1` tag
-- [x] 0.13.0 改动已本地提交；待推送、验收后打 `v0.13.0` tag
+- [x] 0.13.0 改动已提交并推送；待验收后打 `v0.13.0` tag
 
 ### 视觉与资产
 - [x] 左上角为带边框的「包子」文字框（`BaoziLogo.tsx`）；扩展图标为橙底圆角框 +「包子」PNG（`npm run icons`）
