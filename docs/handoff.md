@@ -18,8 +18,8 @@
 
 ## 当前状态（2026-12-23）
 
-- 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 268 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox` 通过；`dist/` 可加载到 Edge 做真机验收。
-- 主仓本地包含今天下午全部提交；已推送至 `4440a1f`，之后新增「拖动排序 + 标签同步修复 + 并发防重复」提交（详见 `git log -1`，若未推送回家先 push）。隐私站嵌套仓 `release/privacy-site` 在 `588bd26`（已同步 `origin/main`）。
+- 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 269 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox` 通过；`dist/` 可加载到 Edge 做真机验收。
+- 主仓本地包含今天下午全部提交；已推送至 `4440a1f`；之后新增 `f2ebf32`（拖动排序 + 标签同步回声修复 + 并发防重复）及本次 `applyPreview` 单次写/单测/文档小修（`git status -sb` 显示 ahead 1–2，回家先 `git push origin main`）。隐私站嵌套仓 `release/privacy-site` 在 `588bd26`（已同步 `origin/main`）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
 
@@ -47,7 +47,7 @@
 ### AI 打标签容错 + 实时同步修复
 - `generateTags`：每批独立 try/catch，瞬时失败同批最多重试一次（1.2s，AbortError 不重试）；失败/取消保留已生成预览；未返回项显示数量并可「重试未返回」（按 `urlKey` upsert 合并）；内网/含账号密码书签不发送并在生成与预览中提示数量。
 - `parseTagResponse` 兼容字符串 index、逗号/顿号分隔 tags 字符串、单个 `tag` 字段；每条最多 5 个标签。
-- `applyPreview` 改为在内存合并全部勾选行后**单次 `setMeta`** 写入，避免 241 次整表落盘与写入竞争；写 tag op 可撤销。
+- `applyPreview` 改为在内存累计各 `urlKey` 的 tags（`tagUpdates`），结束后基于最新 `getState().meta` 合并并**单次 `setMeta`** 写入，避免 241 次整表落盘/写入竞争/覆盖期间外部修改；写 tag op 可撤销。
 - **实时同步根因修复**：`core/storage.ts` 增加 `isSelfWrite(area,key,value)` 自写回声识别（最近 10s、每键 32 条签名）；`App.tsx` 的 `storage.onChanged` 对 local/sync 均忽略本上下文刚写入的旧快照，跨标签页外部修改仍实时应用。修复连续写 meta（AI 打标签、批量改标签/网址等）时旧 storage 回声把内存 meta 回滚、导致「打完标签仍显示未打/标签丢失」的问题。
 - 新增四语词条：进行中、正在标记为能用、拖动调整顺序、还有 N 条 AI 未返回标签、重试未返回、取消保留预览、AI 已生成…、不会发给 AI 的未打数、一级分类数量、自动（系统决定）等。
 
@@ -57,10 +57,11 @@
 - **meta 键**：按 `urlKey` 存；`ignored` 在所有统计/清理/任务前过滤；编辑标记 `editedAt/editedTitle/editedChanges`，圆框仅显示当前仍为改动后值的字段（`visibleEditedChanges`）。
 - **AI 打标签容错**：`generateTags` 按批 try/catch + 最多试 2 次；`rows` 按 urlKey upsert；`tagMissing` 记录未覆盖目标；内网/含凭据 `aiEligible` 过滤并单独提示；`applyPreview` 单次 `setMeta` 后写 tag op。
 - **路由保活与任务**：任一异步任务必须通过 `useNavProgress(route, progress)` 上报才会被保活；保活期间页面不卸载、`mountedRef` 为 true，局部进度/预览不丢；任务结束或真正卸载时 hook 自动清进度；保活隐藏页在用户一直不回访时保留到会话结束（最多 18 页）。
-- **导航任务进度**：Sidebar 读 `ui.navProgress`；扫描运行由 Scroll/scan store 直接覆盖；`useNavProgress` 只写该字段；不要用渲染闭包写 UI store 其他字段。
+- **导航任务进度**：Sidebar 读 `ui.navProgress`；扫描运行状态由 `useScanStore` 直接覆盖；`useNavProgress` 只写该字段；不要用渲染闭包写 UI store 其他字段。
 - **智能整理拖拽**：`reorderPlanRow` 只允许同级同父；`reorderPlanBookmark` 只允许同一分类内；HTML5 拖拽仅桌面鼠标/键盘，触屏走 `sm:hidden` 上下按钮；拖拽数据 MIME `application/x-baozi-organize-row / -bookmark`。
 - **批量栏**：`BulkBar` inline 贴最后勾选行（`.bulk-bar-inline`，`lastSelectedId`）；折叠站点清该站点勾选并隐藏栏；全部书签虚拟列表锚点滚出可视区时批量栏随行卸载（已知限制）。
-- **CSS 坑**：`.panel { overflow:hidden }` 会压过 `overflow-y-auto`，需 `.panel.overflow-*`；`.input` 在 `@layer components`，紧凑控件用 `min-h-9 sm:min-h-[30px] py-1 text-xs`；顶栏 `.topbar-right flex:1 1 auto` 不收缩；`.row-click` 之类注意。
+- **CSS 坑**：`.panel { overflow:hidden }` 会压过 `overflow-y-auto`，需 `.panel.overflow-*`；`.input` 在 `@layer components`，紧凑控件用 `min-h-9 sm:min-h-[30px] py-1 text-xs`；顶栏 `.topbar-right flex:1 1 auto` 不收缩；行内操作按钮禁用样式遵循现有 `btn-sm`；注意非分层 CSS 优先级。
+- **自写回声边界**：`isSelfWrite` 按值签名窗口（10s/32 条）忽略回声；若另一标签页在窗口内重放与本页近期写过的完全相同旧值，可能被误忽略（正常外部新值不受影响）；后续可改写入标识或集中 read-modify-write。
 - **界面/UI**：18 页 `max-width:1120px` 居中；断点 640/1024；移动输入 16px；Dialog 最大高 92vh 滚动；禁用「体检/健康度/一键更新」旧文案；`tab-strip` 统一 `TabStrip`；`tn()` 用于单复数模板。
 - **破坏性操作**：确认框 + `snapshotBeforeChange` + `ops` 可撤销 + `audit`；改网址走 `updateBookmarkUrlWithRecord`；撤销/恢复点走 `lib/snapshot-ops.ts`。
 - **安全边界**：`isIntranet` 覆盖内网/尾点/localhost 子域/CGNAT/IPv6/云元数据；AI 跳过含凭据 URL、自定义接口强制 HTTPS（localhost 例外）；扫描 Worker 逐跳复检；分享码/JSON/HTML 导入白名单+上限。
@@ -88,7 +89,7 @@
 ## 发布清单（Edge / Chrome）
 
 ### 技术与验证
-- [x] `npm test`（39 文件 268 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox` 通过
+- [x] `npm test`（39 文件 269 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox` 通过
 - [ ] `npm run bench` 最终发布前跑一次
 - [ ] 0.14.1 真机手工验收（见上）
 - [x] `mockChrome` 不进入生产构建；manifest 无 `key`/`update_url`，`_locales/` 四语随产物复制
@@ -107,7 +108,7 @@
 
 ## 最近 10 条记录
 
-0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数）**：智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 268 项
+0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数）**：智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 269 项
 1. **0.14.0 自定义搜索引擎与已编辑内容圆框**：设置页搜索引擎自定义模板（`{query}`/`%s`，非法回退 Bing）；`core/edited.ts` 记录 `editedChanges`；问题页/全部书签行内绿色圆角框；测试 38 文件 257 项
 2. **0.13.1 批量操作栏就近显示**：扫描页/全部书签 BulkBar 改为紧贴最后勾选行下方行内栏（`.bulk-bar-inline`，`lastSelectedId`）；测试 37 文件 253 项
 3. **0.13.0 问题书签搜索与编辑标记**：`core/search-engine.ts`（Bing/Google/百度/DuckDuckGo/自定义）；问题页「编辑」旁「搜索」；`editedAt/editedTitle`；测试 37 文件 253 项

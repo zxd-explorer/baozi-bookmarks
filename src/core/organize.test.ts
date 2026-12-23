@@ -83,6 +83,36 @@ describe('organize core', () => {
     expect(parseTaxonomy(many, new Set(), 2, 8).length).toBe(8);
   });
 
+  it('swaps complete category blocks with child rows intact', () => {
+    const rows: PlanRow[] = [
+      { path: '办公', bookmarkIds: ['1'] },
+      { path: '办公/PDF', bookmarkIds: ['2'] },
+      { path: '办公/文档', bookmarkIds: ['3'] },
+      { path: '系统', bookmarkIds: ['4'] },
+      { path: '系统/激活', bookmarkIds: ['5'] },
+      { path: '开发', bookmarkIds: ['6'] },
+      { path: '开发/前端', bookmarkIds: ['7'] },
+    ];
+    expect(movePlanRow(rows, '系统', -1).map((r) => r.path)).toEqual([
+      '系统',
+      '系统/激活',
+      '办公',
+      '办公/PDF',
+      '办公/文档',
+      '开发',
+      '开发/前端',
+    ]);
+    expect(movePlanRow(rows, '办公/文档', -1).map((r) => r.path)).toEqual([
+      '办公',
+      '办公/文档',
+      '办公/PDF',
+      '系统',
+      '系统/激活',
+      '开发',
+      '开发/前端',
+    ]);
+  });
+
   it('samples evenly across folder+host groups', () => {
     const list = [
       bm('1', 'https://a.com/1', 'A1', '开发'),

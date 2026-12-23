@@ -277,22 +277,33 @@ export function TagsPage() {
     const affected: AffectedItem[] = [];
     const controller = new AbortController();
     setBatch({ label: t('正在写入标签'), done: 0, total: rows.length, controller });
-    const nextMeta = { ...useAppStore.getState().meta };
+    const tagUpdates = new Map<string, string[]>();
     const res = await runBatch(rows, {
       concurrency: 1,
       signal: controller.signal,
       onProgress: (done, total) => setBatch({ label: t('正在写入标签'), done, total, controller }),
       worker: async (row) => {
-        const entry = nextMeta[row.urlKey] ?? {};
-        const beforeTags = entry.tags ?? [];
+        const entry = useAppStore.getState().meta[row.urlKey] ?? {};
+        const beforeTags = tagUpdates.get(row.urlKey) ?? entry.tags ?? [];
         const tags = mergeTags(beforeTags, row.tags);
         if (JSON.stringify(beforeTags) === JSON.stringify(tags)) return false;
-        nextMeta[row.urlKey] = { ...entry, tags };
-        affected.push({ before: { urlKey: row.urlKey, tags: beforeTags }, after: { urlKey: row.urlKey, tags } });
+        tagUpdates.set(row.urlKey, tags);
         return true;
       },
     });
-    if (affected.length > 0) await setMeta(nextMeta);
+    if (res.cancelled) setBatch(null);
+    if (tagUpdates.size > 0) {
+      const latest = useAppStore.getState().meta;
+      const nextMeta = { ...latest };
+      for (const [urlKey, tags] of tagUpdates) {
+        const entry = latest[urlKey] ?? {};
+        const beforeTags = entry.tags ?? [];
+        if (JSON.stringify(beforeTags) === JSON.stringify(tags)) continue;
+        nextMeta[urlKey] = { ...entry, tags };
+        affected.push({ before: { urlKey, tags: beforeTags }, after: { urlKey, tags } });
+      }
+      if (affected.length > 0) await setMeta(nextMeta);
+    }
     reportBatchFailures(res.failed, res.processed, pushToast);
     const applied = affected.length;
     const rec = {
