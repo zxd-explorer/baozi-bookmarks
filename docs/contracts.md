@@ -170,6 +170,7 @@
 - 移动端布局（≤640px，桌面不变）：顶栏 grid 两行（第一行汉堡 + 整理度/扫描/主题、第二行搜索框占满；`topbar-lastscan` 隐藏，`topbar-score-label` 在 ≤380px 隐藏，桌面仍保留上次扫描文字）；顶栏高度约 101px（桌面 65px）。`.topbar-right` 在桌面 `flex:1 1 auto` 占满剩余宽度，主题 `.tab-strip` 与 `.topbar-tools` 不收缩；`≤1023px` 隐藏 `topbar-lastscan` 与 `topbar-scan-label` 避免平板宽度下重叠；四语在 320–1440 宽顶栏无重叠/折行。`.tab-strip` 单行横向滚动不折行（小屏按钮紧凑内边距 + min-height 30px）；<768px 隐藏 `Ctrl K`；`.card-head/.card-body` 移动端内边距 15/16px、`page` 间距 18px；`.page-actions` 移动端占满一行、直接按钮 `flex: 1 1 auto` 均分；`Section` 标题与操作区可折行（扫描分组按钮不挤压标题）；重复书签卡片头移动端换行、操作按钮独占一行、优化建议可换行，条目元信息（URL/目录/时间）移动端折行显示（`.meta-wrap`）；恢复与撤销快照/记录行文本可换行、操作按钮不缩；全部书签左侧文件夹列表移动端 `max-height: 38vh`；扫描统计最后一格奇数时跨两列；侧栏底部版本/反馈按钮抽屉态 min-height 32px。`display: contents` 用于移动端顶栏左右组内的元素参与 grid 排布。
 - 移动端走查记录（0.5.1）：无头浏览器 320/360/390/768/1280 宽遍历 18 页，无横向溢出/控制台错误；390px 截图走查 + 引导弹窗（367×600）、命令面板/确认框（359 宽）无溢出；桌面 1280 顶栏 65px、侧栏 224px 与原布局一致。
 - 全站页面 `max-width: 1120px` 居中，`main { scrollbar-gutter: stable }`；页头固定最小高度避免切页跳动；toast 最多 5 条且同文案去重；toast 计时在组件内（挂载开始、悬停/聚焦暂停），有操作按钮 8s / 普通 3.2s，操作 toast 带进度条（reduced-motion 关闭动画）；toast 支持第二行 hint（如「已自动创建恢复点，可在『备份与恢复』还原」）；全站禁止选中/复制（输入框与弹窗输入框除外）。
+- 限高滚动面板：`.panel` 默认 `overflow:hidden` 仅用于圆角裁剪，`.panel.overflow-auto / .panel.overflow-y-auto / .panel.overflow-x-auto` 显式恢复滚动（因非分层自定义 CSS 优先级高于 Tailwind 分层工具类）；恢复点/可撤销记录列表（含展开变更明细）、分享导入预览、网址优化计划、整理预览、确认框示例等限高区域可正常滚动。
 - 跳转定位：`ui.focus`（`FocusTarget`：scan-group / bookmark / folder / dup-group / tag）由任务卡/按钮设置，目标页消费后清空；整理向导的深层跳转定位文件夹页 `#folders-deep`、打标签定位标签页 `#tags-all`；`.row-highlight` 1.2s 淡出，reduced-motion 下静态描边。
 
 ## 稳定性 / 安全 / 实时与界面规范（0.11.1）
@@ -189,7 +190,7 @@
 - **单复数**：`tn(n, zh, vars)` 用于主要计数文案；英/西词典以 `单数|复数` 存储，`t()` 不得用于含复数形式的键；四语词典键集与占位符保持一致。
 - **manifest 本地化**：`default_locale: zh_CN`，名称/描述/action 标题用 `__MSG_extName__` / `__MSG_extDescription__` / `__MSG_extActionTitle__`；`public/_locales/{zh_CN,en,es,ja}/messages.json` 四语同键，构建产物包含 `_locales/`。
 - **异步取消**：AI 测试连接、Organize 生成/调整、Tags 生成/改名、Rules 自然语言指令的在途请求在页面卸载时 abort，并忽略后续状态与 toast 更新；`ensureAiReady` 返回后重新检查挂载；Popup 异步加载按序号丢弃旧结果。
-- **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；顶栏响应式修复与四语 320–1440 宽度/18 页审计通过；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
+- **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；顶栏响应式修复、`.panel.overflow-*` 滚动放行与四语 320–1440 宽度/18 页审计通过；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
 
 ## 测试映射
 

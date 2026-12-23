@@ -193,6 +193,18 @@ p {
   border-radius: var(--radius);
   overflow: hidden;
 }
+/* Tailwind 的 overflow 工具类位于 @layer utilities，会被上面的 .panel 覆盖；此处显式放行滚动面板 */
+.panel.overflow-auto {
+  overflow: auto;
+}
+.panel.overflow-y-auto {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.panel.overflow-x-auto {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 
 .row {
   display: flex;
