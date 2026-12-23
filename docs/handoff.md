@@ -4,7 +4,7 @@
 
 ## 回家先做（5 分钟）
 
-1. **GitHub 推送**：若网络恢复，在项目根执行 `git push origin main`（本地领先 `origin/main` 的最后一个修复提交为「drag reorder / tag sync」；此前 `4440a1f` 已推成功；`git status -sb` 确认 `[ahead N]` 消失）。
+1. **GitHub 状态**：网络已恢复，主仓已推送并与 `origin/main` 同步（`git status -sb` 无 ahead；若回家后显示 ahead，执行 `git push origin main`）。
 2. **重新加载扩展**：Edge/Chrome 打开扩展管理页 → 重新加载 `dist/`（或重新 `npm run build` 后加载），确认右上角版本 `0.14.1`。
 3. **验证标签实时同步**：标签页点「AI 打标签（全部未打）」→ 预览「写入选中标签」；观察：
    - 按钮未打数、侧栏「标签」徽标、分布页「未贴标签 %」、总览「未归类」应立即同步更新；
@@ -19,7 +19,7 @@
 ## 当前状态（2026-12-23）
 
 - 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 269 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox` 通过；`dist/` 可加载到 Edge 做真机验收。
-- 主仓本地包含今天下午全部提交；已推送至 `4440a1f`；之后新增 `f2ebf32`（拖动排序 + 标签同步回声修复 + 并发防重复）及本次 `applyPreview` 单次写/单测/文档小修（`git status -sb` 显示 ahead 1–2，回家先 `git push origin main`）。隐私站嵌套仓 `release/privacy-site` 在 `588bd26`（已同步 `origin/main`）。
+- 主仓本地包含今天下午全部提交；已全部推送至 `origin/main`（当前 `git status -sb` 无 ahead；最新提交见 `git log -1`）。隐私站嵌套仓 `release/privacy-site` 在 `588bd26`（已同步 `origin/main`）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
 
@@ -93,7 +93,7 @@
 - [ ] `npm run bench` 最终发布前跑一次
 - [ ] 0.14.1 真机手工验收（见上）
 - [x] `mockChrome` 不进入生产构建；manifest 无 `key`/`update_url`，`_locales/` 四语随产物复制
-- [x] 主仓已推至 `4440a1f`；本次最终修复提交回家后 `git push origin main`；隐私站已推至 `588bd26`
+- [x] 主仓已与 `origin/main` 同步（`git status -sb` 无 ahead）；隐私站已推至 `588bd26`
 - [ ] 验收通过后打 `v0.14.1` tag 并提交商店审核
 
 ### 视觉与资产
