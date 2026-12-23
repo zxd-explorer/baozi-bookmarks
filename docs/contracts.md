@@ -36,7 +36,7 @@
 - 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥20k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，单事件失败/父节点未知则回落全量 `reload`；<20k 仍全量重建。导入结束/子节点重排强制全量。
 - 排除域名：`settings.scan.excludedHosts`（设置页 textarea 一行一个，去空/小写/去重）；全量扫描与「抽查最久没查的 50 条」（`core/scan-select.ts` 跳过 ignored/排除域名并按 checkedAt 升序取前 50）均跳过等于或子域匹配的域名，页面与启动提示「已跳过 N 个域名」。
 - 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空；`startedAt`/`elapsedMs` 记录本次耗时（暂停累计不清零），done>0 且运行中显示 `core/scan-eta.ts:formatEta` 的「预计剩余 …」。
-- 批量操作：选中后在最后勾选的条目下方紧贴显示行内 `BulkBar`，选中行的行内按钮收起，所有操作统一放到橙色分隔线下的操作栏（编辑、搜索、其实能用/取消标记、更新所选、重新检测、忽略、删除所选、取消选择）；各分组与站点选项一致；折叠网站时批量栏挂到该站点面板头下；删除/更新走 `runBatch` + `BatchProgress` 可取消，取消后已完成项照常记 op 可撤销。
+- 批量操作：选中后在最后勾选的条目下方紧贴显示行内 `BulkBar`，选中行的行内按钮收起，所有操作统一放到橙色分隔线下的操作栏（编辑、搜索、其实能用/取消标记、更新所选、重新检测、忽略、删除所选、取消选择）；各分组与站点选项一致；折叠网站时不显示批量栏（站点头保留「已选 N」徽标，重新展开才在选中行下显示）；删除/更新走 `runBatch` + `BatchProgress` 可取消，取消后已完成项照常记 op 可撤销。
 - 断点：暂停/异常存 `{ pending, done, total, results }` 到 `baozi.scanState`；下次打开扫描页 `hydrate()` 恢复 paused。
 - 结果写 `meta[urlKey].check`；完成后清空 `baozi.scanState`；Worker 结果按 50ms 批量写入 store。
 - 页面：实时统计与分组（打不开/网址已搬家/待确认/其他结果）；左侧黏性跳转；按网站分组默认折叠、可全选该网站；每条显示标题与完整网址；死链聚合提示整站异常。
@@ -198,9 +198,9 @@
 - **搜索按钮**：链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」按钮旁显示「搜索」；点击在新标签页打开配置引擎搜索书签名称（标题为空回退网址，均为空则禁用）；Bing `/search?q=`、Google `/search?q=`、百度 `/s?wd=`、DuckDuckGo `/?q=`；自定义模板支持 `{query}` / `%s`，缺占位符追加 `?q=` / `&q=`，非 http(s) 或空模板回退 Bing；查询参数做 URL 编码；扩展环境用 `chrome.tabs.create`，页面环境回退 `window.open`。
 - **行点击/单条站点**：链接检查与全部书签点击行内任意非交互区域等同勾选该行；链接检查站点面板仅 1 条书签时点击域名默认选中该书签，多条时只展开/收起不默认选中。
 - **跳出去核对即取消选中**：链接检查页点击条目标题外链（左键/中键新标签页）、行内「搜索」或操作栏「搜索」打开新标签页后，只取消该条书签的选中（`deselectId`），其他已选项保留，回来后该条直接显示行内 其实能用/编辑/搜索 按钮。
-- **已编辑书签区**：改地址后离开问题分组的已编辑书签在扫描/重复/网址优化页的「已编辑的书签 {v0} 条」区域集中展示，带修改后的标题/网址圆角框；不做重复展示（仍在问题列表内的行内显示圆角框）。
+- **已编辑书签区**：改地址后离开问题分组的已编辑书签在扫描/重复/网址优化页的「已编辑的书签 {v0} 条」区域集中展示（位于页面最底部），带修改后的标题/网址圆角框；不做重复展示（仍在问题列表内的行内显示圆角框）。
 - **批量选项统一**：`bulkActionsFor` 所有分组返回同一组动作 `edit/search/ok/update/recheck/ignore/delete`；`delete/ignore/recheck/update/ok` 作用于全部选中问题书签，不按分组区分；选中行隐藏行内 更新/其实能用/编辑/搜索 按钮。
-- **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时回退到站点面板头下；取消选择后自动清空。
+- **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时不显示；取消选择后自动清空。
 - **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
 - **已编辑内容圆框**：`BookmarkEditedBox`（`.edited-box` 绿色圆角框）显示「已编辑 · 标题：新值 · 网址：新值」，只用 `visibleEditedChanges` 展示当前仍等于改动后值的字段；扫描页/重复页/网址优化/全部书签行内展示，撤销或后再改后不再展示旧改动。
 

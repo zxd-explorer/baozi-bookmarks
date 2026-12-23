@@ -330,7 +330,6 @@ export function UrlCleanPage() {
           </div>
         )}
       </ThreeState>
-      <EditedBookmarksSection bookmarks={index.bookmarks.filter((b) => !plan.some((p) => p.bookmark.id === b.id))} />
       <Section title={t('把旧地址改成新地址')}>
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -409,6 +408,7 @@ export function UrlCleanPage() {
           )}
         </div>
       </Section>
+      <EditedBookmarksSection bookmarks={index.bookmarks.filter((b) => !plan.some((p) => p.bookmark.id === b.id))} />
     </div>
   );
 }

@@ -728,7 +728,6 @@ export function ScanPage() {
               const siteIds = list.map((b) => b.id);
               const allSiteSelected = siteIds.every((id) => selected.has(id));
               const siteSelected = siteIds.filter((id) => selected.has(id)).length;
-              const anchorInSite = !!lastSelectedId && selected.has(lastSelectedId) && siteIds.includes(lastSelectedId);
               return (
                 <div key={host} className="panel overflow-hidden">
                   <div className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -781,11 +780,6 @@ export function ScanPage() {
                           ) : undefined,
                         ),
                       )}
-                    </div>
-                  )}
-                  {!open && anchorInSite && (
-                    <div className="border-t" style={{ borderColor: 'var(--border)' }}>
-                      {inlineBulkBar()}
                     </div>
                   )}
                 </div>
@@ -1047,8 +1041,6 @@ export function ScanPage() {
                 </div>
               )}
 
-              <EditedBookmarksSection bookmarks={editedOutsideProblems} />
-
               {renderGroup('dead', t('打不开的书签'))}
               {renderGroup('redirected', t('网址已搬家'))}
               {renderGroup('needs-review', t('需要你确认是否可用'))}
@@ -1095,6 +1087,8 @@ export function ScanPage() {
                   </Section>
                 </div>
               )}
+
+              <EditedBookmarksSection bookmarks={editedOutsideProblems} />
             </div>
           </div>
         </>
