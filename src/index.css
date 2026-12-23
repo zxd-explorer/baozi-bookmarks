@@ -1286,15 +1286,24 @@ html.dark .badge-purple {
   min-width: 150px;
   max-width: 320px;
 }
+/* 顶栏右侧必须占满剩余宽度：否则内部被压缩会让主题 tab 折行并与搜索/扫描重叠 */
 .topbar-right {
+  flex: 1 1 auto;
   flex-wrap: nowrap;
   min-width: 0;
 }
+.topbar-right > .tab-strip {
+  flex: 0 0 auto;
+}
 .topbar-tools {
+  flex: 0 0 auto;
   min-width: 0;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
+  .topbar-lastscan {
+    display: none;
+  }
   .topbar-search .kbd {
     display: none;
   }
@@ -1335,6 +1344,9 @@ html.dark .badge-purple {
     width: auto;
     flex: 1 1 160px;
     min-width: 0;
+  }
+  .topbar-scan-label {
+    display: none;
   }
 }
 

@@ -10,6 +10,7 @@
 - **manifest 本地化**：新增 `public/_locales/{zh_CN,en,es,ja}/messages.json`，manifest 使用 `default_locale: zh_CN` 与 `__MSG_extName__`/`__MSG_extDescription__`/`__MSG_extActionTitle__`。
 - **异步请求卸载清理**：AI 测试连接、Organize 生成/调整、Tags 打标签/改名、Rules 自然语言指令在页面卸载时 abort 并忽略后续状态/提示更新；`ensureAiReady` 权限等待返回后重新检查挂载状态；Popup 异步加载加序号防旧结果覆盖新结果。
 - **测试与基准补齐**：新增 storage 分片、roving、background、popup data、scan worker、scan store 单测；`smoke.test.ts` 每次重建 dist 并校验 `_locales`/popup 产物；bench 阈值收紧至当前中位数约 10 倍。
+- **顶栏布局修复**：`.topbar-right` 改 `flex:1 1 auto` 占满剩余宽度，主题 tab-strip 与工具组不收缩（`flex:0 0 auto`），`≤1023px` 隐藏上次扫描与扫描按钮文字；桌面顶栏恢复 65px、移动端两行约 101px，搜索框不再压住「开始扫描」、主题按钮不再折行；四语 × 320–1440 宽验证无顶栏重叠/主题折行/页面横向溢出。
 - **仓库清理**：删除 4 个未跟踪遗留旧文件（`index.html`、`scripts/dev.mjs`、`SafetyPage.tsx`、`vitest.bench.config.ts`）。
 - 版本号 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页；测试 36 文件 250 项通过。
 
