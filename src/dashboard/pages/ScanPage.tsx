@@ -1,6 +1,6 @@
 import { t, tn } from '../../core/i18n';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronRight, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Pencil, Play, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
 import { useUiStore } from '../store/ui';
@@ -16,7 +16,7 @@ import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
 import { BulkBar, type BulkAction } from '../components/BulkBar';
-import { BookmarkSearchButton } from '../components/BookmarkSearchButton';
+import { BookmarkSearchButton, openBookmarkSearch } from '../components/BookmarkSearchButton';
 import { BookmarkEditedBox } from '../components/BookmarkEditedBox';
 import { BatchProgress } from '../components/BatchProgress';
 import { EmptyState } from '../components/EmptyState';
@@ -259,6 +259,11 @@ export function ScanPage() {
   };
 
   const selectedBookmarks = (g: Group) => groupItems(g).filter((b) => selected.has(b.id));
+  const selectedProblemBookmarks = () => [
+    ...selectedBookmarks('dead'),
+    ...selectedBookmarks('redirected'),
+    ...selectedBookmarks('needs-review'),
+  ];
 
   const removeTargets = (targets: FlatBookmark[]) => {
     if (targets.length === 0) return;
@@ -267,7 +272,7 @@ export function ScanPage() {
       t('删除 {v0}？删除前会自动创建恢复点，删错了可到左侧「备份与恢复」点撤销。', { v0: names }),
       () => {
         void (async () => {
-          await snapshotBeforeChange('删除失效书签前');
+          await snapshotBeforeChange('删除书签前');
           const controller = new AbortController();
           setBatch({ label: t('正在删除书签'), done: 0, total: targets.length, controller });
           const res = await runBatch(targets, {
@@ -282,7 +287,7 @@ export function ScanPage() {
           });
           reportBatchFailures(res.failed, res.processed, pushToast);
           const opIds = res.results.filter((x): x is string => typeof x === 'string');
-          await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('删除失效书签 {v0} 条', { v0: res.processed }) });
+          await pushAudit({ at: Date.now(), action: 'delete', count: res.processed, summary: t('删除 {v0} 条书签', { v0: res.processed }) });
           setSelected(new Set());
           setBatch(null);
           await reload();
@@ -294,7 +299,7 @@ export function ScanPage() {
             );
           } else {
             pushToast(
-              t('已删除 {v0} 个书签', { v0: res.processed }),
+              t('已删除 {v0} 条', { v0: res.processed }),
               opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
               t('已自动创建恢复点，可在「备份与恢复」还原'),
             );
@@ -308,7 +313,7 @@ export function ScanPage() {
       },
     );
   };
-  const removeSelected = () => removeTargets(selectedBookmarks('dead'));
+  const removeSelected = () => removeTargets(selectedProblemBookmarks());
 
   /** 更新书签标题/网址；网址变了就清理旧 urlKey 的检查结果（否则同一 urlKey 会一直留在问题列表）。 */
   const applyUpdate = async (b: FlatBookmark, changes: { title?: string; url?: string }, verifiedOk: boolean) => {
@@ -414,22 +419,29 @@ export function ScanPage() {
       },
     );
   };
-  const updateSelected = () => updateTargets(selectedBookmarks('redirected'));
+  const updateSelected = () => updateTargets(selectedProblemBookmarks());
 
-  const markUsable = (b: FlatBookmark) => {
+  const markUsable = async (b: FlatBookmark, notify = true) => {
     const prevCheck = liveMeta[b.urlKey]?.check ?? null;
+    const nextCheck = { status: 'ok' as const, checkedAt: Date.now() };
+    const rec = {
+      id: newOpId(),
+      at: Date.now(),
+      action: 'meta' as const,
+      summary: t('标记为其实能用「{v0}」', { v0: b.title || b.url }),
+      affected: [{ before: { urlKey: b.urlKey, check: prevCheck }, after: { urlKey: b.urlKey, check: nextCheck } }],
+    };
+    await updateMetaEntry(b.urlKey, { check: nextCheck });
+    await pushOp(rec);
+    await pushAudit({ at: Date.now(), action: 'meta', count: 1, summary: t('标记为其实能用：{v0}', { v0: b.title || b.url }) });
+    if (notify) pushToast(t('已标记为能用，下次扫描不会再判失效'));
+  };
+
+  const markUsableTargets = (targets: FlatBookmark[]) => {
+    if (targets.length === 0) return;
     void (async () => {
-      const nextCheck = { status: 'ok' as const, checkedAt: Date.now() };
-      const rec = {
-        id: newOpId(),
-        at: Date.now(),
-        action: 'meta' as const,
-        summary: t('标记为其实能用「{v0}」', { v0: b.title || b.url }),
-        affected: [{ before: { urlKey: b.urlKey, check: prevCheck }, after: { urlKey: b.urlKey, check: nextCheck } }],
-      };
-      await updateMetaEntry(b.urlKey, { check: nextCheck });
-      await pushOp(rec);
-      await pushAudit({ at: Date.now(), action: 'meta', count: 1, summary: t('标记为其实能用：{v0}', { v0: b.title || b.url }) });
+      for (const b of targets) await markUsable(b, false);
+      setSelected(new Set());
       pushToast(t('已标记为能用，下次扫描不会再判失效'));
     })();
   };
@@ -492,10 +504,10 @@ export function ScanPage() {
       pushToast(rec.summary, { label: t('撤销'), run: () => void undo(rec.id) });
     })();
   };
-  const ignoreSelected = (g: Group) => ignoreTargets(selectedBookmarks(g));
+  const ignoreSelected = () => ignoreTargets(selectedProblemBookmarks());
 
-  const recheckSelected = async (g: Group) => {
-    const targets = selectedBookmarks(g);
+  const recheckSelected = async () => {
+    const targets = selectedProblemBookmarks();
     if (targets.length === 0) return;
     const perm = await requestScanPermissions();
     if (!perm.host) {
@@ -597,6 +609,8 @@ export function ScanPage() {
               >
                 {b.title || b.url}
               </a>
+              {!selected.has(b.id) && (
+                <>
               {g === 'redirected' && result?.finalUrl && (
                 <button
                   type="button"
@@ -635,6 +649,8 @@ export function ScanPage() {
                 <Pencil size={13} aria-hidden />
                 {t('编辑')}</button>
               <BookmarkSearchButton title={b.title} url={b.url} edited={edited} />
+                </>
+              )}
             </span>
             <span className="meta-sep mt-0.5 block truncate text-xs text-[var(--text-3)]">
               <span title={b.url}>{b.url}</span>
@@ -751,63 +767,89 @@ export function ScanPage() {
     );
   };
 
-  const activeGroups: Group[] = (['dead', 'redirected', 'needs-review'] as Group[]).filter(
-    (g) => selectedBookmarks(g).length > 0,
-  );
-  const selectedProblemCount = [...new Set([...selectedBookmarks('dead'), ...selectedBookmarks('redirected'), ...selectedBookmarks('needs-review')])].length;
-  const groupNames: Record<Group, string> = {
-    dead: t('打不开'),
-    redirected: t('网址已搬家'),
-    'needs-review': t('待确认'),
-  };
+  const selectedTargets = selectedProblemBookmarks();
+  const selectedProblemCount = selectedTargets.length;
+  const singleSelected = selectedProblemCount === 1 ? selectedTargets[0] : null;
+  const singleEntry = singleSelected ? liveMeta[singleSelected.urlKey] : undefined;
+  const singleEdited =
+    !!singleEntry?.editedAt && (!singleEntry.editedTitle || singleEntry.editedTitle === singleSelected?.title);
+  const singleConfirmed =
+    !!singleSelected &&
+    selectedBookmarks('needs-review').some((b) => b.id === singleSelected.id) &&
+    singleEntry?.check?.status === 'ok';
+  const hasUpdateTarget = selectedTargets.some((b) => !!liveMeta[b.urlKey]?.check?.finalUrl);
   const bulkActions: BulkAction[] = [];
-  for (const g of activeGroups) {
-    const sel = selectedBookmarks(g);
-    const prefix = activeGroups.length > 1 ? `${groupNames[g]} · ` : '';
-    for (const actionId of bulkActionsFor(g, sel.length)) {
-      if (actionId === 'delete') {
-        bulkActions.push({
-          id: `${g}-delete`,
-          label: `${prefix}${t('删除所选 {v0}', { v0: sel.length })}`,
-          icon: <Trash2 size={13} aria-hidden />,
-          danger: true,
-          onClick: removeSelected,
-          disabled: !!batch || scan.status === 'running',
-        });
-      } else if (actionId === 'recheck') {
-        bulkActions.push({
-          id: `${g}-recheck`,
-          label: `${prefix}${t('重新检测 {v0}', { v0: sel.length })}`,
-          onClick: () => void recheckSelected(g),
-          disabled: !!batch || scan.status === 'running',
-        });
-      } else if (actionId === 'ignore') {
-        bulkActions.push({
-          id: `${g}-ignore`,
-          label: `${prefix}${t('忽略 {v0}', { v0: sel.length })}`,
-          onClick: () => ignoreSelected(g),
-          disabled: !!batch || scan.status === 'running',
-        });
-      } else if (actionId === 'update') {
-        bulkActions.push({
-          id: `${g}-update`,
-          label: `${prefix}${t('更新所选 {v0}', { v0: sel.length })}`,
-          icon: <RefreshCw size={13} aria-hidden />,
-          onClick: updateSelected,
-          disabled: !!batch || scan.status === 'running',
-        });
-      } else if (actionId === 'edit') {
-        bulkActions.push({
-          id: `${g}-edit`,
-          label: `${prefix}${t('编辑 {v0}', { v0: sel.length })}`,
-          icon: <Pencil size={13} aria-hidden />,
-          disabled: activeGroups.length > 1 || sel.length !== 1 || !!batch,
-          onClick: () => {
-            const b = sel[0];
-            if (b) setEditing({ id: b.id, title: b.title, url: b.url });
-          },
-        });
-      }
+  for (const actionId of bulkActionsFor('dead', selectedProblemCount)) {
+    if (actionId === 'edit') {
+      bulkActions.push({
+        id: 'edit',
+        label: t('编辑 {v0}', { v0: selectedProblemCount }),
+        icon: <Pencil size={13} aria-hidden />,
+        disabled: !singleSelected || !!batch,
+        onClick: () => {
+          if (singleSelected) setEditing({ id: singleSelected.id, title: singleSelected.title, url: singleSelected.url });
+        },
+      });
+    } else if (actionId === 'search') {
+      bulkActions.push({
+        id: 'search',
+        label: singleEdited ? t('已编辑') : t('搜索'),
+        icon: singleEdited ? <Check size={13} aria-hidden /> : <Search size={13} aria-hidden />,
+        ok: singleEdited,
+        disabled: !singleSelected,
+        onClick: () => {
+          if (singleSelected) {
+            openBookmarkSearch(
+              settings.ui.searchEngine,
+              settings.ui.customSearchUrl,
+              singleSelected.title,
+              singleSelected.url,
+            );
+          }
+        },
+      });
+    } else if (actionId === 'ok') {
+      const cancel = singleConfirmed && singleSelected;
+      bulkActions.push({
+        id: 'ok',
+        label: cancel ? t('已标记能用（取消）') : t('其实能用'),
+        disabled: !!batch || scan.status === 'running',
+        onClick: () => {
+          if (cancel) unmarkUsable(singleSelected);
+          else markUsableTargets(selectedTargets);
+        },
+      });
+    } else if (actionId === 'update') {
+      bulkActions.push({
+        id: 'update',
+        label: t('更新所选 {v0}', { v0: selectedProblemCount }),
+        icon: <RefreshCw size={13} aria-hidden />,
+        disabled: !hasUpdateTarget || !!batch || scan.status === 'running',
+        onClick: updateSelected,
+      });
+    } else if (actionId === 'recheck') {
+      bulkActions.push({
+        id: 'recheck',
+        label: t('重新检测 {v0}', { v0: selectedProblemCount }),
+        disabled: !!batch || scan.status === 'running',
+        onClick: () => void recheckSelected(),
+      });
+    } else if (actionId === 'ignore') {
+      bulkActions.push({
+        id: 'ignore',
+        label: t('忽略 {v0}', { v0: selectedProblemCount }),
+        disabled: !!batch || scan.status === 'running',
+        onClick: ignoreSelected,
+      });
+    } else if (actionId === 'delete') {
+      bulkActions.push({
+        id: 'delete',
+        label: t('删除所选 {v0}', { v0: selectedProblemCount }),
+        icon: <Trash2 size={13} aria-hidden />,
+        danger: true,
+        disabled: !!batch || scan.status === 'running',
+        onClick: removeSelected,
+      });
     }
   }
 

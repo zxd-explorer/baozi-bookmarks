@@ -6,9 +6,10 @@ describe('bulkActionsFor', () => {
     expect(bulkActionsFor('dead', 0)).toEqual([]);
   });
 
-  it('maps each scan group to its actions', () => {
-    expect(bulkActionsFor('dead', 2)).toEqual(['delete', 'recheck', 'ignore', 'edit']);
-    expect(bulkActionsFor('redirected', 1)).toEqual(['update', 'ignore', 'edit']);
-    expect(bulkActionsFor('needs-review', 3)).toEqual(['recheck', 'ignore', 'edit']);
+  it('uses the same action set for every scan group', () => {
+    const expected = ['edit', 'search', 'ok', 'update', 'recheck', 'ignore', 'delete'];
+    expect(bulkActionsFor('dead', 2)).toEqual(expected);
+    expect(bulkActionsFor('redirected', 1)).toEqual(expected);
+    expect(bulkActionsFor('needs-review', 3)).toEqual(expected);
   });
 });

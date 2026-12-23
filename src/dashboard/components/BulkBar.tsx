@@ -7,6 +7,7 @@ export interface BulkAction {
   icon?: ReactNode;
   onClick: () => void;
   danger?: boolean;
+  ok?: boolean;
   disabled?: boolean;
 }
 
@@ -62,7 +63,7 @@ export function BulkBar({
           <button
             key={a.id ?? `${a.label}-${i}`}
             type="button"
-            className={`btn btn-sm ${a.danger ? 'btn-danger' : ''}`}
+            className={`btn btn-sm ${a.danger ? 'btn-danger' : ''} ${a.ok ? 'btn-ok' : ''}`}
             disabled={a.disabled}
             onClick={a.onClick}
           >
