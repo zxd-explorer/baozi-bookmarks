@@ -62,6 +62,16 @@ describe('t / tn', () => {
   it('supports singular/plural dictionary entries in tn', () => {
     setLang('en');
     expect(tn(1, '还有 {v0} 项待处理')).toContain('1');
+    expect(tn(1, '{v0} 条')).toBe('1 item');
+    expect(tn(2, '{v0} 条')).toBe('2 items');
+    expect(tn(1, '已跳过 {v0} 个域名')).toBe('Skipped 1 host');
+    expect(tn(3, '已跳过 {v0} 个域名')).toBe('Skipped 3 hosts');
+    setLang('es');
+    expect(tn(1, '{v0} 条')).toBe('1 elemento');
+    expect(tn(4, '{v0} 条')).toBe('4 elementos');
+    expect(tn(1, '删除 {v0} 条书签？删除前会自动创建恢复点。')).toContain('1 marcador');
+    setLang('ja');
+    expect(tn(1, '{v0} 条')).not.toContain('|');
     setLang('zh');
     expect(tn(2, '还有 {v0} 项待处理')).toBe('还有 2 项待处理');
   });
@@ -80,12 +90,43 @@ describe('dictionaries', () => {
     const bad: string[] = [];
     for (const [lang, dict] of Object.entries(dicts)) {
       for (const [key, value] of Object.entries(dict)) {
-        const k = (key.match(/\{v\d+\}/g) ?? []).sort().join(',');
-        const v = (value.match(/\{v\d+\}/g) ?? []).sort().join(',');
-        if (k !== v || !value.trim()) bad.push(`${lang}: ${key} => ${value}`);
+        const keyVars = [...new Set(key.match(/\{v\d+\}/g) ?? [])].sort().join(',');
+        const forms = value.split('|');
+        for (const form of forms) {
+          const formVars = [...new Set(form.match(/\{v\d+\}/g) ?? [])].sort().join(',');
+          if (keyVars !== formVars || !form.trim()) bad.push(`${lang}: ${key} => ${value}`);
+        }
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('count templates provide singular and plural forms in en/es', () => {
+    const pluralKeys = [
+      '{v0} 条',
+      '{v0} 条失效链接',
+      '{v0} 条重复书签',
+      '{v0} 条未归类书签',
+      '{v0} 条可优化网址',
+      '{v0} 个待整理文件夹',
+      '共 {v0} 条书签',
+      '扫描完成，共检查 {v0} 个链接',
+      '已删除 {v0} 条',
+      '已清理 {v0} 条重复书签',
+      '已收起 {v0} 条书签',
+      '已移动 {v0} 条',
+      '删除 {v0} 条书签？删除前会自动创建恢复点。',
+      '本地整理，还有 {v0} 项待处理。',
+      '已跳过 {v0} 个域名',
+      '空文件夹 {v0} 个',
+    ];
+    for (const [lang, dict] of Object.entries({ en: EN, es: ES })) {
+      for (const key of pluralKeys) {
+        const forms = (dict[key] ?? '').split('|');
+        expect(forms, `${lang}: ${key}`).toHaveLength(2);
+        expect(forms.every((form) => form.trim().length > 0), `${lang}: ${key}`).toBe(true);
+      }
+    }
   });
 
   it('covers every ai preset display name', () => {

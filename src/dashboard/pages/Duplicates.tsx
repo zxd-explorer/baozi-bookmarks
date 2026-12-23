@@ -1,4 +1,4 @@
-import { localeTag, t } from '../../core/i18n';
+import { localeTag, t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, Pencil, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -12,6 +12,7 @@ import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { BatchProgress } from '../components/BatchProgress';
+import { TabStrip } from '../components/TabStrip';
 import { reportBatchFailures, runBatch } from '../lib/batch';
 import { parseHttpUrl } from '../../core/url';
 import type { FlatBookmark } from '../../core/types';
@@ -239,7 +240,7 @@ export function Duplicates() {
               t('已自动创建恢复点，可在「备份与恢复」还原'),
             );
           } else {
-            pushToast(t('已清理 {v0} 条重复书签', { v0: res.processed }), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+            pushToast(tn(res.processed, '已清理 {v0} 条重复书签'), { label: t('撤销'), run: () => void undoAll(undoIds) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
           }
         })();
       },
@@ -258,7 +259,7 @@ export function Duplicates() {
   return (
     <div className="page">
       <PageHeader title={t('重复书签')} subtitle={t('同一个网址只留一条')}>
-        <div className="tab-strip" role="tablist" aria-label={t('保留规则')}>
+        <TabStrip label={t('保留规则')}>
           {(
             [
               { id: 'visits' as const, label: t('保留访问最多') },
@@ -270,7 +271,7 @@ export function Duplicates() {
               {r.label}
             </button>
           ))}
-        </div>
+        </TabStrip>
         {groups.length > 0 && (
           <button type="button" className="btn btn-sm btn-danger" onClick={cleanAll}>
             <Trash2 size={13} aria-hidden />

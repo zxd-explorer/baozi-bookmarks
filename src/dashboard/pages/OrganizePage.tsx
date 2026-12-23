@@ -1,9 +1,10 @@
-import { t } from '../../core/i18n';
-import { useMemo, useRef, useState } from 'react';
+import { t, tn } from '../../core/i18n';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore, type OrganizeTurn } from '../store/ui';
 import { REASONING_EFFORTS, callChat, type ReasoningEffort } from '../../core/ai/providers';
+import { TabStrip } from '../components/TabStrip';
 import {
   allFolderPaths,
   buildAssignPrompt,
@@ -105,6 +106,15 @@ export function OrganizePage() {
   const aiReady = isAiReady(settings);
   const aiRoot = t('AI 整理');
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const folders = useMemo(() => index.folders.filter((f) => f.depth <= 1), [index]);
   const scopeBookmarks = useMemo(
@@ -209,6 +219,7 @@ export function OrganizePage() {
         const content = await callChat(settings.ai, prompt, controller.signal, (chunk) =>
           appendTurnRef.current(turn, chunk),
         );
+        if (!mountedRef.current) return;
         const allowed = new Set(scopeBookmarks.map((b) => b.id));
         const nodes = parseTaxonomy(content, allowed, depth);
         if (nodes.length === 0) {
@@ -233,6 +244,7 @@ export function OrganizePage() {
         const taxContent = await callChat(settings.ai, taxPrompt, controller.signal, (chunk) =>
           appendTurnRef.current(taxTurn, chunk),
         );
+        if (!mountedRef.current) return;
         const nodes = parseTaxonomy(taxContent, new Set(), depth);
         if (nodes.length === 0) {
           patchTurn(taxTurn, { reply: taxContent, summary: t('没有解析出可用分类树') });
@@ -245,7 +257,7 @@ export function OrganizePage() {
         const allowed = new Set(scopeBookmarks.map((b) => b.id));
         const assignments: Record<string, string> = {};
         for (let i = 0; i < scopeBookmarks.length; i += ORGANIZE_BATCH_SIZE) {
-          if (controller.signal.aborted) break;
+          if (!mountedRef.current || controller.signal.aborted) break;
           const batch = scopeBookmarks.slice(i, i + ORGANIZE_BATCH_SIZE);
           setProgress(t('分配中 {v0}/{v1}', { v0: Math.min(scopeBookmarks.length, i + ORGANIZE_BATCH_SIZE), v1: scopeBookmarks.length }));
           const assignPrompt = buildAssignPrompt(batch, paths, settings.ai.privacy);
@@ -253,20 +265,23 @@ export function OrganizePage() {
           const content = await callChat(settings.ai, assignPrompt, controller.signal, (chunk) =>
             appendTurnRef.current(assignTurn, chunk),
           );
+          if (!mountedRef.current) return;
           const part = parseAssignments(content, allowed, new Set(paths));
           Object.assign(assignments, part);
           patchTurn(assignTurn, { reply: content, summary: t('本批分配 {v0} 条', { v0: Object.keys(part).length }) });
         }
         if (controller.signal.aborted) {
-          pushToast(t('已取消'));
+          if (mountedRef.current) pushToast(t('已取消'));
           return;
         }
+        if (!mountedRef.current) return;
         const plan = planFromAssignments(nodes, assignments);
         const filled = fillUnassigned(plan, scopeBookmarks);
         setRows(filled);
         setProgress(null);
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       const e = err as { name?: string; message?: string };
       const message = e.message ?? String(err);
       if (e.name === 'AbortError') {
@@ -276,9 +291,11 @@ export function OrganizePage() {
         pushToast(t('生成分类失败：{v0}', { v0: message }));
       }
     } finally {
-      abortRef.current = null;
-      setBusy(false);
-      setProgress(null);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (mountedRef.current) {
+        setBusy(false);
+        setProgress(null);
+      }
     }
   };
 
@@ -294,12 +311,14 @@ export function OrganizePage() {
       const content = await callChat(settings.ai, prompt, controller.signal, (chunk) =>
         appendTurnRef.current(turn, chunk),
       );
+      if (!mountedRef.current) return;
       const nodes = parseTaxonomy(content, new Set(), generatedDepth);
       if (nodes.length === 0) {
         patchTurn(turn, { reply: content, summary: t('没有解析出可用方案') });
         pushToast(t('AI 没有返回可用方案，换个说法试试'));
         return;
       }
+      if (!mountedRef.current) return;
       const remapped = remapRowsToTaxonomy(rows, nodes);
       const next = fillUnassigned(remapped, scopeBookmarks);
       const counts = countRows(next);
@@ -309,6 +328,7 @@ export function OrganizePage() {
       setRefineText('');
       pushToast(t('方案已更新'));
     } catch (err) {
+      if (!mountedRef.current) return;
       const e = err as { name?: string; message?: string };
       if (e.name === 'AbortError') {
         patchTurn(turn, { error: t('已取消') });
@@ -319,8 +339,8 @@ export function OrganizePage() {
         pushToast(t('调整失败：{v0}', { v0: message }));
       }
     } finally {
-      abortRef.current = null;
-      setBusy(false);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -503,7 +523,7 @@ export function OrganizePage() {
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-[var(--text-3)]">{t('分类层级')}</span>
-          <div className="tab-strip" role="tablist" aria-label={t('分类层级')}>
+          <TabStrip label={t('分类层级')}>
             {([1, 2, 3] as const).map((d) => (
               <button
                 key={d}
@@ -517,11 +537,11 @@ export function OrganizePage() {
                 {d === 1 ? t('一级') : d === 2 ? t('二级') : t('三级')}
               </button>
             ))}
-          </div>
+          </TabStrip>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-[var(--text-3)]">{t('思考强度')}</span>
-          <div className="tab-strip" role="tablist" aria-label={t('思考强度')}>
+          <TabStrip label={t('思考强度')}>
             {REASONING_EFFORTS.map((e) => (
               <button
                 key={e}
@@ -539,7 +559,7 @@ export function OrganizePage() {
                 {e === 'low' ? t('低') : e === 'medium' ? t('中') : t('高')}
               </button>
             ))}
-          </div>
+          </TabStrip>
         </div>
         <span className="text-xs text-[var(--text-3)]" title={t('按字符粗估（中文 1 字≈1 token，英文 4 字符≈1 token）')}>
           {t('指令约 {v0} + 书签 {v1} 条约 {v2} = 共 {v3} tokens', {
@@ -801,7 +821,7 @@ export function OrganizePage() {
                       <span className="text-[var(--text-3)]">{t('将放入')}{' '}</span>
                       <span className="font-medium text-[var(--text)]">{activePath ? t('AI 整理/{v0}', { v0: activePath }) : t('选择左侧分类查看书签')}</span>
                     </span>
-                    <span className="shrink-0 tabular-nums text-[var(--text-3)]">{t('{v0} 条', { v0: selectedBookmarks.length })}</span>
+                    <span className="shrink-0 tabular-nums text-[var(--text-3)]">{tn(selectedBookmarks.length, '{v0} 条')}</span>
                   </div>
                   <div className="max-h-[360px] space-y-0.5 overflow-auto">
                     {selectedBookmarks.map((b) => (
@@ -855,14 +875,14 @@ export function OrganizePage() {
                 <span className="text-[var(--text-3)]">
                   {t('共 {v0} 个分类，{v1} 条书签', { v0: rowStats.folders, v1: rowStats.bookmarks })}</span>
                 <span className="text-[var(--text-3)]">{t('AI 整理目录')}</span>
-                <div className="tab-strip" role="tablist" aria-label={t('AI 整理目录策略')}>
+                <TabStrip label={t('AI 整理目录策略')}>
                   <button type="button" role="tab" aria-selected={aiRootAction === 'new'} onClick={() => setAiRootAction('new')}>
                     {t('新建「{v0}」（如已存在则建「{v0} 2」）', { v0: aiRoot })}
                   </button>
                   <button type="button" role="tab" aria-selected={aiRootAction === 'merge'} onClick={() => setAiRootAction('merge')}>
                     {t('合并到已有「{v0}」', { v0: aiRoot })}
                   </button>
-                </div>
+                </TabStrip>
               </div>
             </div>
           </Section>

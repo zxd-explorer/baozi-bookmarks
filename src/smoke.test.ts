@@ -1,7 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-ignore vitest runs in Node; app tsconfig has no Node types
 import fs from 'node:fs';
+// @ts-ignore Node typings are not part of app tsconfig
+import { execSync } from 'node:child_process';
 import manifest from '../public/manifest.json';
+
+const MESSAGE_RE = /__MSG_(\w+)__/g;
+
+function messageKeys(value: unknown): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown) => {
+    if (typeof v === 'string') out.push(...Array.from(v.matchAll(MESSAGE_RE), (m) => m[1]));
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(value);
+  return out;
+}
+
+function readLocales(dir: string): Record<string, Record<string, { message: string }>> {
+  const out: Record<string, Record<string, { message: string }>> = {};
+  for (const locale of ['zh_CN', 'en', 'es', 'ja']) {
+    out[locale] = JSON.parse(fs.readFileSync(`${dir}/${locale}/messages.json`, 'utf8'));
+  }
+  return out;
+}
 
 describe('manifest', () => {
   it('has core permissions and no store key', () => {
@@ -19,17 +41,39 @@ describe('manifest', () => {
     expect(manifest.optional_permissions).toEqual(expect.arrayContaining(['history', 'webRequest']));
     expect(manifest.optional_host_permissions).toEqual(['<all_urls>']);
   });
+
+  it('localizes manifest strings with _locales covering every locale', () => {
+    expect(manifest.default_locale).toBe('zh_CN');
+    const locales = readLocales('public/_locales');
+    const used = new Set(messageKeys(manifest));
+    expect(used.size).toBeGreaterThan(0);
+    for (const loc of ['zh_CN', 'en', 'es', 'ja']) {
+      const messages = locales[loc];
+      for (const key of used) expect(messages[key]?.message, `${loc}.${key}`).toBeTruthy();
+      expect(Object.keys(messages).sort()).toEqual([...used].sort());
+    }
+  });
 });
 
 describe('build output', () => {
-  it('contains required extension entries and popup chunk when dist exists', () => {
-    if (!fs.existsSync('dist')) return;
-    for (const f of ['manifest.json', 'background.js', 'dashboard.html', 'popup.html', 'assets']) {
+  beforeAll(() => {
+    // 总是重建产物，保证断言针对当前源码而不是陈旧/缺失的 dist
+    execSync('npm run build', { stdio: 'ignore', timeout: 120_000 });
+  }, 120_000);
+
+  it('contains required extension entries and popup chunk', () => {
+    for (const f of ['manifest.json', 'background.js', 'dashboard.html', 'popup.html', 'assets', '_locales']) {
       expect(fs.existsSync(`dist/${f}`), `dist/${f}`).toBe(true);
     }
     const files = fs.readdirSync('dist') as string[];
     expect(files.some((f) => /^popup-.*\.js$/.test(f))).toBe(true);
-    const distManifest = JSON.parse(fs.readFileSync('dist/manifest.json', 'utf8')) as { permissions?: string[] };
+    const distManifest = JSON.parse(fs.readFileSync('dist/manifest.json', 'utf8')) as {
+      permissions?: string[];
+      default_locale?: string;
+    };
     expect(distManifest.permissions).toContain('contextMenus');
+    expect(distManifest.default_locale).toBe('zh_CN');
+    const distLocales = readLocales('dist/_locales');
+    expect(Object.keys(distLocales)).toEqual(['zh_CN', 'en', 'es', 'ja']);
   });
 });

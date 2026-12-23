@@ -16,6 +16,7 @@ import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { AiNotice } from '../components/AiNotice';
+import { TabStrip } from '../components/TabStrip';
 import { EmptyState } from '../components/EmptyState';
 
 type MatchType = 'domain' | 'keyword' | 'urlContains';
@@ -347,13 +348,13 @@ export function RulesPage() {
             <div className="space-y-4">
               <div>
                 <span className="mb-1.5 block text-xs text-[var(--text-3)]">{t('匹配方式')}</span>
-                <div className="tab-strip" role="tablist" aria-label={t('匹配方式')}>
+                <TabStrip label={t('匹配方式')}>
                   {(['domain', 'keyword', 'urlContains'] as MatchType[]).map((m) => (
                     <button key={m} type="button" role="tab" aria-selected={matchType === m} onClick={() => setMatchType(m)}>
                       {matchLabel(m)}
                     </button>
                   ))}
-                </div>
+                </TabStrip>
               </div>
               <label className="block">
                 <span className="mb-1.5 block text-xs text-[var(--text-3)]">

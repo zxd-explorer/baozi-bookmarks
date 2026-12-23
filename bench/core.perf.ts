@@ -170,14 +170,14 @@ describe('core performance benchmark', () => {
       console.log([row.n, ...metrics.map((m) => row[m].toFixed(2))].join('\t'));
     }
 
-    // generous regression guards (catastrophic-regression tripwires)
+    // regression guards calibrated to ~10x the current median on this dev machine
     const at10k = rows.find((r) => r.n === 10000)!;
     const at50k = rows.find((r) => r.n === 50000)!;
-    expect(at10k.flattenTree).toBeLessThan(1000);
-    expect(at10k.computeTaskCounts).toBeLessThan(2000);
-    expect(at10k.searchText).toBeLessThan(2000);
-    expect(at10k.planUrlCleanup).toBeLessThan(2000);
-    expect(at50k.flattenTree).toBeLessThan(5000);
-    expect(at50k.buildReport).toBeLessThan(10000);
+    expect(at10k.flattenTree).toBeLessThan(300);
+    expect(at10k.computeTaskCounts).toBeLessThan(100);
+    expect(at10k.searchText).toBeLessThan(100);
+    expect(at10k.planUrlCleanup).toBeLessThan(300);
+    expect(at50k.flattenTree).toBeLessThan(1200);
+    expect(at50k.buildReport).toBeLessThan(300);
   });
 });

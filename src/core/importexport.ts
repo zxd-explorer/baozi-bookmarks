@@ -59,9 +59,10 @@ ${body}
 
 function parseAttrs(tag: string): Record<string, string> {
   const attrs: Record<string, string> = {};
-  const re = /([A-Za-z-]+)="([^"]*)"/g;
+  // 支持双引号/单引号/无引号属性，以及属性间多余空白
+  const re = /([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(tag))) attrs[m[1].toLowerCase()] = m[2];
+  while ((m = re.exec(tag))) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? '';
   return attrs;
 }
 
@@ -77,28 +78,32 @@ function decodeEntities(s: string): string {
 export function parseBookmarksHtml(html: string): ParsedNode[] {
   const roots: ParsedNode[] = [];
   const stack: ParsedNode[] = [];
-  for (const rawLine of html.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (/^<DL><p>/i.test(line)) continue;
-    if (/^<\/DL>/i.test(line)) {
+  // 按标签逐个扫描而不是按行：支持单行多个 <DT>/<A>、跨行标签和单引号属性
+  const tokenRe =
+    /<DL\b[^>]*>|<\/DL\s*>|<H3\b[^>]*>([\s\S]*?)<\/H3\s*>|<A\b((?:"[^"]*"|'[^']*'|[^>])*)>([\s\S]*?)<\/A\s*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(html))) {
+    const token = match[0];
+    if (/^<\/DL/i.test(token)) {
       stack.pop();
       continue;
     }
-    const h3 = line.match(/<H3[^>]*>([\s\S]*?)<\/H3>/i);
-    if (h3) {
-      const node: ParsedNode = { title: decodeEntities(h3[1].trim()), children: [] };
+    if (/^<DL\b/i.test(token)) continue;
+    if (match[1] !== undefined) {
+      const node: ParsedNode = { title: decodeEntities(match[1].trim()), children: [] };
       const parent = stack[stack.length - 1];
       if (parent) parent.children!.push(node);
       else roots.push(node);
       stack.push(node);
       continue;
     }
-    const a = line.match(/<A\s([^>]*)>([\s\S]*?)<\/A>/i);
-    if (a) {
-      const attrs = parseAttrs(a[1]);
+    if (match[2] !== undefined) {
+      const attrs = parseAttrs(match[2]);
       if (!attrs.href) continue;
-      const node: ParsedNode = { title: decodeEntities(a[2].trim()), url: decodeEntities(attrs.href) };
+      const node: ParsedNode = {
+        title: decodeEntities(match[3].trim()),
+        url: decodeEntities(attrs.href),
+      };
       const parent = stack[stack.length - 1];
       if (parent) parent.children!.push(node);
       else roots.push(node);

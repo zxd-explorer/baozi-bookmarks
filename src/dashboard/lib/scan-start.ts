@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
 import { useUiStore } from '../store/ui';
@@ -31,7 +31,7 @@ export async function startFullScan(): Promise<boolean> {
     pushToast(t('没有可以扫描的书签'));
     return false;
   }
-  if (skippedHosts > 0) pushToast(t('已跳过 {v0} 个域名', { v0: skippedHosts }));
+  if (skippedHosts > 0) pushToast(tn(skippedHosts, '已跳过 {v0} 个域名'));
   const before: Record<string, CheckStatus | undefined> = {};
   for (const b of items) before[b.id] = meta[b.urlKey]?.check?.status;
   useUiStore.getState().setRoute('scan');

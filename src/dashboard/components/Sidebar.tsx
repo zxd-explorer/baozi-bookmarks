@@ -1,4 +1,4 @@
-import { localeTag, t } from '../../core/i18n';
+import { localeTag, t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
@@ -148,13 +148,13 @@ export function Sidebar() {
 
   const folderPending = counts.emptyFolders + counts.singleFolders;
   const badges: Partial<Record<Route, Badge>> = {
-    scan: counts.broken > 0 ? { count: counts.broken, tone: 'danger', title: t('{v0} 条失效链接', { v0: counts.broken }) } : null,
+    scan: counts.broken > 0 ? { count: counts.broken, tone: 'danger', title: tn(counts.broken, '{v0} 条失效链接') } : null,
     duplicates:
-      counts.duplicates > 0 ? { count: counts.duplicates, tone: 'muted', title: t('{v0} 条重复书签', { v0: counts.duplicates }) } : null,
-    folders: folderPending > 0 ? { count: folderPending, tone: 'muted', title: t('{v0} 个待整理文件夹', { v0: folderPending }) } : null,
-    tags: counts.unclassified > 0 ? { count: counts.unclassified, tone: 'muted', title: t('{v0} 条未归类书签', { v0: counts.unclassified }) } : null,
-    'url-clean': urlCleanCount > 0 ? { count: urlCleanCount, tone: 'muted', title: t('{v0} 条可优化网址', { v0: urlCleanCount }) } : null,
-    bookmarks: { count: index.bookmarks.length, tone: 'muted', title: t('共 {v0} 条书签', { v0: index.bookmarks.length }) },
+      counts.duplicates > 0 ? { count: counts.duplicates, tone: 'muted', title: tn(counts.duplicates, '{v0} 条重复书签') } : null,
+    folders: folderPending > 0 ? { count: folderPending, tone: 'muted', title: tn(folderPending, '{v0} 个待整理文件夹') } : null,
+    tags: counts.unclassified > 0 ? { count: counts.unclassified, tone: 'muted', title: tn(counts.unclassified, '{v0} 条未归类书签') } : null,
+    'url-clean': urlCleanCount > 0 ? { count: urlCleanCount, tone: 'muted', title: tn(urlCleanCount, '{v0} 条可优化网址') } : null,
+    bookmarks: { count: index.bookmarks.length, tone: 'muted', title: tn(index.bookmarks.length, '共 {v0} 条书签') },
   };
 
   return (

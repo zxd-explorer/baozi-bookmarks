@@ -19,21 +19,21 @@ src/
     tags.ts / rules.ts / smart-folders.ts / timeline.ts / habits.ts / dormant.ts
     importexport.ts / changes.ts / snapshots.ts / report.ts / undo.ts / audit.ts
     next-step.ts / scan-diff.ts / url-replace.ts / bookmark-query.ts / hash.ts / recent.ts
-    bulk-actions.ts / scan-select.ts / scan-eta.ts / run-summary.ts
+    bulk-actions.ts / scan-select.ts / scan-eta.ts / run-summary.ts / roving.ts
     scanner/classify.ts / ai/providers.ts
   worker/scan.worker.ts
-  popup/                main.tsx / Popup.tsx（轻量弹窗，不加载 app store）
+  popup/                main.tsx / Popup.tsx / data.ts（轻量弹窗，不加载 app store）
   dashboard/
     main.tsx / App.tsx
     store/            app.ts（主状态）/ scan.ts（扫描 Worker）/ ui.ts（路由/弹窗/toast/整理草稿）
     lib/              chrome-bookmarks / ops / permissions / history / snapshot-ops / autoSnapshot / download / theme / redirect-chain / scan-start / undo-many / batch
-    components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / BatchProgress / BulkBar / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice
+    components/       Sidebar / ThreeState / Toast / ConfirmDialog / Dialog / CommandPalette / Onboarding / PageHeader / Guide / Progress / BatchProgress / BulkBar / EmptyState / Favicon / BaoziLogo / BarChart / AiNotice / TabStrip
     pages/            18 个页面（总览、书签导航、全部书签、智能整理、链接检查、重复、文件夹、标签、网址优化、分布、时间线、规则、智能文件夹、备份与恢复、离线分享、AI 助手、设置、使用指南）
   dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建
   index.css            全站样式与响应式
 bench/core.perf.ts     核心性能基准（npm run bench）
 scripts/               图标生成、Firefox 构建、dev 启动
-public/                manifest.json、icons/
+public/                manifest.json（_locales 四语本地化）、icons/
 docs/                  handoff.md / architecture.md / contracts.md / store/（上架素材）
 ```
 
@@ -57,9 +57,10 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 - **重定向链与权限**：`webRequest` 加入 `optional_permissions`（`history` 同级，用时申请）；仅旁路观察扫描 URL 的 `onBeforeRequest/onBeforeRedirect`，不读 body/Cookie，拒绝不影响扫描；结果写入 `CheckResult.redirectChain`（`core/redirects.ts` 规范化）。
 - **AI 上下文包**：`core/ai-context.ts` 生成去重、去跟踪参数且过滤 ignored/内网/含凭据的 Markdown/JSON 文本，纯本地导出，不新增权限与依赖。
 - **恢复点校准**：`lib/snapshot-ops.ts` 恢复时按 `id` 对当前书签树做增量校准（删除快照外节点、移动/更新仍存在节点、创建缺失节点），复用现存 Chrome 节点以保留 `id` 与 `dateAdded`；被删除后重建的节点由 Chrome 分配新 id/当前时间。
-- **存储事务与实时同步**：`core/storage.ts` 按 key 串行写队列防止并发乱序覆盖；`store/app.ts` 暴露 `updateMeta/updateSettings` 原子更新，`App` 监听 `storage.onChanged`（local+sync）同步全 key；同步数据加载后落本地、关闭同步时回写当前数据；`setStored/setSynced` 返回成功状态并在设置页显示同步配额失败；启动加载失败保持 `loaded=false`，`reload` 重试完整加载。
+- **存储事务与实时同步**：`core/storage.ts` 按 key 串行写队列防止并发乱序覆盖；同步值超单键 8KB 时按 generation 分片（原键存标记），`getSynced` 透明拼装；写入失败回滚新分片且不覆盖旧值；`store/app.ts` 暴露 `updateMeta/updateSettings` 原子更新，`App` 监听 `storage.onChanged`（local+sync）同步全 key；同步事件经 `getSynced` 读完整值（含分片），同步数据加载后落本地、关闭同步时回写当前数据；`setStored/setSynced` 返回成功状态并在设置页显示同步配额失败；启动加载失败保持 `loaded=false`，`reload` 重试完整加载。
 - **安全边界**：`isIntranet` 覆盖链路本地/云元数据/CGNAT/IPv6/尾点与 localhost 子域；AI 永不发送内网或含凭据 URL，自定义接口强制 HTTPS（本地回环例外）；扫描 Worker 逐跳手动重定向并复检内网/凭据；分享码有长度/解压字节/字段上限；JSON/HTML 导入白名单与逐项失败记录；恢复点 check 取新、根目录按 id 匹配；undo 回填新 id。
 - **URL 状态与批量任务**：全部书签筛选用 `core/bookmark-query.ts` 编解码到 hash 查询参数（`replaceState` 不跳路由）；批处理统一 `lib/batch.ts:runBatch`（并发/100ms 节流/AbortSignal，取消保留已处理结果），`BatchProgress` 展示进度与取消。
 - **弹窗/仪表盘恢复点同步**：弹窗直接写 `baozi.snapshots`；仪表盘通过 `chrome.storage.onChanged` 监听 local snapshots 变更并刷新内存，避免后续操作以旧列表覆盖新恢复点；快照 summary 仍存中文源 key（如「弹窗手动创建」「每日自动恢复点」）。
 - **上下文菜单与弹窗**：manifest 必需权限仅新增 `contextMenus`，`action.default_popup: popup.html`；background 注册网页/链接菜单（Chromium 无书签管理器上下文类型），用 `storage.session` 记 dashboard tabId 聚焦已有标签或新建；popup 独立入口、最小依赖，不加载整个 app store，读取设置/meta 时遵守 sync 优先分支。
 - **文档收敛**：只保留 `docs/handoff.md`、`docs/architecture.md`、`docs/contracts.md` 和 `docs/store/`；不新增零散文档，行为变更同步 `contracts.md` 与 `handoff.md`。
+- **交付 backlog 收口（0.12.0）**：同步大值分片；tab-strip 统一 `TabStrip` + `core/roving.ts`；`webRequest` 仅 `main_frame` + 注册回滚 + 60s 过期清理；HTML 导入改标签扫描支持单行多 DT/单引号属性；Launcher 书签与全部书签文件夹树增加触屏移动按钮；`tn()` 覆盖 16 个计数模板（英西词典 `单数|复数`）；manifest 接 `_locales` 四语；AI/Organize/Tags 卸载 abort 忽略结果；background/popup data/worker/scan store/storage/roving 补单测，`smoke.test.ts` 每次构建并校验产物/本地化；bench 阈值收紧。

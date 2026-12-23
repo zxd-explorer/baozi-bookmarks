@@ -43,23 +43,134 @@ function hasChromeSync(): boolean {
   return typeof globalThis.chrome !== 'undefined' && !!globalThis.chrome.storage?.sync;
 }
 
+const SYNC_ITEM_LIMIT = 8000;
+const CHUNK_COUNT = '__baoziSyncChunks';
+const CHUNK_GEN = '__baoziSyncGen';
+
+interface SyncChunkMarker {
+  [CHUNK_COUNT]: number;
+  [CHUNK_GEN]: string;
+}
+
+/** 同步值超出单键配额时改存分片，原键写标记对象；调用方无感。 */
+export function isSyncChunkMarker(value: unknown): value is SyncChunkMarker {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const marker = value as Record<string, unknown>;
+  return (
+    Object.keys(marker).length === 2 &&
+    typeof marker[CHUNK_COUNT] === 'number' &&
+    Number.isInteger(marker[CHUNK_COUNT]) &&
+    (marker[CHUNK_COUNT] as number) > 0 &&
+    typeof marker[CHUNK_GEN] === 'string' &&
+    (marker[CHUNK_GEN] as string).length > 0
+  );
+}
+
+function utf8Bytes(s: string): number {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s).length;
+  return unescape(encodeURIComponent(s)).length;
+}
+
+function chunkKey(key: string, gen: string, index: number): string {
+  return `${key}.chunk.${gen}.${index}`;
+}
+
+/** JSON 字符串里单个码点的 UTF-8 字节数（含转义）。 */
+function jsonCharBytes(cp: number): number {
+  if (cp === 0x22 || cp === 0x5c || cp === 0x08 || cp === 0x0c || cp === 0x0a || cp === 0x0d || cp === 0x09) return 2;
+  if (cp < 0x20) return 6;
+  if (cp <= 0x7f) return 1;
+  if (cp <= 0x7ff) return 2;
+  if (cp <= 0xffff) return 3;
+  return 4;
+}
+
+/** 把 JSON 文本切成每条 sync 写入都不超过单键上限的字符串分片。 */
+function splitSyncPayload(key: string, payload: string, gen: string): string[] {
+  const chunks: string[] = [];
+  let current = '';
+  let currentBytes = 0;
+  let limit = SYNC_ITEM_LIMIT - utf8Bytes(JSON.stringify({ [chunkKey(key, gen, 0)]: '' }));
+  for (const ch of payload) {
+    const bytes = jsonCharBytes(ch.codePointAt(0)!);
+    if (currentBytes + bytes > limit) {
+      chunks.push(current);
+      current = '';
+      currentBytes = 0;
+      limit = SYNC_ITEM_LIMIT - utf8Bytes(JSON.stringify({ [chunkKey(key, gen, chunks.length)]: '' }));
+    }
+    current += ch;
+    currentBytes += bytes;
+  }
+  if (current.length > 0 || chunks.length === 0) chunks.push(current);
+  return chunks;
+}
+
+async function removeSyncChunks(key: string, marker: SyncChunkMarker): Promise<void> {
+  try {
+    const keys = Array.from({ length: marker[CHUNK_COUNT] }, (_, i) => chunkKey(key, marker[CHUNK_GEN], i));
+    if (keys.length > 0) await chrome.storage.sync.remove(keys);
+  } catch {
+    // 清理旧分片失败不覆盖写入结果，残留键仍在 baozi. 命名空间内
+  }
+}
+
 export async function getSynced<T>(key: string, fallback: T): Promise<T> {
   try {
     if (!hasChromeSync()) return fallback;
     const res = await chrome.storage.sync.get(key);
     const value = res?.[key];
-    return value === undefined ? fallback : (value as T);
+    if (value === undefined) return fallback;
+    if (!isSyncChunkMarker(value)) return value as T;
+    const keys = Array.from({ length: value[CHUNK_COUNT] }, (_, i) => chunkKey(key, value[CHUNK_GEN], i));
+    const parts = await chrome.storage.sync.get(keys);
+    let joined = '';
+    for (const k of keys) {
+      const part = parts?.[k];
+      if (typeof part !== 'string') return fallback;
+      joined += part;
+    }
+    return JSON.parse(joined) as T;
   } catch {
     return fallback;
   }
 }
 
-/** 写入同步存储；返回 false 表示配额/离线/权限等失败（调用方应给出反馈）。 */
+/** 写入同步存储；单键超 8KB 自动分片；返回 false 表示配额/离线/权限等失败（调用方应给出反馈）。 */
 export async function setSynced<T>(key: string, value: T): Promise<boolean> {
   try {
     if (!hasChromeSync()) return true;
     await enqueueWrite(`sync:${key}`, async () => {
-      await chrome.storage.sync.set({ [key]: value });
+      const raw = await chrome.storage.sync.get(key);
+      const previous = raw?.[key];
+      const prevMarker = isSyncChunkMarker(previous) ? previous : null;
+      const directOk = utf8Bytes(JSON.stringify({ [key]: value })) <= SYNC_ITEM_LIMIT;
+      if (directOk) {
+        await chrome.storage.sync.set({ [key]: value });
+        if (prevMarker) await removeSyncChunks(key, prevMarker);
+        return;
+      }
+      const gen = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const chunks = splitSyncPayload(key, JSON.stringify(value), gen);
+      const entries: Record<string, string> = {};
+      chunks.forEach((chunk, i) => {
+        entries[chunkKey(key, gen, i)] = chunk;
+      });
+      try {
+        await chrome.storage.sync.set(entries);
+        await chrome.storage.sync.set({
+          [key]: { [CHUNK_COUNT]: chunks.length, [CHUNK_GEN]: gen } satisfies SyncChunkMarker,
+        });
+      } catch (err) {
+        // 新分片写失败时清掉本次分片，保留旧标记和旧分片
+        try {
+          await chrome.storage.sync.remove(Object.keys(entries));
+        } catch {
+          // 忽略清理失败
+        }
+        throw err;
+      }
+      if (prevMarker) await removeSyncChunks(key, prevMarker);
     });
     return true;
   } catch {

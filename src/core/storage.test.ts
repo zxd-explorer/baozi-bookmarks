@@ -1,0 +1,112 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearAllStored, getSynced, setSynced } from './storage';
+
+interface SyncMock {
+  data: Map<string, unknown>;
+  maxItemBytes: number;
+  failSet?: boolean;
+  get: (keys: string | string[] | null) => Promise<Record<string, unknown>>;
+  set: (obj: Record<string, unknown>) => Promise<void>;
+  remove: (keys: string | string[]) => Promise<void>;
+}
+
+function makeSync(initial: Record<string, unknown> = {}, maxItemBytes = 8192): SyncMock {
+  const data = new Map(Object.entries(initial));
+  const mock: SyncMock = {
+    data,
+    maxItemBytes,
+    get: vi.fn(async (keys: string | string[] | null) => {
+      const list = keys === null ? [...data.keys()] : Array.isArray(keys) ? keys : [keys];
+      const out: Record<string, unknown> = {};
+      for (const k of list) if (data.has(k)) out[k] = data.get(k);
+      return out;
+    }),
+    set: vi.fn(async (obj: Record<string, unknown>) => {
+      if (mock.failSet) throw new Error('QUOTA_BYTES quota exceeded');
+      for (const [k, v] of Object.entries(obj)) {
+        const bytes = new TextEncoder().encode(JSON.stringify({ [k]: v })).length;
+        if (bytes > mock.maxItemBytes) throw new Error('QUOTA_BYTES_PER_ITEM quota exceeded');
+      }
+      for (const [k, v] of Object.entries(obj)) data.set(k, v);
+    }),
+    remove: vi.fn(async (keys: string | string[]) => {
+      for (const k of Array.isArray(keys) ? keys : [keys]) data.delete(k);
+    }),
+  };
+  return mock;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('sync storage chunking', () => {
+  it('keeps small values as a single direct key', async () => {
+    const sync = makeSync();
+    vi.stubGlobal('chrome', { storage: { sync } });
+    expect(await setSynced('baozi.meta', { 'a.com': { tags: ['x'] } })).toBe(true);
+    expect([...sync.data.keys()]).toEqual(['baozi.meta']);
+    expect(await getSynced('baozi.meta', {})).toEqual({ 'a.com': { tags: ['x'] } });
+  });
+
+  it('splits large values under the 8KB per-item quota and reassembles them', async () => {
+    const sync = makeSync({}, 8192);
+    vi.stubGlobal('chrome', { storage: { sync } });
+    const big: Record<string, { tags: string[]; note: string }> = {};
+    for (let i = 0; i < 400; i++) {
+      big[`site-${i}.example.com`] = { tags: ['标签', '引号"', '反斜杠\\'], note: '很长的备注'.repeat(8) };
+    }
+    expect(new TextEncoder().encode(JSON.stringify({ 'baozi.meta': big })).length).toBeGreaterThan(8192);
+    expect(await setSynced('baozi.meta', big)).toBe(true);
+    for (const [k, v] of sync.data) {
+      expect(new TextEncoder().encode(JSON.stringify({ [k]: v })).length).toBeLessThanOrEqual(8192);
+    }
+    expect(await getSynced('baozi.meta', {})).toEqual(big);
+  });
+
+  it('removes stale chunks when a chunked value shrinks or becomes direct', async () => {
+    const sync = makeSync({}, 8192);
+    vi.stubGlobal('chrome', { storage: { sync } });
+    const big = { a: '字'.repeat(6000) };
+    expect(await setSynced('baozi.meta', big)).toBe(true);
+    const chunkedKeys = [...sync.data.keys()].filter((k) => k.startsWith('baozi.meta.'));
+    expect(chunkedKeys.length).toBeGreaterThan(0);
+
+    const small = { a: '小' };
+    expect(await setSynced('baozi.meta', small)).toBe(true);
+    expect([...sync.data.keys()]).toEqual(['baozi.meta']);
+    expect(await getSynced('baozi.meta', {})).toEqual(small);
+  });
+
+  it('returns false and keeps the previous value when quota fails', async () => {
+    const sync = makeSync();
+    vi.stubGlobal('chrome', { storage: { sync } });
+    const first = { a: 1 };
+    expect(await setSynced('baozi.meta', first)).toBe(true);
+    sync.failSet = true;
+    expect(await setSynced('baozi.meta', { a: 2 })).toBe(false);
+    expect(await getSynced('baozi.meta', {})).toEqual(first);
+  });
+
+  it('clears chunked keys with clearAllStored', async () => {
+    const sync = makeSync({}, 8192);
+    const local = new Map<string, unknown>();
+    vi.stubGlobal('chrome', {
+      storage: {
+        sync,
+        local: {
+          get: async (key: string | null) =>
+            Object.fromEntries(key === null ? local : [[key, local.get(key)]]),
+          set: async (obj: Record<string, unknown>) => {
+            for (const [k, v] of Object.entries(obj)) local.set(k, v);
+          },
+          remove: async (keys: string[]) => keys.forEach((k) => local.delete(k)),
+        },
+      },
+    });
+    expect(await setSynced('baozi.meta', { a: '长'.repeat(6000) })).toBe(true);
+    expect(sync.data.size).toBeGreaterThan(1);
+    await clearAllStored();
+    expect(sync.data.size).toBe(0);
+  });
+});

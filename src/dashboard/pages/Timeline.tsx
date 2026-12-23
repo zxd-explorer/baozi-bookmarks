@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { History, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -15,6 +15,7 @@ import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { ProgressBar } from '../components/Progress';
+import { TabStrip } from '../components/TabStrip';
 
 export function Timeline() {
   const index = useAppStore((s) => s.index);
@@ -82,7 +83,7 @@ export function Timeline() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: t('删除很久没打开的书签：{v0}', { v0: rec.summary }) });
         await reload();
-        pushToast(t('已删除 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+        pushToast(tn(targets.length, '已删除 {v0} 条'), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };
@@ -90,13 +91,13 @@ export function Timeline() {
   return (
     <div className="page">
       <PageHeader title={t('时间线')} subtitle={t('回顾收藏记录，找出很久没打开的书签')}>
-        <div className="tab-strip" role="tablist" aria-label={t('视图切换')}>
+        <TabStrip label={t('视图切换')}>
           {(['timeline', 'habits', 'dormant'] as const).map((view) => (
             <button key={view} type="button" role="tab" aria-selected={tab === view} onClick={() => setTab(view)}>
               {view === 'timeline' ? t('收藏时间线') : view === 'habits' ? t('我的收藏习惯') : t('很久没打开')}
             </button>
           ))}
-        </div>
+        </TabStrip>
       </PageHeader>
 
       {historyProgress && (

@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowRight, Award, Bookmark, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -242,7 +242,7 @@ export function Overview() {
           pushToast(
             res.cancelled
               ? t('已取消，完成 {v0}/{v1}，可撤销', { v0: res.processed, v1: toDelete.length })
-              : t('已清理 {v0} 条重复书签', { v0: res.processed }),
+              : tn(res.processed, '已清理 {v0} 条重复书签'),
             opIds.length > 0 ? { label: t('撤销'), run: () => void undoAll(opIds) } : undefined,
             t('已自动创建恢复点，可在「备份与恢复」还原'),
           );
@@ -354,7 +354,7 @@ export function Overview() {
           await pushOp(rec);
           await pushAudit({ at: Date.now(), action: 'move', count: list.length, summary: rec.summary });
           await reload();
-          pushToast(t('已收起 {v0} 条书签', { v0: list.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+          pushToast(tn(list.length, '已收起 {v0} 条书签'), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
         })();
       },
       false,
@@ -430,7 +430,7 @@ export function Overview() {
             ? t('还没有读取到书签，先导入书签备份吧。')
             : totalPending === 0
               ? t('本地整理，状态良好。')
-              : t('本地整理，还有 {v0} 项待处理。', { v0: totalPending })
+              : tn(totalPending, '本地整理，还有 {v0} 项待处理。')
         }
       >
         {data.ov.bookmarkCount === 0 && (
@@ -502,7 +502,7 @@ export function Overview() {
                   <div className="min-w-0 flex-1">
                     <div className="text-xs text-[var(--text-3)]">{t('下一步')}</div>
                     <div className="text-sm font-semibold">
-                      {nextStep.label}（{t('{v0} 条', { v0: nextStep.count })}）</div>
+                      {nextStep.label}（{tn(nextStep.count, '{v0} 条')}）</div>
                     <div className="text-xs text-[var(--text-3)]">{nextStep.reason}</div>
                   </div>
                   <button type="button" className="btn btn-primary btn-sm shrink-0" onClick={runNextStep}>
@@ -583,7 +583,7 @@ export function Overview() {
                         {s.done ? (
                           <span className="badge badge-ok">{t('已完成')}</span>
                         ) : (
-                          <span className="badge">{t('{v0} 条', { v0: s.count })}</span>
+                          <span className="badge">{tn(s.count, '{v0} 条')}</span>
                         )}
                       </div>
                       <div className="text-xs text-[var(--text-3)]">{s.reason}</div>
@@ -648,7 +648,7 @@ export function Overview() {
             <div className="label">{t('书签栏顶层')}</div>
             <div className="value">{data.barCount}</div>
             <div className="footer text-xs text-[var(--text-3)]">
-              <span>{t('{v0} 条', { v0: data.barCount })}</span>
+              <span>{tn(data.barCount, '{v0} 条')}</span>
               <span className={`badge ${data.polluted ? 'badge-accent' : 'badge-ok'}`}>
                 {data.polluted ? t('偏多（建议不超过 {v0} 条）', { v0: BAR_LIMIT }) : t('清爽')}
               </span>

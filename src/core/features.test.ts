@@ -302,6 +302,20 @@ describe('import/export', () => {
     expect(preview.newCount).toBe(1);
   });
 
+  it('parses multiple <DT> tags on one line and single-quoted attributes', () => {
+    const nodes = parseBookmarksHtml(
+      `<DL><p><DT><H3>开发</H3><DL><p><DT><A HREF='https://a.example.com/x?a=1&amp;b=2' ICON='fav.ico'>A &amp; B</A><DT><A HREF=https://b.example.com>B</A><DT><A href="https://c.example.com">C</A></DL><p><DT><A HREF="https://root.example.com">Root</A></DL><p>`,
+    );
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0].title).toBe('开发');
+    expect(nodes[0].children?.map((n) => [n.title, n.url])).toEqual([
+      ['A & B', 'https://a.example.com/x?a=1&b=2'],
+      ['B', 'https://b.example.com'],
+      ['C', 'https://c.example.com'],
+    ]);
+    expect(nodes[1]).toMatchObject({ title: 'Root', url: 'https://root.example.com' });
+  });
+
   it('exports json with meta', () => {
     const index = flattenTree(tree);
     const json = JSON.parse(exportJson(index, { k: { tags: ['t'] } }));

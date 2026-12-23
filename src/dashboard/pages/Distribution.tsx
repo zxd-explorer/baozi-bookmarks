@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { useAppStore } from '../store/app';
 import { hostOf } from '../../core/url';
@@ -7,6 +7,7 @@ import { ThreeState } from '../components/ThreeState';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { BarChart } from '../components/BarChart';
+import { TabStrip } from '../components/TabStrip';
 
 type Dimension = 'domain' | 'folder' | 'tag';
 type ViewMode = 'bar' | 'shelf';
@@ -75,20 +76,20 @@ export function Distribution() {
     <div className="page">
       <PageHeader title={t('分布')} subtitle={t('书签都集中在哪些网站、目录和标签')}>
         <div className="flex flex-wrap items-center gap-4">
-          <div className="tab-strip" role="tablist" aria-label={t('统计维度')}>
+          <TabStrip label={t('统计维度')}>
             {(['domain', 'folder', 'tag'] as const).map((d) => (
               <button key={d} type="button" role="tab" aria-selected={dim === d} onClick={() => setDim(d)}>
                 {d === 'domain' ? t('按网站') : d === 'folder' ? t('按目录') : t('按标签')}
               </button>
             ))}
-          </div>
-          <div className="tab-strip" role="tablist" aria-label={t('显示方式')}>
+          </TabStrip>
+          <TabStrip label={t('显示方式')}>
             {(['bar', 'shelf'] as const).map((v) => (
               <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>
                 {v === 'bar' ? t('列表') : t('方块')}
               </button>
             ))}
-          </div>
+          </TabStrip>
         </div>
       </PageHeader>
 
@@ -118,7 +119,7 @@ export function Distribution() {
                       <div className="h-full rounded-full" style={{ width: `${(count / max) * 100}%`, background: 'var(--accent)' }} />
                     </div>
                     <div className="text-right text-xs tabular-nums text-[var(--text-2)]">
-                      {t('{v0} 条', { v0: count })}<span className="mx-1.5 text-[var(--text-3)]">·</span>
+                      {tn(count, '{v0} 条')}<span className="mx-1.5 text-[var(--text-3)]">·</span>
                       <span className="text-[var(--text-3)]">{pct}%</span>
                     </div>
                   </div>

@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -201,7 +201,7 @@ export function ScanPage() {
       pushToast(t('没有可以扫描的书签'));
       return;
     }
-    if (excludedCount > 0) pushToast(t('已跳过 {v0} 个域名', { v0: excludedCount }));
+    if (excludedCount > 0) pushToast(tn(excludedCount, '已跳过 {v0} 个域名'));
     await scanItems(items);
   };
 
@@ -216,7 +216,7 @@ export function ScanPage() {
       pushToast(t('没有可以扫描的书签'));
       return;
     }
-    if (excludedCount > 0) pushToast(t('已跳过 {v0} 个域名', { v0: excludedCount }));
+    if (excludedCount > 0) pushToast(tn(excludedCount, '已跳过 {v0} 个域名'));
     await scanItems(items);
   };
 
@@ -672,7 +672,7 @@ export function ScanPage() {
                         <ChevronRight size={15} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
                       )}
                       <span className="truncate text-sm font-medium">{host}</span>
-                      <span className="badge shrink-0">{t('{v0} 条', { v0: list.length })}</span>
+                      <span className="badge shrink-0">{tn(list.length, '{v0} 条')}</span>
                       {siteSelected > 0 && <span className="badge badge-accent shrink-0">{t('已选 {v0}', { v0: siteSelected })}</span>}
                     </button>
                     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-[var(--text-2)]">
@@ -786,7 +786,7 @@ export function ScanPage() {
 
       {excludedCount > 0 && (
         <div className="notice text-xs">
-          {t('已跳过 {v0} 个域名', { v0: excludedCount })}
+          {tn(excludedCount, '已跳过 {v0} 个域名')}
         </div>
       )}
 

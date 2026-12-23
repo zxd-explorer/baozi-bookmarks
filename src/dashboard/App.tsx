@@ -1,4 +1,4 @@
-import { localeTag, resolveLang, setLang, t } from '../core/i18n';
+import { localeTag, resolveLang, setLang, t, tn } from '../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Menu, Pause, Play, Search } from 'lucide-react';
 import { mergeSettings, useAppStore } from './store/app';
@@ -7,6 +7,7 @@ import { useUiStore, parseRoute } from './store/ui';
 import { computeOverviewData } from '../core/overview';
 import { startFullScan } from './lib/scan-start';
 import { Sidebar } from './components/Sidebar';
+import { TabStrip } from './components/TabStrip';
 import { Toasts } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { Onboarding } from './components/Onboarding';
@@ -32,7 +33,7 @@ import { UrlCleanPage } from './pages/UrlCleanPage';
 import { THEMES } from './lib/theme';
 import type { BookmarkChangeEvent } from '../core/incremental';
 import { pushRecent } from '../core/recent';
-import { STORAGE_KEYS, setStored } from '../core/storage';
+import { STORAGE_KEYS, getSynced, setStored } from '../core/storage';
 import type { AuditEntry } from '../core/audit';
 import type { Rule, Settings, SmartFolder, Snapshot } from '../core/types';
 import type { OpRecord } from '../core/undo';
@@ -117,7 +118,7 @@ function useScanCompletion() {
       // 落盘完成后才清空扫描结果；期间若已开始新一轮扫描则不清理
       if (useScanStore.getState().status !== 'done') return;
       useScanStore.getState().acknowledge();
-      useUiStore.getState().pushToast(t('扫描完成，共检查 {v0} 个链接', { v0: checked }));
+      useUiStore.getState().pushToast(tn(checked, '扫描完成，共检查 {v0} 个链接'));
     });
   }, [status]);
 }
@@ -165,7 +166,7 @@ function ThemeSwitch() {
   const theme = useAppStore((s) => s.settings.ui.theme);
   const updateSettings = useAppStore((s) => s.updateSettings);
   return (
-    <div className="tab-strip" role="tablist" aria-label={t('主题')}>
+    <TabStrip label={t('主题')}>
       {THEMES.map((th) => {
         const TIcon = th.icon;
         return (
@@ -183,7 +184,7 @@ function ThemeSwitch() {
           </button>
         );
       })}
-    </div>
+    </TabStrip>
   );
 }
 
@@ -400,37 +401,55 @@ export function App() {
         }
         if (Object.keys(next).length > 0) useAppStore.setState(next);
       } else if (area === 'sync' && state.settings.sync) {
-        const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
-        const settingsChange = changes[STORAGE_KEYS.settings];
-        if (settingsChange && settingsChange.newValue) {
-          const synced = mergeSettings({
-            ...(settingsChange.newValue as Settings),
-            ai: {
-              ...((settingsChange.newValue as Settings).ai ?? {}),
-              apiKey: state.settings.ai.apiKey,
-            },
-          });
-          if (!same(synced, state.settings)) {
-            next.settings = synced;
-            void setStored(STORAGE_KEYS.settings, synced);
+        const syncKeys = [
+          STORAGE_KEYS.settings,
+          STORAGE_KEYS.meta,
+          STORAGE_KEYS.rules,
+          STORAGE_KEYS.smartFolders,
+        ] as const;
+        if (!syncKeys.some((k) => changes[k])) return;
+        // 大值在 sync 中按分片保存，读到的是标记对象；统一经 getSynced 还原完整值
+        void (async () => {
+          const next: Partial<ReturnType<typeof useAppStore.getState>> = {};
+          if (changes[STORAGE_KEYS.settings]) {
+            const synced = await getSynced<Settings | null>(STORAGE_KEYS.settings, null);
+            const current = useAppStore.getState();
+            if (synced && current.settings.sync) {
+              const merged = mergeSettings({
+                ...synced,
+                ai: { ...(synced.ai ?? {}), apiKey: current.settings.ai.apiKey },
+              });
+              if (!same(merged, current.settings)) {
+                next.settings = merged;
+                void setStored(STORAGE_KEYS.settings, merged);
+              }
+            }
           }
-        }
-        const metaChange = changes[STORAGE_KEYS.meta];
-        if (metaChange && metaChange.newValue !== undefined && !same(metaChange.newValue, state.meta)) {
-          next.meta = (metaChange.newValue ?? {}) as typeof state.meta;
-          void setStored(STORAGE_KEYS.meta, next.meta);
-        }
-        const rulesChange = changes[STORAGE_KEYS.rules];
-        if (rulesChange && rulesChange.newValue !== undefined && !same(rulesChange.newValue, state.rules)) {
-          next.rules = (rulesChange.newValue ?? []) as Rule[];
-          void setStored(STORAGE_KEYS.rules, next.rules);
-        }
-        const smartChange = changes[STORAGE_KEYS.smartFolders];
-        if (smartChange && smartChange.newValue !== undefined && !same(smartChange.newValue, state.smartFolders)) {
-          next.smartFolders = (smartChange.newValue ?? []) as SmartFolder[];
-          void setStored(STORAGE_KEYS.smartFolders, next.smartFolders);
-        }
-        if (Object.keys(next).length > 0) useAppStore.setState(next);
+          if (changes[STORAGE_KEYS.meta]) {
+            const synced = await getSynced<typeof state.meta | null>(STORAGE_KEYS.meta, null);
+            if (synced && !same(synced, useAppStore.getState().meta)) {
+              next.meta = synced;
+              void setStored(STORAGE_KEYS.meta, synced);
+            }
+          }
+          if (changes[STORAGE_KEYS.rules]) {
+            const synced = await getSynced<Rule[] | null>(STORAGE_KEYS.rules, null);
+            if (synced && !same(synced, useAppStore.getState().rules)) {
+              next.rules = synced;
+              void setStored(STORAGE_KEYS.rules, synced);
+            }
+          }
+          if (changes[STORAGE_KEYS.smartFolders]) {
+            const synced = await getSynced<SmartFolder[] | null>(STORAGE_KEYS.smartFolders, null);
+            if (synced && !same(synced, useAppStore.getState().smartFolders)) {
+              next.smartFolders = synced;
+              void setStored(STORAGE_KEYS.smartFolders, synced);
+            }
+          }
+          if (useAppStore.getState().settings.sync && Object.keys(next).length > 0) {
+            useAppStore.setState(next);
+          }
+        })();
       }
     };
     chrome.storage.onChanged.addListener(onChanged);

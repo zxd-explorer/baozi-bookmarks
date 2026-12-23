@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "包子ブックマーク整理" },
+  "extDescription": { "message": "散らばったブックマークをローカルで整理：整理、リンク切れチェック、重複の削除。" },
+  "extActionTitle": { "message": "包子ブックマーク整理" }
+}

@@ -1,5 +1,5 @@
 import { t } from '../../core/i18n';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
@@ -7,6 +7,7 @@ import { AI_PRESETS, REASONING_EFFORTS, callChat, isAiConfigured, type Reasoning
 import { requestHostPermission } from '../lib/permissions';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
+import { TabStrip } from '../components/TabStrip';
 
 export function AiPage() {
   const settings = useAppStore((s) => s.settings);
@@ -16,6 +17,16 @@ export function AiPage() {
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const patchAi = (ai: Partial<typeof settings.ai>) => {
     void updateSettings((cur) => ({ ...cur, ai: { ...cur.ai, ...ai } })).then((ok) => {
@@ -26,23 +37,29 @@ export function AiPage() {
   const testAi = async () => {
     setTesting(true);
     setTestResult(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       if (!isAiConfigured(settings.ai)) {
         setTestResult({ ok: false, text: t('先填好接口地址、模型名和密钥再测试') });
         return;
       }
       const ok = await requestHostPermission();
+      if (!mountedRef.current || controller.signal.aborted) return;
       if (!ok) {
         setTestResult({ ok: false, text: t('需要访问网站的权限才能连 AI 接口') });
         return;
       }
       const started = Date.now();
-      const reply = await callChat(settings.ai, t('只回复两个字：正常'));
+      const reply = await callChat(settings.ai, t('只回复两个字：正常'), controller.signal);
+      if (!mountedRef.current || controller.signal.aborted) return;
       setTestResult({ ok: true, text: t('连接正常（{v0}ms）：{v1}', { v0: Date.now() - started, v1: reply.slice(0, 20) }) });
     } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return;
       setTestResult({ ok: false, text: t('连接失败：{v0}', { v0: err instanceof Error ? err.message : String(err) }) });
     } finally {
-      setTesting(false);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (mountedRef.current) setTesting(false);
     }
   };
 
@@ -124,7 +141,7 @@ export function AiPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
             <span className="text-xs text-[var(--text-3)]">{t('思考强度')}</span>
-            <div className="tab-strip" role="tablist" aria-label={t('思考强度')}>
+            <TabStrip label={t('思考强度')}>
               {REASONING_EFFORTS.map((e) => (
                 <button
                   key={e}
@@ -136,7 +153,7 @@ export function AiPage() {
                   {e === 'low' ? t('低') : e === 'medium' ? t('中') : t('高')}
                 </button>
               ))}
-            </div>
+            </TabStrip>
             <span className="text-xs text-[var(--text-3)]">{t('默认低；不支持该参数的服务商会自动忽略')}</span>
           </div>
           <div

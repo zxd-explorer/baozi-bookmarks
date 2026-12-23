@@ -1,4 +1,4 @@
-import { localeTag, t } from '../../core/i18n';
+import { localeTag, t, tn } from '../../core/i18n';
 import { useMemo, useRef, useState } from 'react';
 import { Download, FileUp, History, Pencil, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -512,7 +512,7 @@ export function Transfer() {
             <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('改名 {v0} 条', { v0: diff.updated })}</span>
             <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('打标签 {v0} 条', { v0: diff.tagged })}</span>
             <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('重复 {v0} 条', { v0: diff.dupExtras })}</span>
-            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('空文件夹 {v0} 个', { v0: diff.emptyFolderCount })}</span>
+            <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{tn(diff.emptyFolderCount, '空文件夹 {v0} 个')}</span>
             <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('失效 {v0} 条', { v0: diff.broken })}</span>
             <span className="panel min-w-0 whitespace-normal break-words px-2 py-1.5 leading-snug">{t('导入 {v0} 条', { v0: diff.imports })}</span>
           </div>

@@ -90,6 +90,15 @@ export function TagsPage() {
   const [dropTagName, setDropTagName] = useState<string | null>(null);
   const [mainScrolled, setMainScrolled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const scroller = document.querySelector('main');
@@ -173,7 +182,7 @@ export function TagsPage() {
     try {
       const batchSize = 10;
       for (let i = 0; i < list.length; i += batchSize) {
-        if (controller.signal.aborted) break;
+        if (!mountedRef.current || controller.signal.aborted) break;
         const batch = list.slice(i, i + batchSize);
         const content = await callChat(
           settings.ai,
@@ -183,6 +192,7 @@ export function TagsPage() {
           ),
           controller.signal,
         );
+        if (!mountedRef.current) return;
         const parsed = parseTagResponse(content);
         for (const [idxStr, tags] of Object.entries(parsed)) {
           const b = batch[Number(idxStr) - 1];
@@ -192,22 +202,26 @@ export function TagsPage() {
         setProgress({ done: Math.min(list.length, i + batchSize), total: list.length });
       }
       if (controller.signal.aborted) {
-        pushToast(t('已取消'));
+        if (mountedRef.current) pushToast(t('已取消'));
         return;
       }
+      if (!mountedRef.current) return;
       if (rows.length === 0) {
         pushToast(t('AI 没有返回可用标签'));
         return;
       }
       setPreview(rows);
     } catch (err) {
+      if (!mountedRef.current) return;
       const e = err as { name?: string; message?: string };
       if (e.name === 'AbortError') pushToast(t('已取消生成'));
       else pushToast(t('生成标签失败：{v0}', { v0: e.message ?? String(err) }));
     } finally {
-      abortRef.current = null;
-      setProgress(null);
-      setBusy(null);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (mountedRef.current) {
+        setProgress(null);
+        setBusy(null);
+      }
     }
   };
 
@@ -272,13 +286,14 @@ export function TagsPage() {
     try {
       const rows: RenameRow[] = [];
       for (let i = 0; i < list.length; i += 10) {
-        if (controller.signal.aborted) break;
+        if (!mountedRef.current || controller.signal.aborted) break;
         const batch = list.slice(i, i + 10);
         const content = await callChat(
           settings.ai,
           buildRenamePrompt(batch.map((b) => ({ url: b.url, title: b.title })), settings.ai.privacy),
           controller.signal,
         );
+        if (!mountedRef.current) return;
         const parsed = parseRenameResponse(content);
         for (const [idxStr, newTitle] of Object.entries(parsed)) {
           const b = batch[Number(idxStr) - 1];
@@ -287,22 +302,26 @@ export function TagsPage() {
         setProgress({ done: Math.min(list.length, i + 10), total: list.length });
       }
       if (controller.signal.aborted) {
-        pushToast(t('已取消'));
+        if (mountedRef.current) pushToast(t('已取消'));
         return;
       }
+      if (!mountedRef.current) return;
       if (rows.length === 0) {
         pushToast(t('AI 没有返回可用标题'));
         return;
       }
       setRenamePreview(rows);
     } catch (err) {
+      if (!mountedRef.current) return;
       const e = err as { name?: string; message?: string };
       if (e.name === 'AbortError') pushToast(t('已取消'));
       else pushToast(t('重命名失败：{v0}', { v0: e.message ?? String(err) }));
     } finally {
-      abortRef.current = null;
-      setProgress(null);
-      setBusy(null);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (mountedRef.current) {
+        setProgress(null);
+        setBusy(null);
+      }
     }
   };
 

@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -32,37 +32,52 @@ function Tile({
   dead,
   onDragStart,
   onDragEnd,
+  onMove,
 }: {
   b: FlatBookmark;
   dead?: boolean;
   onDragStart?: () => void;
   onDragEnd?: () => void;
+  onMove?: () => void;
 }) {
   return (
-    <a
-      href={b.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      draggable={Boolean(onDragStart)}
-      onDragStart={(e) => {
-        if (!onDragStart) return;
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('application/x-baozi-bookmark', b.id);
-        onDragStart();
-      }}
-      onDragEnd={() => onDragEnd?.()}
-      className="group flex cursor-grab items-center gap-3 rounded-[var(--radius)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--sub)]"
-      title={b.url}
-    >
-      <Favicon url={b.url} size={20} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-medium">{b.title || b.url}</span>
-          {dead && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-3)]" style={{ background: 'var(--sub)' }}>{t('已失效')}</span>}
+    <div className="group flex items-center gap-1 rounded-[var(--radius)] transition-colors hover:bg-[var(--sub)]">
+      <a
+        href={b.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        draggable={Boolean(onDragStart)}
+        onDragStart={(e) => {
+          if (!onDragStart) return;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-baozi-bookmark', b.id);
+          onDragStart();
+        }}
+        onDragEnd={() => onDragEnd?.()}
+        className="flex min-w-0 flex-1 cursor-grab items-center gap-3 px-3 py-2.5 text-left"
+        title={b.url}
+      >
+        <Favicon url={b.url} size={20} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-medium">{b.title || b.url}</span>
+            {dead && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-3)]" style={{ background: 'var(--sub)' }}>{t('已失效')}</span>}
+          </span>
+          <span className="block truncate text-xs text-[var(--text-3)]">{b.url}</span>
         </span>
-        <span className="block truncate text-xs text-[var(--text-3)]">{b.url}</span>
-      </span>
-    </a>
+      </a>
+      {onMove && (
+        <button
+          type="button"
+          className="icon-btn !h-8 !w-8 shrink-0"
+          aria-label={t('移动')}
+          title={t('移动')}
+          onClick={() => onMove()}
+        >
+          <span className="text-xs">{t('移')}</span>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -76,6 +91,7 @@ export function LauncherPage() {
   const pushAudit = useAppStore((s) => s.pushAudit);
   const undo = useAppStore((s) => s.undo);
   const pushToast = useUiStore((s) => s.pushToast);
+  const askConfirm = useUiStore((s) => s.askConfirm);
   const [text, setText] = useState('');
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
@@ -119,6 +135,32 @@ export function LauncherPage() {
     pushToast(t('已移到「{v0}」', { v0: target.title }), { label: t('撤销'), run: () => void undo(rec.id) });
   };
 
+  const askMove = (b: FlatBookmark) => {
+    const targets = index.folders.filter((f) => f.id !== b.parentId);
+    if (targets.length === 0) {
+      pushToast(t('没有其他文件夹'));
+      return;
+    }
+    let targetId = targets[0].id;
+    askConfirm(
+      t('把「{v0}」移到所选文件夹？', { v0: b.title || b.url }),
+      () => {
+        void moveToFolder(b.id, targetId);
+      },
+      false,
+      {
+        select: {
+          label: t('选择目标文件夹…'),
+          value: targetId,
+          options: targets.map((f) => ({ value: f.id, label: f.path || f.title })),
+          onChange: (v) => {
+            targetId = v;
+          },
+        },
+      },
+    );
+  };
+
   return (
     <div className="page">
       <PageHeader title={t('书签导航')} subtitle={t('按目录浏览，点击在新标签页打开')} />
@@ -141,12 +183,12 @@ export function LauncherPage() {
             <div className="card-head">
               <h2 className="text-[15px] font-semibold">{t('搜索结果')}</h2>
               <span className="text-xs text-[var(--text-3)]">
-                {results.length > 0 ? t('找到 {v0} 个，按回车打开第一个', { v0: results.length }) : t('没有匹配的书签，按回车在网上搜索「{v0}」', { v0: text.trim() })}
+                {results.length > 0 ? tn(results.length, '找到 {v0} 个，按回车打开第一个') : t('没有匹配的书签，按回车在网上搜索「{v0}」', { v0: text.trim() })}
               </span>
             </div>
             <div className="card-body grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
               {results.map((b) => (
-                <Tile key={b.id} b={b} dead={isDead(b)} />
+                <Tile key={b.id} b={b} dead={isDead(b)} onMove={() => askMove(b)} />
               ))}
             </div>
           </section>
@@ -202,10 +244,11 @@ export function LauncherPage() {
                           setDraggingId(null);
                           setDropFolderId(null);
                         }}
+                        onMove={() => askMove(b)}
                       />
                     ))}
                   {g.bookmarks.length > 30 && (
-                    <span className="px-3 py-2 text-xs text-[var(--text-3)]">{t('还有 {v0} 个未显示', { v0: g.bookmarks.length - 30 })}</span>
+                    <span className="px-3 py-2 text-xs text-[var(--text-3)]">{tn(g.bookmarks.length - 30, '还有 {v0} 个未显示')}</span>
                   )}
                 </div>
               </section>

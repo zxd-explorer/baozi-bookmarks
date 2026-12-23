@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderMinus, GitMerge, Layers } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -222,7 +222,7 @@ export function Folders() {
           await pushOp(rec);
           await pushAudit({ at: Date.now(), action: 'move', count: barBookmarks.length, summary: rec.summary });
           await reload();
-          pushToast(t('已收起 {v0} 条书签', { v0: barBookmarks.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+          pushToast(tn(barBookmarks.length, '已收起 {v0} 条书签'), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
         })();
       },
       false,
@@ -373,7 +373,7 @@ export function Folders() {
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Section
-            title={t('空文件夹 {v0} 个', { v0: emptyFolders.length })}
+            title={tn(emptyFolders.length, '空文件夹 {v0} 个')}
             action={
               emptyFolders.length > 0 && (
                 <>

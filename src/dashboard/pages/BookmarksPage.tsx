@@ -1,10 +1,11 @@
-import { localeTag, t } from '../../core/i18n';
+import { localeTag, t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { BulkBar, type BulkAction } from '../components/BulkBar';
+import { TabStrip } from '../components/TabStrip';
 import { BatchProgress } from '../components/BatchProgress';
 import { reportBatchFailures, runBatch } from '../lib/batch';
 import { bookmarksInFolder, displayTitle, matchesStatusFilter, type BookmarkStatusFilter } from '../../core/bookmarks-view';
@@ -23,7 +24,7 @@ import { PageHeader } from '../components/PageHeader';
 import { ThreeState } from '../components/ThreeState';
 import { EmptyState } from '../components/EmptyState';
 import { Dialog } from '../components/Dialog';
-import type { FlatBookmark } from '../../core/types';
+import type { FlatBookmark, FlatFolder } from '../../core/types';
 
 const MODES: { id: 'title' | 'title_domain' | 'title_url'; label: string }[] = [
   { id: 'title', label: '仅标题' },
@@ -298,6 +299,51 @@ export function BookmarksPage() {
     setFolderId(parent ? parent.id : null);
   };
 
+  const moveFolderTo = async (src: FlatFolder, target: FlatFolder) => {
+    if (src.id === target.id || target.path.startsWith(`${src.path}/`)) return;
+    await moveBookmark(src.id, target.id);
+    const rec = {
+      id: newOpId(),
+      at: Date.now(),
+      action: 'move' as const,
+      summary: t('移动文件夹「{v0}」到「{v1}」', { v0: src.title, v1: target.path }),
+      affected: [
+        { bookmarkId: src.id, parentId: src.parentId, before: { parentId: src.parentId }, after: { parentId: target.id } },
+      ],
+    };
+    await pushOp(rec);
+    await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: t('移动文件夹「{v0}」到「{v1}」', { v0: src.title, v1: target.path }) });
+    await reload();
+    pushToast(t('已移动文件夹到「{v0}」', { v0: target.path }), { label: t('撤销'), run: () => void undo(rec.id) });
+  };
+
+  const askMoveFolder = (src: FlatFolder) => {
+    const targets = index.folders.filter((f) => f.id !== src.id && !f.path.startsWith(`${src.path}/`));
+    if (targets.length === 0) {
+      pushToast(t('没有其他文件夹'));
+      return;
+    }
+    let targetId = targets[0].id;
+    askConfirm(
+      t('把「{v0}」移到所选文件夹？', { v0: src.title || t('未命名') }),
+      () => {
+        const target = index.foldersById.get(targetId);
+        if (target) void moveFolderTo(src, target);
+      },
+      false,
+      {
+        select: {
+          label: t('选择目标文件夹…'),
+          value: targetId,
+          options: targets.map((f) => ({ value: f.id, label: f.path || f.title })),
+          onChange: (v) => {
+            targetId = v;
+          },
+        },
+      },
+    );
+  };
+
   const handleDrop = (targetFolderId: string) => (e: React.DragEvent) => {
     e.preventDefault();
     const raw = e.dataTransfer.getData('application/x-baozi');
@@ -319,20 +365,7 @@ export function BookmarksPage() {
       } else if (data.type === 'folder') {
         const src = index.foldersById.get(data.id);
         if (!src || data.id === targetFolderId || target.path.startsWith(`${src.path}/`)) return;
-        void (async () => {
-          await moveBookmark(data.id, targetFolderId);
-          const rec = {
-            id: newOpId(),
-            at: Date.now(),
-            action: 'move' as const,
-            summary: t('移动文件夹「{v0}」到「{v1}」', { v0: src.title, v1: target.path }),
-            affected: [{ bookmarkId: data.id, parentId: src.parentId, before: { parentId: src.parentId }, after: { parentId: targetFolderId } }],
-          };
-          await pushOp(rec);
-          await pushAudit({ at: Date.now(), action: 'move', count: 1, summary: t('拖拽移动文件夹「{v0}」到「{v1}」', { v0: src.title, v1: target.path }) });
-          await reload();
-          pushToast(t('已移动文件夹到「{v0}」', { v0: target.path }));
-        })();
+        void moveFolderTo(src, target);
       }
     } catch {
       // ignore malformed drag data
@@ -506,7 +539,7 @@ export function BookmarksPage() {
           setMoving(null);
           setBatch(null);
           await reload();
-          runBatchToast(res.cancelled, res.processed, targets.length, opIds, t('已移动 {v0} 条', { v0: res.processed }));
+          runBatchToast(res.cancelled, res.processed, targets.length, opIds, tn(res.processed, '已移动 {v0} 条'));
         })();
       },
       false,
@@ -553,7 +586,7 @@ export function BookmarksPage() {
     const targets = selectedBookmarks();
     if (targets.length === 0) return;
     askConfirm(
-      t('删除 {v0} 条书签？删除前会自动创建恢复点。', { v0: targets.length }),
+      tn(targets.length, '删除 {v0} 条书签？删除前会自动创建恢复点。'),
       () => {
         void (async () => {
           await snapshotBeforeChange('批量删除书签前');
@@ -575,7 +608,7 @@ export function BookmarksPage() {
           setSelected(new Set());
           setBatch(null);
           await reload();
-          runBatchToast(res.cancelled, res.processed, targets.length, opIds, t('已删除 {v0} 条', { v0: res.processed }));
+          runBatchToast(res.cancelled, res.processed, targets.length, opIds, tn(res.processed, '已删除 {v0} 条'));
         })();
       },
       true,
@@ -669,7 +702,7 @@ export function BookmarksPage() {
   return (
     <div className="page">
       <PageHeader title={t('全部书签')} subtitle={t('浏览、筛选、批量编辑')}>
-        <div className="tab-strip" role="tablist" aria-label={t('显示方式')}>
+        <TabStrip label={t('显示方式')}>
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -681,7 +714,7 @@ export function BookmarksPage() {
               {modeLabel(m)}
             </button>
           ))}
-        </div>
+        </TabStrip>
         <button
           type="button"
           className="btn btn-primary"
@@ -751,22 +784,34 @@ export function BookmarksPage() {
                 <span className="shrink-0 text-xs tabular-nums text-[var(--text-3)]">{index.bookmarks.length}</span>
               </button>
               {folders.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className="nav-item !min-h-8 !py-1.5 text-[13px]"
-                  style={{ paddingLeft: 12 + Math.min(f.depth, 3) * 12 }}
-                  draggable={f.depth > 0}
-                  onDragStart={(e) => e.dataTransfer.setData('application/x-baozi', JSON.stringify({ type: 'folder', id: f.id }))}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={handleDrop(f.id)}
-                  aria-current={folderId === f.id ? 'page' : undefined}
-                  title={f.path}
-                  onClick={() => setFolderId(f.id)}
-                >
-                  <Folder size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">{f.title || t('未命名')}</span>
-                </button>
+                <div key={f.id} className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    className="nav-item !min-h-8 min-w-0 flex-1 !py-1.5 text-[13px]"
+                    style={{ paddingLeft: 12 + Math.min(f.depth, 3) * 12 }}
+                    draggable={f.depth > 0}
+                    onDragStart={(e) => e.dataTransfer.setData('application/x-baozi', JSON.stringify({ type: 'folder', id: f.id }))}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={handleDrop(f.id)}
+                    aria-current={folderId === f.id ? 'page' : undefined}
+                    title={f.path}
+                    onClick={() => setFolderId(f.id)}
+                  >
+                    <Folder size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-3)]" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{f.title || t('未命名')}</span>
+                  </button>
+                  {f.depth > 0 && (
+                    <button
+                      type="button"
+                      className="icon-btn !h-8 !w-8 shrink-0"
+                      aria-label={t('移动')}
+                      title={t('移动')}
+                      onClick={() => askMoveFolder(f)}
+                    >
+                      <span className="text-xs">{t('移')}</span>
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           </aside>
@@ -867,7 +912,7 @@ export function BookmarksPage() {
                   >
                     {t('清除筛选')}</button>
                 ) : null}
-                <span className="ml-auto shrink-0 text-xs tabular-nums text-[var(--text-3)]">{t('{v0} 条', { v0: list.length })}</span>
+                <span className="ml-auto shrink-0 text-xs tabular-nums text-[var(--text-3)]">{tn(list.length, '{v0} 条')}</span>
               </div>
             </div>
 
@@ -1116,7 +1161,7 @@ export function BookmarksPage() {
       <Dialog open={bulkEditOpen} onClose={() => setBulkEditOpen(false)} label={t('批量编辑')}>
         <div className="space-y-4 p-6">
           <h2 className="text-base font-bold">{t('批量编辑')}</h2>
-          <p className="text-xs text-[var(--text-3)]">{t('已选 {v0} 条', { v0: selected.size })}</p>
+          <p className="text-xs text-[var(--text-3)]">{tn(selected.size, '已选 {v0} 条')}</p>
           <div className="flex flex-wrap items-center gap-2">
             <input
               className="input !w-40 max-w-full text-sm"

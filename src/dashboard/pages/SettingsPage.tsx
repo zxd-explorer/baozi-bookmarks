@@ -8,6 +8,7 @@ import { newOpId } from '../../core/undo';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Guide';
 import { THEMES } from '../lib/theme';
+import { TabStrip } from '../components/TabStrip';
 import { t, type LangPref } from '../../core/i18n';
 import { parseExcludedHosts } from '../../core/scan-select';
 
@@ -83,7 +84,7 @@ export function SettingsPage() {
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
           <div>
             <div className="mb-3 text-xs text-[var(--text-3)]">{t('主题')}</div>
-            <div className="tab-strip" role="tablist" aria-label={t('主题')}>
+            <TabStrip label={t('主题')}>
               {THEMES.map((th) => {
                 const Icon = th.icon;
                 return (
@@ -100,11 +101,11 @@ export function SettingsPage() {
                   </button>
                 );
               })}
-            </div>
+            </TabStrip>
           </div>
           <div>
             <div className="mb-3 text-xs text-[var(--text-3)]">{t('界面语言')}</div>
-            <div className="tab-strip" role="tablist" aria-label={t('界面语言')}>
+            <TabStrip label={t('界面语言')}>
               {(
                 [
                   { id: 'auto' as const, label: t('跟随浏览器') },
@@ -124,11 +125,11 @@ export function SettingsPage() {
                   {l.label}
                 </button>
               ))}
-            </div>
+            </TabStrip>
           </div>
           <div>
             <div className="mb-3 text-xs text-[var(--text-3)]">{t('书签显示方式')}</div>
-            <div className="tab-strip" role="tablist" aria-label={t('书签显示方式')}>
+            <TabStrip label={t('书签显示方式')}>
               {(
                 [
                   { id: 'title' as const, label: t('仅标题') },
@@ -146,7 +147,7 @@ export function SettingsPage() {
                   {m.label}
                 </button>
               ))}
-            </div>
+            </TabStrip>
           </div>
         </div>
       </Section>

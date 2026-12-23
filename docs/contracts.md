@@ -180,12 +180,23 @@
 - **界面与可访问性**：统一 CSS token（颜色对比、`--tap-min`、`--z-*`、焦点环、16px 移动输入）；移动端抽屉带遮罩/Esc/inert/焦点陷阱/滚动锁；BulkBar 固定底栏 + 高度变量避让 Toast 与页面底部留白；Toast `role=status/aria-live`、Progress `role=progressbar`、Batch/Scan/Popup 状态播报；PageHeader 长标题断词、Share 下拉/Transfer 导出按钮与差异格/Tags 长标签与移动端吸顶/Organize 根分类操作/Bookmarks 筛选与最近搜索键盘可达修复；Dialog 统一 max-height 滚动；Onboarding 取消 autoFocus；触屏标签合并按钮。
 - **四语/版本**：补齐动态快照 summary、JSON 导入、AI 接口校验、UI 标签等四语词条；日语清理残留中文与品牌名；版本 `0.11.1` 同步 package/manifest/config/lock/商店/隐私页；`package.json` 增加 Node engines。
 
+## 0.12.0 收口 backlog
+- **同步分片**：`setSynced/getSynced` 单键超过 8KB 时按 generation 分片写入（原键存 `__baoziSyncChunks/__baoziSyncGen` 标记），读取透明拼装；写入失败回滚新分片、不破坏旧值；缩小或改直存时清理旧分片；`isSyncChunkMarker` 供 `App` 同步监听识别并从 `getSynced` 取完整值。
+- **移动端移动替代**：书签导航书签条与全部书签左侧文件夹（非根）均有「移」按钮；选择目标文件夹后经确认移动，文件夹移动记录 op（可撤销）+ audit；禁止移动到自身/子目录。
+- **HTML 导入**：`parseBookmarksHtml` 按标签扫描，支持单行多 `<DT>/<A>`、跨行标签、单/双/无引号属性；实体解码与文件夹嵌套保持。
+- **tab-strip 键盘**：所有 tab 条经 `components/TabStrip.tsx` 渲染，roving tabindex（选中项或首个可用项 `tabIndex=0`），方向键循环、Home/End 跳首尾、跳过禁用项并激活。
+- **跳转链监听**：`webRequest` 仅订阅 `main_frame`；注册异常回滚已注册监听器；活跃请求超 60s 视为过期清理；`stop()` 容错逐项移除并清空缓存。
+- **单复数**：`tn(n, zh, vars)` 用于主要计数文案；英/西词典以 `单数|复数` 存储，`t()` 不得用于含复数形式的键；四语词典键集与占位符保持一致。
+- **manifest 本地化**：`default_locale: zh_CN`，名称/描述/action 标题用 `__MSG_extName__` / `__MSG_extDescription__` / `__MSG_extActionTitle__`；`public/_locales/{zh_CN,en,es,ja}/messages.json` 四语同键，构建产物包含 `_locales/`。
+- **异步取消**：AI 测试连接、Organize 生成/调整、Tags 生成/改名的在途请求在页面卸载时 abort，并忽略后续状态与 toast 更新。
+- **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
+
 ## 测试映射
 
 | 文件 | 覆盖 |
 |---|---|
 | `src/core/core.test.ts` | tree/stats/overview/search/dedupe/folder/audit/undo |
-| `src/core/features.test.ts` | storage/scanner/ai providers/importexport/snapshots/rules/smart-folders/timeline/habits/report/dormant/pollute/flatten |
+| `src/core/features.test.ts` | storage/scanner/ai providers/importexport（含单行多 DT/单引号属性）/snapshots/rules/smart-folders/timeline/habits/report/dormant/pollute/flatten |
 | `src/core/organize.test.ts` | 智能整理提示词、两阶段、层数投影、覆盖率、本地编辑 |
 | `src/core/parity.test.ts` | 分类原因、展示模式、文件夹过滤、taxonomy、同义文件夹、标签颜色 |
 | `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |
@@ -195,7 +206,7 @@
 | `src/core/scan-diff.test.ts` | 扫描前后状态变化统计 |
 | `src/core/url-replace.test.ts` | 前缀/域名替换、保留路径查询、跳过 ignored/无效/未变化 |
 | `src/dashboard/lib/undo-many.test.ts` | 逆序撤销、失败继续并汇总 |
-| `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致 |
+| `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致、单复数 |
 | `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |
 | `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落） |
 | `src/core/ai-context.test.ts` | AI 上下文包去重/隐私过滤/Markdown/JSON |
@@ -204,9 +215,15 @@
 | `src/dashboard/store/app.test.ts` | 首次开启同步时从本地数据 seed sync |
 | `src/dashboard/lib/ops.test.ts` | meta op 撤销（ignored/check）、import op 撤销书签与新建文件夹 |
 | `src/dashboard/lib/snapshot-ops.test.ts` | 恢复点按 id 校准、保留 dateAdded、跨根目录移动 |
-| `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见 |
+| `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见、main_frame 过滤、注册回滚、过期清理 |
+| `src/core/storage.test.ts` | 同步 8KB 分片往返、直存/缩容清旧分片、配额失败保留旧值、clearAllStored |
+| `src/core/roving.test.ts` | tab 方向键/Home/End/禁用跳过/空列表 |
+| `src/background.test.ts` | 右键菜单注册与语言切换、菜单点击新建/聚焦 dashboard |
+| `src/popup/data.test.ts` | 弹窗统计计算、同步优先合并与本地 apiKey 保留 |
+| `src/worker/scan.worker.test.ts` | 跳过内网/凭据、重定向链、内网跳转拦截、循环上限 |
+| `src/dashboard/store/scan.test.ts` | 扫描启动/结果映射/acknowledge、断点恢复、worker 异常暂停、取消与竞态丢弃 |
 | `src/core/parity.test.ts` | 另含书签状态筛选（稳定代码） |
-| `src/smoke.test.ts` | 构建产物冒烟、manifest 权限（history/webRequest 仅 optional） |
+| `src/smoke.test.ts` | 每次重构构建产物冒烟、manifest 权限/本地化、`_locales` 与 popup 产物 |
 | `src/core/security.test.ts` | AI 隐私过滤/HTTPS 端点/畸形指令/快照动态词条 |
 | `src/core/bookmark-query.test.ts` | 书签筛选 URL 往返、缺省/非法值、编码 |
 | `src/core/hash.test.ts` | hash 路由与查询参数编解码 |

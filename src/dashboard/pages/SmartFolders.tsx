@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { Download, FolderSearch, Info, Tag, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -75,7 +75,7 @@ export function SmartFolders() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'move', count: targets.length, summary: rec.summary });
         await reload();
-        pushToast(t('已移动 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) });
+        pushToast(tn(targets.length, '已移动 {v0} 条'), { label: t('撤销'), run: () => void undo(rec.id) });
       })();
     });
   };
@@ -100,7 +100,7 @@ export function SmartFolders() {
         await pushOp(rec);
         await pushAudit({ at: Date.now(), action: 'delete', count: targets.length, summary: rec.summary });
         await reload();
-        pushToast(t('已删除 {v0} 条', { v0: targets.length }), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
+        pushToast(tn(targets.length, '已删除 {v0} 条'), { label: t('撤销'), run: () => void undo(rec.id) }, t('已自动创建恢复点，可在「备份与恢复」还原'));
       })();
     }, true);
   };

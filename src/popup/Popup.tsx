@@ -1,22 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, Play, Save, X } from 'lucide-react';
 import { localeTag, resolveLang, setLang, t } from '../core/i18n';
-import { STORAGE_KEYS, getStored, getSynced, setStored } from '../core/storage';
-import { DEFAULT_SETTINGS, type MetaMap, type Settings, type Snapshot } from '../core/types';
-import { flattenTree } from '../core/tree';
-import { computeTaskCounts } from '../core/tasks';
-import { barTopLevelCount, BAR_LIMIT } from '../core/pollute';
+import { STORAGE_KEYS, getStored, setStored } from '../core/storage';
+import type { Snapshot } from '../core/types';
 import { addSnapshot, snapshotFromIndex } from '../core/snapshots';
 import { buildHash } from '../core/hash';
-import { loadTree } from '../dashboard/lib/chrome-bookmarks';
-
-interface PopupStats {
-  dead: number;
-  dup: number;
-  empty: number;
-  over: number;
-  bookmarks: number;
-}
+import { loadPopupData, type PopupStats } from './data';
 
 const DASHBOARD_TAB_KEY = 'baozi.dashboardTabId';
 
@@ -63,50 +52,15 @@ export function Popup() {
     let disposed = false;
     const load = async () => {
       try {
-        const [localSettings, localMeta, tree] = await Promise.all([
-          getStored<Partial<Settings>>(STORAGE_KEYS.settings, {}),
-          getStored<MetaMap>(STORAGE_KEYS.meta, {}),
-          loadTree(),
-        ]);
-        const syncedSettings = localSettings.sync
-          ? await getSynced<Partial<Settings> | null>(STORAGE_KEYS.settings, null)
-          : null;
-        const settings: Settings = {
-          ...DEFAULT_SETTINGS,
-          ...localSettings,
-          ai: {
-            ...DEFAULT_SETTINGS.ai,
-            ...(localSettings.ai ?? {}),
-            ...(syncedSettings?.ai ?? {}),
-            apiKey: localSettings.ai?.apiKey ?? '',
-          },
-          scan: { ...DEFAULT_SETTINGS.scan, ...(localSettings.scan ?? {}), ...(syncedSettings?.scan ?? {}) },
-          ui: { ...DEFAULT_SETTINGS.ui, ...(localSettings.ui ?? {}), ...(syncedSettings?.ui ?? {}) },
-          sync: localSettings.sync ?? false,
-          customTags: syncedSettings?.customTags ?? localSettings.customTags ?? [],
-        };
-        let meta: MetaMap = localMeta;
-        if (localSettings.sync) {
-          const syncedMeta = await getSynced<MetaMap | null>(STORAGE_KEYS.meta, null);
-          if (syncedMeta) meta = syncedMeta;
-        }
-        const pref = settings.ui?.lang ?? 'auto';
+        const data = await loadPopupData();
+        if (disposed) return;
+        const pref = data.settings.ui?.lang ?? 'auto';
         setLang(resolveLang(pref, navigator.language));
         document.documentElement.lang = localeTag();
-        const theme = settings.ui?.theme ?? 'system';
+        const theme = data.settings.ui?.theme ?? 'system';
         const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
-        const index = flattenTree(tree);
-        const counts = computeTaskCounts(index, meta);
-        const bar = barTopLevelCount(index);
-        if (disposed) return;
-        setStats({
-          dead: counts.broken,
-          dup: counts.duplicates,
-          empty: counts.emptyFolders,
-          over: Math.max(0, bar - BAR_LIMIT),
-          bookmarks: index.bookmarks.length,
-        });
+        setStats(data.stats);
       } catch {
         if (!disposed) setMsg(t('读取书签失败'));
       }
@@ -123,24 +77,14 @@ export function Popup() {
   const createSnapshot = async () => {
     setBusy(true);
     try {
-      const [tree, localSettings, localMeta, snapshots] = await Promise.all([
-        loadTree(),
-        getStored<Partial<Settings>>(STORAGE_KEYS.settings, {}),
-        getStored<MetaMap>(STORAGE_KEYS.meta, {}),
-        getStored<Snapshot[]>(STORAGE_KEYS.snapshots, []),
-      ]);
-      let meta = localMeta;
-      if (localSettings.sync) {
-        const syncedMeta = await getSynced<MetaMap | null>(STORAGE_KEYS.meta, null);
-        if (syncedMeta) meta = syncedMeta;
-      }
-      const index = flattenTree(tree);
-      if (index.bookmarks.length === 0) {
+      const data = await loadPopupData();
+      const snapshots = await getStored<Snapshot[]>(STORAGE_KEYS.snapshots, []);
+      if (data.index.bookmarks.length === 0) {
         setMsg(t('还没有书签，无法创建恢复点'));
         return;
       }
       const summary = '弹窗手动创建';
-      const snap = snapshotFromIndex(index, meta, tree, summary, [summary]);
+      const snap = snapshotFromIndex(data.index, data.meta, data.tree, summary, [summary]);
       const ok = await setStored(STORAGE_KEYS.snapshots, addSnapshot(snapshots, snap));
       if (!ok) throw new Error('storage failed');
       setMsg(t('已创建恢复点'));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { t } from '../../core/i18n';
+import { t, tn } from '../../core/i18n';
 
 export interface BulkAction {
   id?: string;
@@ -49,7 +49,7 @@ export function BulkBar({
   return (
     <div ref={ref} className="card card-sub bulk-bar" role="region" aria-label={t('批量操作')}>
       <div className="card-body flex flex-wrap items-center gap-2 !py-3">
-        <span className="shrink-0 text-sm font-medium">{t('已选 {v0} 条', { v0: count })}</span>
+        <span className="shrink-0 text-sm font-medium">{tn(count, '已选 {v0} 条')}</span>
         {extra}
         {actions.map((a, i) => (
           <button
