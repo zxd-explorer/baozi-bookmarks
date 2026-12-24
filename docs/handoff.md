@@ -75,7 +75,7 @@
 - **权限**：必需仅 `bookmarks/storage/unlimitedStorage/favicon/search/contextMenus`；`history`/`webRequest`/`<all_urls>` 只能 optional；manifest 禁 `key`/`update_url`；contextMenus 仅网页/链接菜单。
 - **开发流程**：写失败测试（core 纯函数必测）→ 实现 → `npm test` + `typecheck` + `build`（可加 `build:firefox`/`bench`）→ 独立验证/实测 → commit；版本号 `0.0.0` 加功能第二位+1、修 bug 第三位+1，同步 package/manifest/config/lock/CHANGELOG/商店文案/隐私页与 `release/privacy-site/index.html`。
 - **测试辅助**：`src/dev/mockChrome.ts` 仅 DEV 不打包；Edge headless 验证先 `Page.bringToFront` + `Emulation.setFocusEmulationEnabled`，不点文件选择框，确认框拦截取消；`smoke.test.ts` 每次 `npm test` 重建 dist 并校验产物/`_locales`/popup；`npm run bench` 用 `bench/vitest.config.ts`。
-- **已知风险**：切换界面语言会因 App `<div key={lang}>` 整棵重挂载（既有行为，进行中任务会断）；`applyPreview` 生成期间离开页面仍会取消 AI 请求（预览不存盘）；`keepUntilVisit` 未回访的保活页保留到会话结束；Transfer HTML 导入异常时 `importProgress` 无 try/finally（历史遗留）；未做 Edge 真机手工验收。
+- **已知风险**：切换界面语言会因 App `<div key={lang}>` 整棵重挂载（既有行为，进行中任务会断）；`applyPreview` 生成期间离开页面仍会取消 AI 请求（预览不存盘）；`keepUntilVisit` 未回访的保活页保留到会话结束（最多 6 个）；`isSelfWrite` 对近 10s 内本页旧值签名重放可能误忽略跨页外部写；未做 Edge 真机手工验收。
 
 ## 未完成（交给下一个 session）
 
@@ -86,10 +86,10 @@
    - 侧栏进度条：扫描运行切页、确定/不确定进度、四语/reduced-motion、窄屏抽屉内显示。
    - 链接检查：行内操作簇（其实能用/更新、搜索、编辑、忽略、删除）、批量栏单/多条动作、折叠清选/全选展开、批处理中行内禁用、跳出去取消选中、已编辑书签在底部。
    - 扫描/全部书签/重复/文件夹/网址优化/标签/时间线/规则/智能文件夹/总览安全清理/备份恢复/分享码/设置/popup/右键菜单；四语 320/390/768/1280 版式。
-2. **GitHub 推送**：`git push origin main`（若网络恢复）；确认 GitHub 上最新提交与本地一致。
-3. **正式发版（验收通过后）**：`npm run bench` → 打 `v0.14.1` tag（当前只有 `v0.3.0`/`v0.3.0-rc1`）→ 提交 Chrome Web Store / Edge 审核；商店后台手填隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/（已写入 `docs/store/partner-center-copy.md`）。
-4. **上架素材**：`docs/store/screenshots/` 6 张截图与宣传图是旧 UI，正式提交前按最终 UI 重拍（`docs/store/` 已有路径，`npm run icons` 生图标）。
-5. **隐私站确认**：`release/privacy-site` 已推 `588bd26`；验收时确认 https://zxd-explorer.github.io/baozi-privacy/ Pages 已刷新。
+2. **正式发版（验收通过后）**：打 `v0.14.1` tag（当前只有 `v0.3.0`/`v0.3.0-rc1`）→ 提交 Chrome Web Store / Edge 审核；商店后台手填隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/（已写入 `docs/store/partner-center-copy.md`；`npm run bench` 已通过）。
+3. **上架素材**：`docs/store/screenshots/` 6 张截图与宣传图是旧 UI，正式提交前按最终 UI 重拍（`docs/store/` 已有路径，`npm run icons` 生图标）。
+4. **GitHub 说明**：主仓已同步（`git status -sb` 无 ahead）；后续再改先 commit 后 `git push origin main`。
+5. **隐私站**：`release/privacy-site` 已推 `588bd26`；线上内容已确认 HTTP 200 / 0.14.1（若再改隐私文案需重推并确认 Pages 刷新）。
 6. **Firefox（暂停）**：`npm run build:firefox` 已产出 `dist-firefox/`；真机/上架等用户确认。
 7. **小 backlog（剩余）**：`editedChanges` 的 tags/note/alias 只在手动表单保存时记录（AI/批量/规则打标签未逐条记）；保活未回访页超上限淘汰无提示；手机端继续用按钮替代拖拽；其余 backlog 已收口。
 
