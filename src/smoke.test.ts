@@ -27,7 +27,8 @@ function readLocales(dir: string): Record<string, Record<string, { message: stri
 
 describe('firefox build output', () => {
   beforeAll(() => {
-    execSync('npm run build:firefox', { stdio: 'ignore', timeout: 120_000 });
+    // vitest 会把 NODE_ENV 设为 test，导致 Vite 产出 jsx-dev-runtime；强制 production 与真实构建一致
+    execSync('npm run build:firefox', { stdio: 'ignore', timeout: 120_000, env: { ...process.env, NODE_ENV: 'production' } });
   }, 120_000);
 
   it('uses Firefox MV3 background scripts and AMO manifest fields', () => {
@@ -56,6 +57,8 @@ describe('firefox build output', () => {
     for (const f of ['background.js', 'dashboard.html', 'popup.html', 'assets', '_locales']) {
       expect(fs.existsSync(`dist-firefox/${f}`), `dist-firefox/${f}`).toBe(true);
     }
+    const fxAssets = fs.readdirSync('dist-firefox/assets') as string[];
+    expect(fxAssets.some((f) => f.includes('jsx-dev-runtime'))).toBe(false);
   });
 });
 
@@ -92,7 +95,7 @@ describe('manifest', () => {
 describe('build output', () => {
   beforeAll(() => {
     // 总是重建产物，保证断言针对当前源码而不是陈旧/缺失的 dist
-    execSync('npm run build', { stdio: 'ignore', timeout: 120_000 });
+    execSync('npm run build', { stdio: 'ignore', timeout: 120_000, env: { ...process.env, NODE_ENV: 'production' } });
   }, 120_000);
 
   it('contains required extension entries and popup chunk', () => {
@@ -101,6 +104,7 @@ describe('build output', () => {
     }
     const files = fs.readdirSync('dist') as string[];
     expect(files.some((f) => /^popup-.*\.js$/.test(f))).toBe(true);
+    expect((fs.readdirSync('dist/assets') as string[]).some((f) => f.includes('jsx-dev-runtime'))).toBe(false);
     const distManifest = JSON.parse(fs.readFileSync('dist/manifest.json', 'utf8')) as {
       permissions?: string[];
       default_locale?: string;
