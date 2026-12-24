@@ -325,6 +325,9 @@ export function App() {
     const next = syncKeepAlive(keepRef.current, route, navProgress);
     keepRef.current = next;
     setMounted(next.mounted);
+    if (next.evicted && next.evicted.length > 0) {
+      useUiStore.getState().pushToast(t('后台保留页面超过上限，最早完成的任务结果已释放，请重新执行'));
+    }
   }, [navProgress, route]);
   const [compactNav, setCompactNav] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,

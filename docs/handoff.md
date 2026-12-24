@@ -4,7 +4,7 @@
 
 ## 回家先做（5 分钟）
 
-1. **GitHub 状态**：网络已恢复，主仓已推送并与 `origin/main` 同步（`git status -sb` 无 ahead；若回家后显示 ahead，执行 `git push origin main`）。
+1. **GitHub 状态**：当前网络连不上 `github.com:443`，本地 `main` 与 `v0.14.1` tag 待推送；网络恢复后执行 `git push origin main && git push origin v0.14.1`，用 `git status -sb` 确认无 ahead。
 2. **重新加载扩展**：Edge/Chrome 打开扩展管理页 → 重新加载 `dist/`（或重新 `npm run build` 后加载），确认右上角版本 `0.14.1`。
 3. **验证标签实时同步**：标签页点「AI 打标签（全部未打）」→ 预览「写入选中标签」；观察：
    - 按钮未打数、侧栏「标签」徽标、分布页「未贴标签 %」、总览「未归类」应立即同步更新；
@@ -19,7 +19,7 @@
 ## 当前状态（2026-12-23）
 
 - 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 272 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；隐私站线上返回 200 且版本 0.14.1；`dist/` 可加载到 Edge 做真机验收。
-- 主仓本地包含今天下午全部提交；已全部推送至 `origin/main`（当前 `git status -sb` 无 ahead；最新提交见 `git log -1`）。隐私站嵌套仓 `release/privacy-site` 在 `588bd26`（已同步 `origin/main`）。
+- 主仓本地含今天下午全部提交与 tag `v0.14.1`（最新提交见 `git log -1`）；因 `github.com:443` 连接失败，最后一个提交与 tag 待 push（`git status -sb` 显示 ahead 1，网络恢复执行 `git push origin main && git push origin v0.14.1`）。隐私站嵌套仓在 `588bd26`（已同步 `origin/main`）。商店截图/宣传图已按最终深色 UI 重拍；上传包已生成在 `release/baozi-bookmarks-0.14.1.zip`（`.gitignore` 忽略，本地文件）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
 
@@ -63,7 +63,7 @@
 - **Storage / sync**：所有写入走 `core/storage.ts` 串行队列；页面更新 meta/settings 优先 `updateMeta/updateMetaEntry/updateSettings`；`storage.onChanged` 本地/同步回声必须用 `isSelfWrite` 忽略（不能只比较当前状态，否则连续写入会被旧回声回滚）；同步大值分片读取用 `getSynced`；App 同步事件串行并归并 `.chunk.` 子键。
 - **meta 键**：按 `urlKey` 存；`ignored` 在所有统计/清理/任务前过滤；编辑标记 `editedAt/editedTitle/editedChanges`，圆框仅显示当前仍为改动后值的字段（`visibleEditedChanges`）。
 - **AI 打标签容错**：`generateTags` 按批 try/catch + 最多试 2 次；`rows` 按 urlKey upsert；`tagMissing` 记录未覆盖目标；内网/含凭据 `aiEligible` 过滤并单独提示；`applyPreview` 单次 `setMeta` 后写 tag op。
-- **路由保活与任务**：任一异步任务必须通过 `useNavProgress(route, progress)` 上报才会被保活；保活期间页面不卸载、`mountedRef` 为 true，局部进度/预览不丢；任务结束或真正卸载时 hook 自动清进度；保活隐藏页在用户一直不回访时保留到会话结束（最多 18 页）。
+- **路由保活与任务**：任一异步任务必须通过 `useNavProgress(route, progress)` 上报才会被保活；保活期间页面不卸载、`mountedRef` 为 true，局部进度/预览不丢；任务结束或真正卸载时 hook 自动清进度；保活隐藏页在用户一直不回访时保留到会话结束（完成为待回访的隐藏页最多 6 个，超限淘汰最早并 toast 提示）。
 - **导航任务进度**：Sidebar 读 `ui.navProgress`；扫描运行状态由 `useScanStore` 直接覆盖；`useNavProgress` 只写该字段；不要用渲染闭包写 UI store 其他字段。
 - **智能整理拖拽**：`reorderPlanRow` 只允许同级同父；`reorderPlanBookmark` 只允许同一分类内；HTML5 拖拽仅桌面鼠标/键盘，触屏走 `sm:hidden` 上下按钮；拖拽数据 MIME `application/x-baozi-organize-row / -bookmark`。
 - **批量栏**：`BulkBar` inline 贴最后勾选行（`.bulk-bar-inline`，`lastSelectedId`）；折叠站点清该站点勾选并隐藏栏；全部书签虚拟列表锚点滚出可视区时批量栏随行卸载（已知限制）。
@@ -86,12 +86,12 @@
    - 侧栏进度条：扫描运行切页、确定/不确定进度、四语/reduced-motion、窄屏抽屉内显示。
    - 链接检查：行内操作簇（其实能用/更新、搜索、编辑、忽略、删除）、批量栏单/多条动作、折叠清选/全选展开、批处理中行内禁用、跳出去取消选中、已编辑书签在底部。
    - 扫描/全部书签/重复/文件夹/网址优化/标签/时间线/规则/智能文件夹/总览安全清理/备份恢复/分享码/设置/popup/右键菜单；四语 320/390/768/1280 版式。
-2. **正式发版（验收通过后）**：打 `v0.14.1` tag（当前只有 `v0.3.0`/`v0.3.0-rc1`）→ 提交 Chrome Web Store / Edge 审核；商店后台手填隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/（已写入 `docs/store/partner-center-copy.md`；`npm run bench` 已通过）。
-3. **上架素材**：`docs/store/screenshots/` 6 张截图与宣传图是旧 UI，正式提交前按最终 UI 重拍（`docs/store/` 已有路径，`npm run icons` 生图标）。
-4. **GitHub 说明**：主仓已同步（`git status -sb` 无 ahead）；后续再改先 commit 后 `git push origin main`。
+2. **正式发版（验收通过后）**：本地已打 `v0.14.1` tag（待网络恢复 push）并打包 `release/baozi-bookmarks-0.14.1.zip`；需用你的商店账号在 Chrome Web Store / Edge Partner Center 上传包、填隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/（已写入 `docs/store/partner-center-copy.md`）并提交审核（外部账号步骤无法代做）。
+3. **上架素材**：已重拍 6 张 1280×800 深色主题截图与大小宣传图；若正式提交前再改 UI 需同步重拍。
+4. **GitHub 说明**：主仓同步以 `git status -sb` 为准；后续再改先 commit 后 `git push origin main`。
 5. **隐私站**：`release/privacy-site` 已推 `588bd26`；线上内容已确认 HTTP 200 / 0.14.1（若再改隐私文案需重推并确认 Pages 刷新）。
 6. **Firefox（暂停）**：`npm run build:firefox` 已产出 `dist-firefox/`；真机/上架等用户确认。
-7. **小 backlog（剩余）**：`editedChanges` 的 tags/note/alias 只在手动表单保存时记录（AI/批量/规则打标签未逐条记）；保活未回访页超上限淘汰无提示；手机端继续用按钮替代拖拽；其余 backlog 已收口。
+7. **设计边界（非未完成）**：`editedChanges` 的 tags/note/alias 只记录手动表单保存（AI/批量/规则打标签不冒标「已编辑」）；移动端触屏保留上下按钮替代 HTML5 拖拽；保活待回访页超上限 6 时 toast 提示并释放最早结果。
 
 ## 发布清单（Edge / Chrome）
 
@@ -100,11 +100,12 @@
 - [ ] 0.14.1 真机手工验收（见上）
 - [x] `mockChrome` 不进入生产构建；manifest 无 `key`/`update_url`，`_locales/` 四语随产物复制
 - [x] 主仓已与 `origin/main` 同步（`git status -sb` 无 ahead）；隐私站已推至 `588bd26`
-- [ ] 验收通过后打 `v0.14.1` tag 并提交商店审核
+- [x] 本地已打 `v0.14.1` tag 并生成 `release/baozi-bookmarks-0.14.1.zip`（tag/main 待网络恢复 push）
+- [ ] 商店账号上传 zip、填写隐私 URL 并提交审核（验收后由你操作）
 
 ### 视觉与资产
 - [x] 左上角「包子」文字框 `BaoziLogo.tsx`；图标 `npm run icons` 生成并进入 `dist/icons/`
-- [ ] 正式提交前重拍 6 张 1280×800 商店截图与宣传图（路径 `docs/store/`）
+- [x] 已按最终 UI 重拍 6 张 1280×800 商店截图与大小宣传图（深色主题，`docs/store/screenshots/` + `promo-marquee-1400x560.png` / `promo-small-440x280.png`）
 
 ### 商店文案与合规
 - [x] 商店文案：`docs/store/listing.md`（0.14.1 已同步）
@@ -115,7 +116,7 @@
 
 ## 最近 10 条记录
 
-0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数 + backlog）**：全部书签虚拟列表批量栏滚动兜底悬浮；`editedChanges` 扩展标签/备注/别名与 `BookmarkEditedBox` 五项展示；自定义搜索地址实时校验；`keepUntilVisit` 上限 6；Transfer 导入进度 try/finally；bench 通过；隐私站 200/0.14.1 已确认；智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 272 项
+0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数 + backlog + 素材）**：保活超限淘汰 toast（四语）；重拍深色 6 图+大小宣传图；创建本地 `v0.14.1` tag 与 `release/baozi-bookmarks-0.14.1.zip`；`github.com` 网络不通致最后提交/tag 待 push；全部书签虚拟列表批量栏滚动兜底悬浮；`editedChanges` 扩展标签/备注/别名与 `BookmarkEditedBox` 五项展示；自定义搜索地址实时校验；`keepUntilVisit` 上限 6；Transfer 导入进度 try/finally；bench 通过；隐私站 200/0.14.1 已确认；智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 272 项
 1. **0.14.0 自定义搜索引擎与已编辑内容圆框**：设置页搜索引擎自定义模板（`{query}`/`%s`，非法回退 Bing）；`core/edited.ts` 记录 `editedChanges`；问题页/全部书签行内绿色圆角框；测试 38 文件 257 项
 2. **0.13.1 批量操作栏就近显示**：扫描页/全部书签 BulkBar 改为紧贴最后勾选行下方行内栏（`.bulk-bar-inline`，`lastSelectedId`）；测试 37 文件 253 项
 3. **0.13.0 问题书签搜索与编辑标记**：`core/search-engine.ts`（Bing/Google/百度/DuckDuckGo/自定义）；问题页「编辑」旁「搜索」；`editedAt/editedTitle`；测试 37 文件 253 项

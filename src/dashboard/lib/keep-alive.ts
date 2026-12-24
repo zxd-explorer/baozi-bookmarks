@@ -4,6 +4,8 @@ export interface KeepAliveState {
   mounted: Route[];
   hadTask: Partial<Record<Route, boolean>>;
   keepUntilVisit: Set<Route>;
+  /** 本次同步因超上限被淘汰的已完成隐藏页。 */
+  evicted?: Route[];
 }
 
 /** 隐藏期间完成待回访的保活页上限，超限丢弃最早一个。 */
@@ -22,6 +24,7 @@ export function syncKeepAlive(
   const keepUntilVisit = new Set(state.keepUntilVisit);
   keepUntilVisit.delete(route);
   const hadTask: Partial<Record<Route, boolean>> = {};
+  const evicted: Route[] = [];
   for (const r of mounted) {
     const active = !!tasks[r];
     hadTask[r] = active;
@@ -31,9 +34,10 @@ export function syncKeepAlive(
         const oldest = keepUntilVisit.values().next().value;
         if (oldest === undefined) break;
         keepUntilVisit.delete(oldest);
+        evicted.push(oldest);
       }
     }
   }
   const nextMounted = mounted.filter((r) => r === route || !!tasks[r] || keepUntilVisit.has(r));
-  return { mounted: nextMounted, hadTask, keepUntilVisit };
+  return { mounted: nextMounted, hadTask, keepUntilVisit, ...(evicted.length > 0 ? { evicted } : {}) };
 }

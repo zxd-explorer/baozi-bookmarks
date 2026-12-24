@@ -30,13 +30,16 @@ describe('syncKeepAlive', () => {
   it('caps completed hidden pages kept until revisited', () => {
     let s = initial('overview');
     const routes = ['tags', 'organize', 'rules', 'timeline', 'transfer', 'share', 'ai', 'duplicates'] as const;
+    let evicted = 0;
     for (const r of routes) {
       s = syncKeepAlive(s, r, { [r]: true });
       s = syncKeepAlive(s, 'overview', { [r]: true });
       s = syncKeepAlive(s, 'overview', {});
+      evicted += s.evicted?.length ?? 0;
     }
     expect(s.keepUntilVisit.size).toBe(6);
     expect(s.mounted.length).toBe(7);
+    expect(evicted).toBe(2);
   });
 
   it('drops a completed background page after the visit leaves it', () => {

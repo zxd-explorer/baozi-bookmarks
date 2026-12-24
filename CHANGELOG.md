@@ -19,6 +19,7 @@
 - **标签实时同步修复**：`core/storage.ts` 新增 `isSelfWrite` 自写回声识别（local/sync，10s/每键 32 条签名），`App.tsx` 的 `storage.onChanged` 忽略本上下文刚写入的旧快照，修复连续写 meta（AI 打标签等）时旧 storage 回声回滚内存状态导致「打完标签仍显示未打/标签丢失」；`applyPreview` 改为内存合并全部勾选行后单次 `setMeta` 写入（避免 241 次整表落盘/竞争）；补 storage 单测。
 - **收尾 backlog**：全部书签虚拟列表批量栏锚点滚出可视区时回退底部固定悬浮栏；`editedChanges` 扩展 `tags/note/alias` 并在全部书签编辑标签、标签页保存备注/别名时记录，`BookmarkEditedBox` 显示五项；设置页自定义搜索地址实时校验/`aria-invalid` + 空值与非法提示；保活待回访页上限 6；Transfer 导入进度 `try/finally` 清理；`npm run bench` 通过；隐私站确认 HTTP 200 / 0.14.1。
 - 版本 `0.14.1` 同步 package/manifest/config/lock/商店文案/隐私页；测试 39 文件 272 项通过。
+- **保活超限提示与商店素材**：`syncKeepAlive` 超限淘汰待回访页返回 `evicted`，App toast「后台保留页面超过上限…」（四语）；重拍 6 张 1280×800 深色 UI 商店截图与 1400×560/440×280 宣传图；生成 `release/baozi-bookmarks-0.14.1.zip`。
 
 ## 0.14.0
 

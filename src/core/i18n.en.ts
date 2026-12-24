@@ -1406,6 +1406,7 @@ export const EN: Record<string, string> = {
   "拖动调整顺序": "Drag to reorder",
   "自定义搜索地址需以 http:// 或 https:// 开头，否则将使用 Bing": "Custom search URL must start with http:// or https://; otherwise Bing is used",
   "留空时使用 Bing 搜索": "Leave empty to search with Bing",
+  "后台保留页面超过上限，最早完成的任务结果已释放，请重新执行": "Too many background results were kept; the earliest finished result was released. Please run it again.",
   "一级分类数量": "Top-level categories",
   "自动（系统决定）": "Auto (decided by system)",
   "要求：一级分类不超过 {v0} 个（用户指定），最多 {v1} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。": "Requirements: no more than {v0} top-level categories (user-specified), up to {v1} levels, no more than 30 categories total; use Chinese or common English terms for category names, not full sentences.",
