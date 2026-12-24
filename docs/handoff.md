@@ -14,11 +14,11 @@
    - 左侧大类/子类抓左侧手柄拖动，在目标行上半/下半松手 = 插到前/后；整块（含子类）移动；
    - 右侧当前分类书签拖手柄到目标书签前/后；落点有上下色线；
    - 手机窄屏（<640px）保留悬停 ↑/↓ 按钮兜底；桌面手柄可 Tab 聚焦后按 ↑/↓。
-5. 验收通过后再决定是否 `npm run bench`、打 `v0.14.1` tag、更新商店素材（见下方清单）。
+5. 验收通过后打 `v0.14.1` tag、更新商店素材（见下方清单；`npm run bench` 已通过）。
 
 ## 当前状态（2026-12-23）
 
-- 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 269 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox` 通过；`dist/` 可加载到 Edge 做真机验收。
+- 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 272 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；隐私站线上返回 200 且版本 0.14.1；`dist/` 可加载到 Edge 做真机验收。
 - 主仓本地包含今天下午全部提交；已全部推送至 `origin/main`（当前 `git status -sb` 无 ahead；最新提交见 `git log -1`）。隐私站嵌套仓 `release/privacy-site` 在 `588bd26`（已同步 `origin/main`）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
@@ -43,6 +43,13 @@
   - 右栏当前分类书签拖动到目标书签前/后（`reorderPlanBookmark`）；
   - 桌面（≥640px）隐藏上下按钮、显示拖动手柄，手柄可 Tab 聚焦并 ↑/↓ 键盘排序；移动端（<640px）保留上下按钮（HTML5 拖拽不支持触屏）。
 - 执行中禁用范围/数量/层级/思考强度/放弃/调整/AI 重生成；`applyProgress` 显示 `BatchProgress`。
+
+### 收尾 backlog（已做）
+- 全部书签虚拟列表批量栏兜底：锚点行滚出可视区/未挂载时隐藏行内栏并显示底部固定 `.bulk-bar` 悬浮栏，回视口恢复（scroll + resize + ResizeObserver + 行 DOM 可见性检测）。
+- 已编辑记录扩展 `tags/note/alias`：`EditedChanges` 五字段统一 `EditedValues` 对照；全部书签编辑标签、标签页保存备注/别名写入 `editedChanges`；`BookmarkEditedBox` 显示五项并各页面传入当前 tags/note/alias。
+- 自定义搜索地址实时校验：`validateCustomSearchUrl`（空/非法/合法），设置页非法红字提示回退 Bing + 空值灰字提示，`aria-invalid`。
+- `keepUntilVisit` 完成待回访页上限 6（超限丢最早）；`Transfer` 导入进度 `try/catch/finally` 清理并提前登记进度。
+- `npm run bench` 通过（1 文件 1 项）；隐私站确认 HTTP 200 且 0.14.1。
 
 ### AI 打标签容错 + 实时同步修复
 - `generateTags`：每批独立 try/catch，瞬时失败同批最多重试一次（1.2s，AbortError 不重试）；失败/取消保留已生成预览；未返回项显示数量并可「重试未返回」（按 `urlKey` upsert 合并）；内网/含账号密码书签不发送并在生成与预览中提示数量。
@@ -84,13 +91,12 @@
 4. **上架素材**：`docs/store/screenshots/` 6 张截图与宣传图是旧 UI，正式提交前按最终 UI 重拍（`docs/store/` 已有路径，`npm run icons` 生图标）。
 5. **隐私站确认**：`release/privacy-site` 已推 `588bd26`；验收时确认 https://zxd-explorer.github.io/baozi-privacy/ Pages 已刷新。
 6. **Firefox（暂停）**：`npm run build:firefox` 已产出 `dist-firefox/`；真机/上架等用户确认。
-7. **小 backlog**：Bookmarks 虚拟列表选中锚点滚出可视区批量栏随行卸载（需滚回）；`editedChanges` 扩展 tags/note/alias；自定义搜索模板实时校验；保活页未回访一直挂载可考虑设置上限/提示；Transfer 导入异常补 try/finally。
+7. **小 backlog（剩余）**：`editedChanges` 的 tags/note/alias 只在手动表单保存时记录（AI/批量/规则打标签未逐条记）；保活未回访页超上限淘汰无提示；手机端继续用按钮替代拖拽；其余 backlog 已收口。
 
 ## 发布清单（Edge / Chrome）
 
 ### 技术与验证
-- [x] `npm test`（39 文件 269 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox` 通过
-- [ ] `npm run bench` 最终发布前跑一次
+- [x] `npm test`（39 文件 272 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过
 - [ ] 0.14.1 真机手工验收（见上）
 - [x] `mockChrome` 不进入生产构建；manifest 无 `key`/`update_url`，`_locales/` 四语随产物复制
 - [x] 主仓已与 `origin/main` 同步（`git status -sb` 无 ahead）；隐私站已推至 `588bd26`
@@ -104,11 +110,12 @@
 - [x] 商店文案：`docs/store/listing.md`（0.14.1 已同步）
 - [x] 隐私政策：`docs/store/privacy-policy.md` + `privacy-policy.html`（2026-12-23 / 0.14.1，四语）
 - [x] 隐私政策 URL 已填 `docs/store/partner-center-copy.md`
+- [x] 隐私站线上内容已确认 HTTP 200 / 0.14.1
 - [ ] 商店后台手动填写隐私政策 URL 并提交审核
 
 ## 最近 10 条记录
 
-0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数）**：智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 269 项
+0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数 + backlog）**：全部书签虚拟列表批量栏滚动兜底悬浮；`editedChanges` 扩展标签/备注/别名与 `BookmarkEditedBox` 五项展示；自定义搜索地址实时校验；`keepUntilVisit` 上限 6；Transfer 导入进度 try/finally；bench 通过；隐私站 200/0.14.1 已确认；智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 272 项
 1. **0.14.0 自定义搜索引擎与已编辑内容圆框**：设置页搜索引擎自定义模板（`{query}`/`%s`，非法回退 Bing）；`core/edited.ts` 记录 `editedChanges`；问题页/全部书签行内绿色圆角框；测试 38 文件 257 项
 2. **0.13.1 批量操作栏就近显示**：扫描页/全部书签 BulkBar 改为紧贴最后勾选行下方行内栏（`.bulk-bar-inline`，`lastSelectedId`）；测试 37 文件 253 项
 3. **0.13.0 问题书签搜索与编辑标记**：`core/search-engine.ts`（Bing/Google/百度/DuckDuckGo/自定义）；问题页「编辑」旁「搜索」；`editedAt/editedTitle`；测试 37 文件 253 项

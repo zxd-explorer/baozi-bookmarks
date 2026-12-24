@@ -1404,6 +1404,8 @@ export const ES: Record<string, string> = {
   "进行中": "En curso",
   "正在标记为能用": "Marcando como utilizables",
   "拖动调整顺序": "Arrastra para reordenar",
+  "自定义搜索地址需以 http:// 或 https:// 开头，否则将使用 Bing": "La URL de búsqueda personalizada debe empezar por http:// o https://; si no, se usará Bing",
+  "留空时使用 Bing 搜索": "Déjalo vacío para buscar con Bing",
   "一级分类数量": "Categorías de primer nivel",
   "自动（系统决定）": "Auto (lo decide el sistema)",
   "要求：一级分类不超过 {v0} 个（用户指定），最多 {v1} 层，总分类数不超过 30 个；分类名用中文或通用英文术语，不要写整句话。": "Requisitos: como máximo {v0} categorías de primer nivel (elegidas por el usuario), hasta {v1} niveles y no más de 30 categorías en total; usa nombres en chino o términos comunes en inglés, no frases completas.",

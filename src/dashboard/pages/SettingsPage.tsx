@@ -10,7 +10,7 @@ import { Section } from '../components/Guide';
 import { THEMES } from '../lib/theme';
 import { TabStrip } from '../components/TabStrip';
 import { t, type LangPref } from '../../core/i18n';
-import { SEARCH_ENGINES, type SearchEngine } from '../../core/search-engine';
+import { SEARCH_ENGINES, validateCustomSearchUrl, type SearchEngine } from '../../core/search-engine';
 import { parseExcludedHosts } from '../../core/scan-select';
 
 export function SettingsPage() {
@@ -177,13 +177,24 @@ export function SettingsPage() {
               ))}
             </TabStrip>
             {settings.ui.searchEngine === 'custom' && (
-              <input
-                className="input mt-3 max-w-80 text-sm"
-                value={settings.ui.customSearchUrl ?? ''}
-                onChange={(e) => patch({ ui: { ...settings.ui, customSearchUrl: e.target.value } })}
-                placeholder="https://example.com/search?q={query}"
-                aria-label={t('自定义搜索地址')}
-              />
+              <div className="mt-3 max-w-80">
+                <input
+                  className="input w-full text-sm"
+                  value={settings.ui.customSearchUrl ?? ''}
+                  onChange={(e) => patch({ ui: { ...settings.ui, customSearchUrl: e.target.value } })}
+                  placeholder="https://example.com/search?q={query}"
+                  aria-label={t('自定义搜索地址')}
+                  aria-invalid={validateCustomSearchUrl(settings.ui.customSearchUrl ?? '') === 'invalid'}
+                />
+                {validateCustomSearchUrl(settings.ui.customSearchUrl ?? '') === 'invalid' && (
+                  <p className="mt-1.5 text-xs" style={{ color: 'var(--danger)' }}>
+                    {t('自定义搜索地址需以 http:// 或 https:// 开头，否则将使用 Bing')}
+                  </p>
+                )}
+                {validateCustomSearchUrl(settings.ui.customSearchUrl ?? '') === 'empty' && (
+                  <p className="mt-1.5 text-xs text-[var(--text-3)]">{t('留空时使用 Bing 搜索')}</p>
+                )}
+              </div>
             )}
           </div>
         </div>

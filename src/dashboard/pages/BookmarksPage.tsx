@@ -130,6 +130,7 @@ export function BookmarksPage() {
   );
   const [urlFocus, setUrlFocus] = useState<string | null>(() => initialQuery.parsed.focus);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [anchorVisible, setAnchorVisible] = useState(true);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; title: string; url: string; tags: string } | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null);
@@ -385,6 +386,43 @@ export function BookmarksPage() {
     setLastSelectedId(selected.size ? [...selected][0] : null);
   }, [selected, lastSelectedId]);
 
+  useEffect(() => {
+    if (selected.size === 0 || !lastSelectedId) {
+      setAnchorVisible(true);
+      return;
+    }
+    const scroller = parentRef.current;
+    if (!scroller) {
+      setAnchorVisible(true);
+      return;
+    }
+    const check = () => {
+      const idx = list.findIndex((b) => b.id === lastSelectedId);
+      if (idx < 0) {
+        setAnchorVisible(false);
+        return;
+      }
+      const row = scroller.querySelector<HTMLElement>(`[data-index="${idx}"]`);
+      if (!row) {
+        setAnchorVisible(false);
+        return;
+      }
+      const r = row.getBoundingClientRect();
+      const host = scroller.getBoundingClientRect();
+      setAnchorVisible(r.bottom > host.top && r.top < host.bottom);
+    };
+    check();
+    scroller.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    ro?.observe(scroller);
+    return () => {
+      scroller.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+      ro?.disconnect();
+    };
+  }, [selected, lastSelectedId, list, editing, moving, batch]);
+
   const toggle = (id: string) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
@@ -428,6 +466,9 @@ export function BookmarksPage() {
         void (async () => {
           const opIds: string[] = [];
           const beforeMeta = useAppStore.getState().meta;
+          const beforeEntry = beforeMeta[b.urlKey] ?? {};
+          const beforeTags = beforeEntry.tags ?? [];
+          const tagsChanged = JSON.stringify(beforeTags) !== JSON.stringify(tags);
           if (changes.url !== undefined) {
             const currentMeta = useAppStore.getState().meta;
             const res = await updateBookmarkUrlWithRecord(b, rawUrl, { meta: currentMeta, verifiedOk: false, title: changes.title });
@@ -469,16 +510,27 @@ export function BookmarksPage() {
               await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: tagRec.summary });
             }
           }
-          if (changes.title !== undefined || changes.url !== undefined) {
+          if (changes.title !== undefined || changes.url !== undefined || tagsChanged) {
             const editedKey = changes.url !== undefined ? (urlKey(rawUrl) ?? b.urlKey) : b.urlKey;
             if (editedKey) {
               const prevChanges =
                 (editedKey !== b.urlKey ? beforeMeta[editedKey]?.editedChanges : undefined) ??
                 beforeMeta[b.urlKey]?.editedChanges;
+              const editedInput = { ...changes, ...(tagsChanged ? { tags } : {}) };
               await updateMetaEntry(editedKey, {
                 editedAt: Date.now(),
                 editedTitle: changes.title ?? b.title,
-                editedChanges: nextEditedChanges(prevChanges, { title: b.title, url: b.url }, changes),
+                editedChanges: nextEditedChanges(
+                  prevChanges,
+                  {
+                    title: b.title,
+                    url: b.url,
+                    tags: beforeTags,
+                    note: beforeEntry.note ?? '',
+                    alias: beforeEntry.alias ?? '',
+                  },
+                  editedInput,
+                ),
               });
             }
           }
@@ -707,10 +759,10 @@ export function BookmarksPage() {
     },
   ];
 
-  const selectionBar = () =>
+  const selectionBar = (inline = true) =>
     selected.size > 0 ? (
       <BulkBar
-        inline
+        inline={inline}
         count={selected.size}
         onClear={() => setSelected(new Set())}
         extra={
@@ -1098,7 +1150,7 @@ export function BookmarksPage() {
                                     {b.dateAdded && <span>{new Date(b.dateAdded).toLocaleDateString(localeTag())}</span>}
                                   </div>
                                   <div>
-                                    <BookmarkEditedBox changes={entry.editedChanges} title={b.title} url={b.url} />
+                                    <BookmarkEditedBox changes={entry.editedChanges} title={b.title} url={b.url} tags={entry.tags} note={entry.note} alias={entry.alias} />
                                   </div>
                                   <div className="mt-1.5 flex flex-wrap items-center gap-1 md:hidden">
                                     <span className="tag-chip">{b.folderPath || t('根目录')}</span>
@@ -1171,7 +1223,7 @@ export function BookmarksPage() {
                               </>
                             )}
 
-                            {selected.has(b.id) && b.id === lastSelectedId && (
+                            {selected.has(b.id) && b.id === lastSelectedId && anchorVisible && (
                               <div className="col-span-full">{selectionBar()}</div>
                             )}
 
@@ -1209,6 +1261,8 @@ export function BookmarksPage() {
           </div>
         </div>
       </ThreeState>
+
+      {selected.size > 0 && lastSelectedId && !anchorVisible && selectionBar(false)}
 
       <Dialog open={bulkEditOpen} onClose={() => setBulkEditOpen(false)} label={t('批量编辑')}>
         <div className="space-y-4 p-6">

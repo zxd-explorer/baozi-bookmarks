@@ -412,7 +412,14 @@ export function Duplicates() {
                                 <span>{visits[b.id] ? t('访问 {v0} 次', { v0: visits[b.id] }) : b.dateAdded ? t('添加于 {v0}', { v0: new Date(b.dateAdded).toLocaleDateString(localeTag()) }) : t('无访问记录')}</span>
                               </span>
                               <div>
-                                <BookmarkEditedBox changes={meta[b.urlKey]?.editedChanges} title={b.title} url={b.url} />
+                                <BookmarkEditedBox
+                                  changes={meta[b.urlKey]?.editedChanges}
+                                  title={b.title}
+                                  url={b.url}
+                                  tags={meta[b.urlKey]?.tags}
+                                  note={meta[b.urlKey]?.note}
+                                  alias={meta[b.urlKey]?.alias}
+                                />
                               </div>
                             </>
                           )}

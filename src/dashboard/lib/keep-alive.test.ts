@@ -27,6 +27,18 @@ describe('syncKeepAlive', () => {
     expect(s.mounted).toEqual(['overview']);
   });
 
+  it('caps completed hidden pages kept until revisited', () => {
+    let s = initial('overview');
+    const routes = ['tags', 'organize', 'rules', 'timeline', 'transfer', 'share', 'ai', 'duplicates'] as const;
+    for (const r of routes) {
+      s = syncKeepAlive(s, r, { [r]: true });
+      s = syncKeepAlive(s, 'overview', { [r]: true });
+      s = syncKeepAlive(s, 'overview', {});
+    }
+    expect(s.keepUntilVisit.size).toBe(6);
+    expect(s.mounted.length).toBe(7);
+  });
+
   it('drops a completed background page after the visit leaves it', () => {
     let s: KeepAliveState = {
       mounted: ['tags', 'overview'],

@@ -7,12 +7,18 @@ export function BookmarkEditedBox({
   changes,
   title,
   url,
+  tags,
+  note,
+  alias,
 }: {
   changes?: EditedChanges;
   title: string;
   url: string;
+  tags?: string[];
+  note?: string;
+  alias?: string;
 }) {
-  const visible = visibleEditedChanges(changes, { title, url });
+  const visible = visibleEditedChanges(changes, { title, url, tags, note, alias });
   if (!visible) return null;
   return (
     <div className="edited-box" role="note">
@@ -28,6 +34,21 @@ export function BookmarkEditedBox({
       {visible.url && (
         <span className="edited-box-item" title={visible.url.after}>
           {t('网址')}：{visible.url.after}
+        </span>
+      )}
+      {visible.tags && (
+        <span className="edited-box-item" title={visible.tags.after}>
+          {t('标签')}：{visible.tags.after || t('（空）')}
+        </span>
+      )}
+      {visible.note && (
+        <span className="edited-box-item" title={visible.note.after}>
+          {t('备注')}：{visible.note.after || t('（空）')}
+        </span>
+      )}
+      {visible.alias && (
+        <span className="edited-box-item" title={visible.alias.after}>
+          {t('别名')}：{visible.alias.after || t('（空）')}
         </span>
       )}
     </div>

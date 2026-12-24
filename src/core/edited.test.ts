@@ -31,4 +31,24 @@ describe('edited changes', () => {
       url: changes.url,
     });
   });
+
+  it('tracks tags, note and alias changes and hides stale values', () => {
+    const first = nextEditedChanges(
+      undefined,
+      { title: 'T', url: 'https://a.com/', tags: ['旧'], note: '旧备注', alias: '旧别名' },
+      { tags: ['旧', '新'], note: '新备注', alias: '' },
+    );
+    expect(first).toEqual({
+      tags: { before: '旧', after: '旧，新' },
+      note: { before: '旧备注', after: '新备注' },
+      alias: { before: '旧别名', after: '' },
+    });
+    const current = { title: 'T', url: 'https://a.com/', tags: ['旧', '新'], note: '新备注', alias: '' };
+    expect(visibleEditedChanges(first, current)).toEqual(first);
+    expect(visibleEditedChanges(first, { ...current, alias: '又改了' })).toEqual({
+      tags: first.tags,
+      note: first.note,
+    });
+    expect(nextEditedChanges(first, current, { tags: ['旧', '新'], note: '新备注' })).toEqual(first);
+  });
 });

@@ -672,7 +672,14 @@ export function ScanPage() {
               </span>
             )}
             <div>
-              <BookmarkEditedBox changes={liveMeta[b.urlKey]?.editedChanges} title={b.title} url={b.url} />
+              <BookmarkEditedBox
+                changes={liveMeta[b.urlKey]?.editedChanges}
+                title={b.title}
+                url={b.url}
+                tags={liveMeta[b.urlKey]?.tags}
+                note={liveMeta[b.urlKey]?.note}
+                alias={liveMeta[b.urlKey]?.alias}
+              />
             </div>
           </span>
           {!selected.has(b.id) && (

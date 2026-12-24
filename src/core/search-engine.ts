@@ -4,6 +4,13 @@ export const SEARCH_ENGINES: SearchEngine[] = ['bing', 'google', 'baidu', 'duckd
 
 export const DEFAULT_SEARCH_ENGINE: SearchEngine = 'bing';
 
+/** 自定义搜索地址实时校验：空→empty，非 http(s)→invalid，合法→null。 */
+export function validateCustomSearchUrl(raw: string): 'empty' | 'invalid' | null {
+  const value = raw.trim();
+  if (!value) return 'empty';
+  return /^https?:\/\//i.test(value) ? null : 'invalid';
+}
+
 const SEARCH_URLS: Record<Exclude<SearchEngine, 'custom'>, string> = {
   bing: 'https://www.bing.com/search?q=',
   google: 'https://www.google.com/search?q=',

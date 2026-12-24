@@ -5,6 +5,7 @@ import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { useNavProgress } from '../lib/nav-progress';
 import { mergeTags, tagColorClass } from '../../core/tags';
+import { nextEditedChanges } from '../../core/edited';
 import { aiEligible, buildRenamePrompt, buildTagPrompt, callChat, parseRenameResponse, parseTagResponse } from '../../core/ai/providers';
 import { planRule } from '../../core/rules';
 import { newOpId, type AffectedItem } from '../../core/undo';
@@ -573,7 +574,28 @@ export function TagsPage() {
     };
     await updateMeta((prev) => {
       const prevEntry = prev[b.urlKey] ?? {};
-      return { ...prev, [b.urlKey]: { ...prevEntry, note, alias } };
+      const nextChanges = nextEditedChanges(
+        prevEntry.editedChanges,
+        {
+          title: b.title,
+          url: b.url,
+          tags: prevEntry.tags ?? [],
+          note: prevEntry.note ?? '',
+          alias: prevEntry.alias ?? '',
+        },
+        { note: note ?? '', alias: alias ?? '' },
+      );
+      return {
+        ...prev,
+        [b.urlKey]: {
+          ...prevEntry,
+          note,
+          alias,
+          editedAt: Date.now(),
+          editedTitle: b.title,
+          editedChanges: nextChanges,
+        },
+      };
     });
     await pushOp(rec);
     await pushAudit({ at: Date.now(), action: 'tag', count: 1, summary: rec.summary });

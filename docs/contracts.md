@@ -159,7 +159,7 @@
 
 ## 外壳 / 导航 / 移动端
 
-- 路由保活（`lib/keep-alive.ts:syncKeepAlive` + `App.tsx`）：当前页始终挂载；页面任务登记在 `ui.navProgress` 时，切到其他页只隐藏不卸载，任务继续执行、结果/预览保留、侧栏进度条继续；隐藏期间任务结束的页面保留到用户回来查看一次，看过后离开且无任务才卸载；无任务页面切走立即卸载。页面隐藏用 `hidden`（不参与布局/可访问树）。
+- 路由保活（`lib/keep-alive.ts:syncKeepAlive` + `App.tsx`）：当前页始终挂载；页面任务登记在 `ui.navProgress` 时，切到其他页只隐藏不卸载，任务继续执行、结果/预览保留、侧栏进度条继续；隐藏期间任务结束的页面保留到用户回来查看一次（最多保留 6 个，超限丢最早），看过后离开且无任务才卸载；无任务页面切走立即卸载。页面隐藏用 `hidden`（不参与布局/可访问树）。
 - 单页 dashboard，hash 路由 `#/<route>`（带查询参数时按路由部分匹配），未知路由回落 `overview`；扩展图标点击弹出 `popup.html` 轻量面板（失效/重复/空文件夹/顶层超标 + 打开整理/开始扫描/创建恢复点）；`contextMenus` 注册网页/链接右键菜单「在包子书签整理中查找当前页面 / 此链接」并打开或聚焦 dashboard `#/bookmarks?q=<url>`（Chrome/Edge 不支持书签管理器右键上下文；书签/文件夹入口通过弹窗/总览/列表进行）；共 18 个页面；「导入导出」与「恢复与撤销」已合并为「备份与恢复」（`#/transfer`，旧 `#/safety` 映射到 `transfer`），内含导入、导出与差异预览、恢复点、可撤销操作记录、回写步骤。
 - 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
 - 侧栏任务进度条：对应导航项底部显示 3px 进度条（`.nav-progress`，装饰性 `aria-hidden`，按钮内 `sr-only` 文本播报 `done / total` 或「进行中」，reduced-motion 关闭动画）；扫描运行中由扫描 store（done/total）驱动、切页后仍保留；其余页面任务经 `lib/nav-progress.ts:useNavProgress` 写入 `ui.navProgress`，任务结束或真正卸载时清除；切页期间页面由路由保活继续执行（见「路由保活」）；覆盖批量操作（总览/全部书签/链接检查/重复书签/文件夹/标签/网址优化）、标记为能用（链接检查）、AI 生成/重命名（标签）、读取访问记录（时间线）、导入/恢复（备份与恢复）、智能整理生成/调整/执行、规则解析/应用/自然语言执行、分享导入、AI 测试连接；无总项数的忙碌态为不确定进度动画（`busy`）。
@@ -197,15 +197,15 @@
 - **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；顶栏响应式修复、`.panel.overflow-*` 滚动放行与四语 320–1440 宽度/18 页审计通过；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
 
 ## 问题书签搜索、编辑标记与就近批量栏（0.13.0–0.14.0）
-- **搜索引擎设置**：`settings.ui.searchEngine` 取值 `bing | google | baidu | duckduckgo | custom`，默认 `bing`；非法/缺失值规范化为 Bing；设置页「外观与显示」提供五选一（含「自定义」），自定义时显示地址输入框（无说明小字），`customSearchUrl` 持久化/同步。
+- **搜索引擎设置**：`settings.ui.searchEngine` 取值 `bing | google | baidu | duckduckgo | custom`，默认 `bing`；非法/缺失值规范化为 Bing；设置页「外观与显示」提供五选一（含「自定义」），自定义时显示地址输入框并实时校验：以 `http://`/`https://` 开头合法，非法红字提示将回退 Bing，留空灰字提示使用 Bing；`customSearchUrl` 持久化/同步。
 - **搜索按钮**：链接检查（打不开/网址已搬家/待确认）、重复书签、网址优化三类问题书签在「编辑」按钮旁显示「搜索」；点击在新标签页打开配置引擎搜索书签名称（标题为空回退网址，均为空则禁用）；Bing `/search?q=`、Google `/search?q=`、百度 `/s?wd=`、DuckDuckGo `/?q=`；自定义模板支持 `{query}` / `%s`，缺占位符追加 `?q=` / `&q=`，非 http(s) 或空模板回退 Bing；查询参数做 URL 编码；扩展环境用 `chrome.tabs.create`，页面环境回退 `window.open`。
 - **行点击/展开与折叠**：链接检查与全部书签点击行内任意非交互区域等同勾选该行；链接检查展开站点只展开、不自动勾选任何条目；折叠站点时清掉该站点内已勾选项；勾选折叠站点的「全选该网站」或分组「全选」会自动展开对应站点，保证已选项始终可见、批量栏总贴在可见的选中行下。
 - **跳出去核对即取消选中**：链接检查页点击条目标题外链（左键/中键新标签页）、行内「搜索」或操作栏「搜索」打开新标签页后，只取消该条书签的选中（`deselectId`），其他已选项保留，回来后该条直接显示行内 其实能用/编辑/搜索 按钮。
 - **已编辑书签区**：改地址后离开问题分组的已编辑书签在扫描/重复/网址优化页的「已编辑的书签 {v0} 条」区域集中展示（位于页面最底部），带修改后的标题/网址圆角框；不做重复展示（仍在问题列表内的行内显示圆角框）。
 - **批量选项统一**：`bulkActionsFor` 所有分组一致：选中 1 条返回 `ok/update/search/edit/recheck/ignore/delete`，多条返回 `ok/update/recheck/ignore/delete`（编辑/搜索仅单条可用）；`delete/ignore/recheck/update/ok` 作用于全部选中问题书签，不按分组区分；选中行隐藏行内操作簇；行内单条动作只清除自身及目标书签的选中，不清空无关已选项。
-- **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时不显示；取消选择后自动清空。
-- **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
-- **已编辑内容圆框**：`BookmarkEditedBox`（`.edited-box` 绿色圆角框）显示「已编辑 · 标题：新值 · 网址：新值」，只用 `visibleEditedChanges` 展示当前仍等于改动后值的字段；扫描页/重复页/网址优化/全部书签行内展示，撤销或后再改后不再展示旧改动。
+- **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时不显示；取消选择后自动清空。全部书签虚拟列表监听滚动/尺寸（scroll + ResizeObserver）：锚点行滚出可视区或未挂载时隐藏行内栏并回退到底部固定 `.bulk-bar` 悬浮栏，锚点回视口恢复行内栏。
+- **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；全部书签页编辑标签、标签页保存备注/别名也写入 `editedChanges`（`tags/note/alias`，`EditedValues` 统一比较与过滤）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
+- **已编辑内容圆框**：`BookmarkEditedBox`（`.edited-box` 绿色圆角框）按实际变化显示「标题 / 网址 / 标签 / 备注 / 别名：新值」，只用 `visibleEditedChanges` 展示当前仍等于改动后值的字段；扫描页/重复页/网址优化/全部书签/已编辑集中区都传入当前 tags/note/alias，撤销或后再改后不再展示旧改动。
 
 ## 测试映射
 
@@ -213,7 +213,7 @@
 |---|---|
 | `src/core/core.test.ts` | tree/stats/overview/search/dedupe/folder/audit/undo |
 | `src/core/features.test.ts` | storage/scanner/ai providers/importexport（含单行多 DT/单引号属性）/snapshots/rules/smart-folders/timeline/habits/report/dormant/pollute/flatten |
-| `src/dashboard/lib/keep-alive.test.ts` | 路由保活：有任务隐藏保留、任务结束保留到访问、无任务立即卸载 |
+| `src/dashboard/lib/keep-alive.test.ts` | 路由保活：有任务隐藏保留、任务结束保留到访问、无任务立即卸载、待回访页上限 6 |
 | `src/core/organize.test.ts` | 提示词、两阶段、层数投影、覆盖率、本地编辑、拖动排序（分类整块、书签前后） |
 | `src/core/parity.test.ts` | 分类原因、展示模式、文件夹过滤、taxonomy、同义文件夹、标签颜色 |
 | `src/core/url.test.ts` | URL 规范化/urlKey/跟踪参数/凭据/内网/跳转链规范化 |
@@ -225,7 +225,7 @@
 | `src/dashboard/lib/undo-many.test.ts` | 逆序撤销、失败继续并汇总 |
 | `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致、单复数 |
 | `src/core/search-engine.test.ts` | 搜索引擎 URL、默认/非法值与自定义模板回退 Bing、标题优先与网址回退 |
-| `src/core/edited.test.ts` | 编辑变更合并、原值保留、按当前值隐藏过期改动 |
+| `src/core/edited.test.ts` | 标题/网址/标签/备注/别名改动记录与当前值过滤 | 编辑变更合并、原值保留、按当前值隐藏过期改动 |
 | `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |
 | `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落） |
 | `src/core/ai-context.test.ts` | AI 上下文包去重/隐私过滤/Markdown/JSON |

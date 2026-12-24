@@ -6,23 +6,41 @@ export interface EditedField {
 export interface EditedChanges {
   title?: EditedField;
   url?: EditedField;
+  tags?: EditedField;
+  note?: EditedField;
+  alias?: EditedField;
 }
 
-/** 合并本次编辑与历史编辑记录：只记录实际发生变化且与上次结果不同的字段。 */
+export interface EditedValues {
+  title?: string;
+  url?: string;
+  tags?: string[];
+  note?: string;
+  alias?: string;
+}
+
+const EDITED_FIELDS = ['title', 'url', 'tags', 'note', 'alias'] as const;
+
+function fieldText(field: (typeof EDITED_FIELDS)[number], value: unknown): string {
+  if (field === 'tags') return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').join('，') : '';
+  return typeof value === 'string' ? value : '';
+}
+
+/** 合并本次编辑与历史编辑记录：只记录实际发生变化的字段。 */
 export function nextEditedChanges(
   previous: EditedChanges | undefined,
-  before: { title: string; url: string },
-  changes: { title?: string; url?: string },
+  before: EditedValues,
+  changes: EditedValues,
 ): EditedChanges {
   const out: EditedChanges = { ...(previous ?? {}) };
-  if (changes.title !== undefined && changes.title !== before.title) {
-    if (out.title?.after !== changes.title) {
-      out.title = { before: out.title?.before ?? before.title, after: changes.title };
-    }
-  }
-  if (changes.url !== undefined && changes.url !== before.url) {
-    if (out.url?.after !== changes.url) {
-      out.url = { before: out.url?.before ?? before.url, after: changes.url };
+  for (const field of EDITED_FIELDS) {
+    const change = changes[field];
+    if (change === undefined) continue;
+    const beforeText = fieldText(field, before[field]);
+    const afterText = fieldText(field, change);
+    if (afterText === beforeText) continue;
+    if (out[field]?.after !== afterText) {
+      out[field] = { before: out[field]?.before ?? beforeText, after: afterText };
     }
   }
   return out;
@@ -31,15 +49,14 @@ export function nextEditedChanges(
 /** 过滤为当前书签仍显示为「改动后」的字段（撤销或后来再改则不再展示旧内容）。 */
 export function visibleEditedChanges(
   changes: EditedChanges | undefined,
-  current: { title: string; url: string },
+  current: EditedValues,
 ): EditedChanges | undefined {
   if (!changes) return undefined;
   const out: EditedChanges = {};
-  if (changes.title && changes.title.after !== changes.title.before && changes.title.after === current.title) {
-    out.title = changes.title;
+  for (const field of EDITED_FIELDS) {
+    const change = changes[field];
+    if (!change || change.after === change.before) continue;
+    if (change.after === fieldText(field, current[field])) out[field] = change;
   }
-  if (changes.url && changes.url.after !== changes.url.before && changes.url.after === current.url) {
-    out.url = changes.url;
-  }
-  return out.title || out.url ? out : undefined;
+  return EDITED_FIELDS.some((field) => out[field]) ? out : undefined;
 }

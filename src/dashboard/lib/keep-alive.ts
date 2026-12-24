@@ -6,6 +6,9 @@ export interface KeepAliveState {
   keepUntilVisit: Set<Route>;
 }
 
+/** 隐藏期间完成待回访的保活页上限，超限丢弃最早一个。 */
+export const MAX_KEEP_UNTIL_VISIT = 6;
+
 /**
  * 路由保活：当前页始终保留；有任务的路由隐藏时也保留（任务继续跑）。
  * 任务在隐藏期间结束则保留到用户回来查看一次，看过后离开且无任务才卸载。
@@ -22,7 +25,14 @@ export function syncKeepAlive(
   for (const r of mounted) {
     const active = !!tasks[r];
     hadTask[r] = active;
-    if (!active && state.hadTask[r] && r !== route) keepUntilVisit.add(r);
+    if (!active && state.hadTask[r] && r !== route) {
+      keepUntilVisit.add(r);
+      while (keepUntilVisit.size > MAX_KEEP_UNTIL_VISIT) {
+        const oldest = keepUntilVisit.values().next().value;
+        if (oldest === undefined) break;
+        keepUntilVisit.delete(oldest);
+      }
+    }
   }
   const nextMounted = mounted.filter((r) => r === route || !!tasks[r] || keepUntilVisit.has(r));
   return { mounted: nextMounted, hadTask, keepUntilVisit };

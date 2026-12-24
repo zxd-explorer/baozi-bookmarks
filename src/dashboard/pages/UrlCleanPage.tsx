@@ -315,6 +315,9 @@ export function UrlCleanPage() {
                                   changes={meta[item.bookmark.urlKey]?.editedChanges}
                                   title={item.bookmark.title}
                                   url={item.bookmark.url}
+                                  tags={meta[item.bookmark.urlKey]?.tags}
+                                  note={meta[item.bookmark.urlKey]?.note}
+                                  alias={meta[item.bookmark.urlKey]?.alias}
                                 />
                               </div>
                             </>

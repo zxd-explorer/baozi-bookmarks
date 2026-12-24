@@ -4,6 +4,7 @@ import {
   bookmarkSearchUrl,
   normalizeSearchEngine,
   searchEngineUrl,
+  validateCustomSearchUrl,
 } from './search-engine';
 
 describe('search engine urls', () => {
@@ -42,6 +43,15 @@ describe('search engine urls', () => {
       'https://www.bing.com/search?q=a%20b',
     );
     expect(searchEngineUrl('custom', 'a b', '')).toBe('https://www.bing.com/search?q=a%20b');
+  });
+
+  it('validates custom search url in real time', () => {
+    expect(validateCustomSearchUrl('')).toBe('empty');
+    expect(validateCustomSearchUrl('   ')).toBe('empty');
+    expect(validateCustomSearchUrl('https://search.example.com/?q={query}')).toBeNull();
+    expect(validateCustomSearchUrl('http://search.example.com')).toBeNull();
+    expect(validateCustomSearchUrl('javascript:alert(1)')).toBe('invalid');
+    expect(validateCustomSearchUrl('search.example.com')).toBe('invalid');
   });
 
   it('prefers bookmark title, falls back to url, and skips empty bookmarks', () => {

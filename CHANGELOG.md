@@ -17,7 +17,8 @@
 - **智能整理一级分类数量**：`organizeDraft.rootCount`（默认自动由系统决定，最多 6；可指定 1–10）；`core/organize.ts:normalizeRootLimit`、`buildOrganizePrompt/buildTaxonomyPrompt/buildRefinePrompt` 与 `parseTaxonomy` 同步生效；整理页新增「一级分类数量」下拉；补单测。
 - **智能整理拖动排序**：分类大类/同级子类可鼠标拖动手柄到目标前/后（`reorderPlanRow`，整块含子树移动，不同层级/父级忽略）；当前分类书签可拖到目标书签前/后（`reorderPlanBookmark`）；落点显示上/下色线；桌面隐藏上下按钮、移动端（<640px）保留上下按钮兜底；拖动手柄支持 Tab 聚焦 + ↑/↓ 键盘排序；修复 `movePlanRow` 整块交换时多行子树重复/丢行的旧 bug；补单测。
 - **标签实时同步修复**：`core/storage.ts` 新增 `isSelfWrite` 自写回声识别（local/sync，10s/每键 32 条签名），`App.tsx` 的 `storage.onChanged` 忽略本上下文刚写入的旧快照，修复连续写 meta（AI 打标签等）时旧 storage 回声回滚内存状态导致「打完标签仍显示未打/标签丢失」；`applyPreview` 改为内存合并全部勾选行后单次 `setMeta` 写入（避免 241 次整表落盘/竞争）；补 storage 单测。
-- 版本 `0.14.1` 同步 package/manifest/config/lock/商店文案/隐私页；测试 39 文件 269 项通过。
+- **收尾 backlog**：全部书签虚拟列表批量栏锚点滚出可视区时回退底部固定悬浮栏；`editedChanges` 扩展 `tags/note/alias` 并在全部书签编辑标签、标签页保存备注/别名时记录，`BookmarkEditedBox` 显示五项；设置页自定义搜索地址实时校验/`aria-invalid` + 空值与非法提示；保活待回访页上限 6；Transfer 导入进度 `try/finally` 清理；`npm run bench` 通过；隐私站确认 HTTP 200 / 0.14.1。
+- 版本 `0.14.1` 同步 package/manifest/config/lock/商店文案/隐私页；测试 39 文件 272 项通过。
 
 ## 0.14.0
 

@@ -190,6 +190,7 @@ export function Transfer() {
       return;
     }
     askConfirm(t('导入 {v0} 个书签到「导入的书签」？导入前会自动创建恢复点。', { v0: targetCount }), () => {
+      setImportProgress({ done: 0, total: Math.max(1, targetCount) });
       void (async () => {
         await snapshotBeforeChange('导入书签前');
         const existingKeys = new Set(index.bookmarks.map((b) => b.urlKey).filter(Boolean));
@@ -275,7 +276,6 @@ export function Transfer() {
         await reload();
         setParsed(null);
         setSource(null);
-        setImportProgress(null);
         pushToast(
           failed > 0
             ? t('已导入 {v0} 个书签，{v1} 个失败', { v0: importedBookmarks, v1: failed })
@@ -283,7 +283,9 @@ export function Transfer() {
           undefined,
           t('已自动创建恢复点，可在「备份与恢复」还原'),
         );
-      })();
+      })()
+        .catch((err) => pushToast(t('失败：') + (err instanceof Error ? err.message : String(err))))
+        .finally(() => setImportProgress(null));
     });
   };
 
