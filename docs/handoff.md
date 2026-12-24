@@ -18,9 +18,9 @@
 
 ## 当前状态（2026-12-23）
 
-- 版本 `0.14.1`（未打 tag，未上架）；测试 41 文件 / 280 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；`web-ext lint dist-firefox` 0 errors / 1 warning（依赖内 `UNSAFE_VAR_ASSIGNMENT`）；隐私站线上返回 200 且版本 0.14.1；`dist/` 与 `dist-firefox/` 可分别加载到 Edge/Firefox。
+- 版本 `0.14.1`（未打 tag，未上架）；测试 41 文件 / 280 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；`web-ext lint dist-firefox` 0 errors / 1 warning（依赖内 `UNSAFE_VAR_ASSIGNMENT`）；隐私站已推送 `d6b7c51`（Firefox 权限说明，Pages 部署后生效）；`dist/` 与 `dist-firefox/` 可分别加载到 Edge/Firefox。
 - **Firefox 准备已落实**：Firefox 构建 manifest（`background.scripts + type:'module'`、去 `service_worker`、去 Chrome 专用 `favicon` 与 `search` 权限）、`browser-alias.ts`（background/popup/dashboard 全入口 `chrome=browser` Promise 兼容）、background `contextMenus` Promise/回调控件兼容 + `runtime.onStartup` 可选监听、`Favicon` Firefox 字母头像兜底（有意不直连站点）、启动器回车搜网页在无 `chrome.search` 时回退设置中的搜索引擎、`requestScanPermissions` 点击回调内同步发起 `permissions.request`、gecko ID `baozi-bookmarks@zxd-explorer.github.io`、`strict_min_version 142.0`（`data_collection_permissions` 自 142 支持，`web-ext lint` 已验证）、`data_collection_permissions { required:['none'], optional:['bookmarksInfo'] }`；`web-ext` 进 devDependencies，新增 `npm run lint:firefox`（0 errors / 1 warning 依赖内 `UNSAFE_VAR_ASSIGNMENT`）与 `npm run package:firefox`（构建 + lint + dist zip + 源码 zip）；Firefox 产物测试纳入 `npm test`（41 文件 280 项）；Firefox 包重建 `release/baozi-bookmarks-0.14.1-firefox.zip`。
-- 主仓与隐私站同步以 `git status -sb` 为准；Firefox 加固改动已提交本地（`git status -sb` 看 ahead），推送命令 `git push origin main && git push --force origin v0.14.1`；隐私站改动在 `release/privacy-site` 嵌套仓单独 commit/push。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.1.zip`、Firefox 包 `release/baozi-bookmarks-0.14.1-firefox.zip` 与源码包 `release/baozi-bookmarks-0.14.1-source.zip` 可本地生成（`.gitignore` 忽略，本地文件）。
+- 主仓已推送 `origin/main`（`359745e`），tag `v0.14.1` 已更新并推送指向该提交；隐私站已推 `d6b7c51`（Pages 部署后生效）。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.1.zip`、Firefox 包 `release/baozi-bookmarks-0.14.1-firefox.zip` 与源码包 `release/baozi-bookmarks-0.14.1-source.zip` 已由 `npm run package:firefox` / 重建生成（`.gitignore` 忽略，本地文件）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
 
@@ -110,8 +110,8 @@
 - [x] `npm test`（41 文件 280 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run lint:firefox`（0 errors / 1 依赖 warning）、`npm run package:firefox`、`npm run bench` 通过
 - [ ] 0.14.1 真机手工验收（见上）
 - [x] `mockChrome` 不进入生产构建；manifest 无 `key`/`update_url`，`_locales/` 四语随产物复制
-- [ ] 主仓与 `origin/main` 同步（本地 Firefox 兼容提交与更新后的 tag 待网络恢复 push）；隐私站已推至 `588bd26`
-- [x] 本地已打 `v0.14.1` tag（最终提交更新后待 push），生成 `release/baozi-bookmarks-0.14.1.zip`、`release/baozi-bookmarks-0.14.1-firefox.zip` 与 `release/baozi-bookmarks-0.14.1-source.zip`
+- [x] 主仓与 `origin/main` 同步（`main` `359745e`）；隐私站已推至 `d6b7c51`（Pages 部署后生效）
+- [x] 本地已打 `v0.14.1` tag 并推送（指向 `359745e`），生成 `release/baozi-bookmarks-0.14.1.zip`、`release/baozi-bookmarks-0.14.1-firefox.zip` 与 `release/baozi-bookmarks-0.14.1-source.zip`
 - [ ] 商店账号上传 zip、填写隐私 URL 并提交审核（验收后由你操作）
 
 ### 视觉与资产
