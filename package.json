@@ -10,7 +10,9 @@
     "bench": "vitest run --config bench/vitest.config.ts --reporter=verbose --disable-console-intercept",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/gen-icons.mjs",
-    "build:firefox": "node scripts/build-firefox.mjs"
+    "build:firefox": "node scripts/build-firefox.mjs",
+    "lint:firefox": "npm run build:firefox && npx --no-install web-ext lint --source-dir dist-firefox",
+    "package:firefox": "node scripts/package-firefox.mjs"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.15.3",
@@ -30,7 +32,8 @@
     "tailwindcss": "4.3.5",
     "typescript": "^5.9.0",
     "vite": "8.4.4",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "web-ext": "^10.10.0"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"

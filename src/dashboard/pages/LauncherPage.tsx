@@ -1,3 +1,4 @@
+import { launcherSearchTarget } from '../../core/search-engine';
 import { t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
@@ -19,11 +20,17 @@ function openBookmark(url: string) {
   }
 }
 
-function webSearch(q: string) {
-  if (typeof chrome !== 'undefined' && chrome.search?.query) {
+function webSearch(q: string, engine: Parameters<typeof launcherSearchTarget>[1], customUrl?: string) {
+  const target = launcherSearchTarget(
+    typeof chrome !== 'undefined' && Boolean(chrome.search?.query),
+    engine,
+    q,
+    customUrl,
+  );
+  if (target.kind === 'native') {
     void chrome.search.query({ text: q, disposition: 'NEW_TAB' });
   } else {
-    window.open(`https://www.bing.com/search?q=${encodeURIComponent(q)}`, '_blank');
+    window.open(target.url, '_blank');
   }
 }
 
@@ -92,6 +99,7 @@ export function LauncherPage() {
   const undo = useAppStore((s) => s.undo);
   const pushToast = useUiStore((s) => s.pushToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+  const settings = useAppStore((s) => s.settings);
   const [text, setText] = useState('');
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
@@ -120,7 +128,7 @@ export function LauncherPage() {
       openBookmark(results[0].url);
       return;
     }
-    webSearch(q);
+    webSearch(q, settings.ui.searchEngine, settings.ui.customSearchUrl);
     pushToast(t('在网上搜索「{v0}」', { v0: q }));
   };
 

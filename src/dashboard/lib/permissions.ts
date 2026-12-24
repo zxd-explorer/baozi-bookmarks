@@ -32,21 +32,21 @@ export async function hasHostPermission(): Promise<boolean> {
 /** 扫描权限：host（必须）+ optional webRequest（用于捕获真实跳转链，拒绝不影响扫描）。 */
 export async function requestScanPermissions(): Promise<{ host: boolean; redirects: boolean }> {
   if (typeof chrome === 'undefined' || !chrome.permissions?.request) return { host: true, redirects: false };
-  const hostAlready = await hasHostPermission();
-  const redirectsAlready = await hasWebRequestPermission();
-  if (hostAlready && redirectsAlready) return { host: true, redirects: true };
+  // Firefox 要求 permissions.request 在用户手势回调内同步发起：之前不能有任何 await
+  let pending: Promise<boolean>;
   try {
-    if (!hostAlready) {
-      const both = await chrome.permissions.request({ origins: ['<all_urls>'], permissions: ['webRequest'] });
-      if (both) return { host: true, redirects: true };
-      const host = await chrome.permissions.request({ origins: ['<all_urls>'] });
-      return { host, redirects: await hasWebRequestPermission() };
-    }
-    const redirects = await chrome.permissions.request({ permissions: ['webRequest'] });
-    return { host: true, redirects: redirects || (await hasWebRequestPermission()) };
+    pending = Promise.resolve(chrome.permissions.request({ origins: ['<all_urls>'], permissions: ['webRequest'] }));
   } catch {
-    return { host: hostAlready || (await hasHostPermission()), redirects: redirectsAlready || (await hasWebRequestPermission()) };
+    pending = Promise.resolve(false);
   }
+  try {
+    await pending;
+  } catch {
+    // 用户拒绝或环境不支持：以 contains 的最终状态为准
+  }
+  const host = await hasHostPermission();
+  const redirects = host ? await hasWebRequestPermission() : false;
+  return { host, redirects };
 }
 
 export async function requestHostPermission(): Promise<boolean> {

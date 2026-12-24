@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SEARCH_ENGINE,
   bookmarkSearchUrl,
+  launcherSearchTarget,
   normalizeSearchEngine,
   searchEngineUrl,
   validateCustomSearchUrl,
@@ -65,5 +66,17 @@ describe('search engine urls', () => {
       'https://s.example.com/?q=hello',
     );
     expect(bookmarkSearchUrl('bing', '', '')).toBeNull();
+  });
+
+  it('uses native search when available and configured engine on Firefox', () => {
+    expect(launcherSearchTarget(true, 'google', 'hello')).toEqual({ kind: 'native' });
+    expect(launcherSearchTarget(false, 'google', 'hello')).toEqual({
+      kind: 'url',
+      url: 'https://www.google.com/search?q=hello',
+    });
+    expect(launcherSearchTarget(false, 'custom', 'q x', 'https://s.example.com/?q={query}')).toEqual({
+      kind: 'url',
+      url: 'https://s.example.com/?q=q%20x',
+    });
   });
 });

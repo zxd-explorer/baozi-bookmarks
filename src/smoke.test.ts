@@ -45,6 +45,7 @@ describe('firefox build output', () => {
     expect(m.background).toEqual({ scripts: ['background.js'], type: 'module' });
     expect(m.background?.service_worker).toBeUndefined();
     expect(m.permissions).not.toContain('favicon');
+    expect(m.permissions).not.toContain('search');
     expect(m.permissions).toContain('bookmarks');
     expect(m.browser_specific_settings?.gecko?.id).toBe('baozi-bookmarks@zxd-explorer.github.io');
     expect(m.browser_specific_settings?.gecko?.strict_min_version).toBe('142.0');

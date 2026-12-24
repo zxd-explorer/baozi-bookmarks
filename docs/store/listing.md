@@ -6,7 +6,7 @@
 - 分类：生产工具 / 实用工具
 - 语言：简体中文 / English / Español / 日本語
 - 联系邮箱：785454339@qq.com
-- 商店链接：Chrome Web Store / Microsoft Edge 加载项
+- 商店链接：Chrome Web Store / Microsoft Edge 加载项 / Firefox Add-ons (AMO)
 
 ## 一句话简介（≤132 字符）
 本地优先的书签整理工具：检查失效链接、清理重复、整理文件夹与标签，数据只存在本机。
@@ -45,6 +45,8 @@
 | 可选 <all_urls> | 只有开始失效链接扫描或连接 AI 接口时才申请；扫描用于发起不带登录凭据的匿名 GET 请求 |
 | 可选 webRequest | 只有开始失效链接扫描时才申请；仅旁路观察扫描目标的重定向事件以记录跳转链，不读取请求/响应体，不授权也能扫描 |
 
+> Firefox 构建不含 `favicon` 与 `search`：站点图标使用字母头像显示；书签导航回车搜索使用设置中的搜索引擎（默认 Bing）。
+
 ## 截图与宣传图
 - `docs/store/screenshots/01-overview.png`（总览）
 - `docs/store/screenshots/02-scan.png`（失效链接）
@@ -65,7 +67,7 @@
 - Category: Productivity / Utilities
 - Languages: 简体中文 / English / Español / 日本語
 - Contact: 785454339@qq.com
-- Store links: Chrome Web Store / Microsoft Edge Add-ons
+- Store links: Chrome Web Store / Microsoft Edge Add-ons / Firefox Add-ons (AMO)
 
 ### Short description (≤132 chars)
 Local-first bookmark organizer: check dead links, clean duplicates, organize folders and tags. Data stays on your device.
@@ -104,6 +106,8 @@ Privacy & data:
 | optional <all_urls> | Requested only when you start a dead link scan or connect an AI endpoint; scans send anonymous GET requests without credentials |
 | optional webRequest | Requested only when you start a dead link scan; only observes redirect events of scan targets to record redirect chains, never reads request/response bodies, and scanning works without it |
 
+> The Firefox build omits `favicon` and `search`: site icons are shown as letter avatars; pressing Enter for web search uses the search engine selected in Settings (Bing by default).
+
 ---
 
 ## Español
@@ -114,7 +118,7 @@ Privacy & data:
 - Categoría: Productividad / Utilidades
 - Idiomas: 简体中文 / English / Español / 日本語
 - Contacto: 785454339@qq.com
-- Tiendas: Chrome Web Store / Microsoft Edge Add-ons
+- Tiendas: Chrome Web Store / Microsoft Edge Add-ons / Firefox Add-ons (AMO)
 
 ### Descripción breve (≤132 caracteres)
 Organizador de marcadores local: revisa enlaces caídos, limpia duplicados y ordena carpetas y etiquetas sin subir datos.
@@ -153,6 +157,8 @@ Privacidad y datos:
 | <all_urls> (opcional) | Se solicita solo al iniciar un escaneo de enlaces o conectar un servicio de IA; los escaneos envían GET anónimos sin credenciales |
 | webRequest (opcional) | Se solicita solo al iniciar un escaneo de enlaces; solo observa eventos de redirección de los objetivos para registrar cadenas, nunca lee cuerpos de petición/respuesta, y el escaneo funciona sin él |
 
+> La versión de Firefox no incluye `favicon` ni `search`: los iconos se muestran como avatares con letra; la búsqueda web con Enter usa el buscador elegido en Ajustes (Bing por defecto).
+
 ---
 
 ## 日本語
@@ -163,7 +169,7 @@ Privacidad y datos:
 - カテゴリ：生産性 / ユーティリティ
 - 言語：简体中文 / English / Español / 日本語
 - 連絡先：785454339@qq.com
-- ストア：Chrome Web Store / Microsoft Edge アドオン
+- ストア：Chrome Web Store / Microsoft Edge アドオン / Firefox アドオン (AMO)
 
 ### 短い説明（≤132 文字）
 ローカル優先のブックマーク整理ツール。リンク切れ確認、重複整理、フォルダーとタグの整理を、データを端末内に置いたまま行えます。
@@ -202,14 +208,16 @@ Privacidad y datos:
 | <all_urls>（任意） | リンク切れスキャンを開始するか AI に接続するときだけ要求。スキャンは認証情報を含まない匿名 GET を送信 |
 | webRequest（任意） | リンク切れスキャン開始時のみ要求。スキャン対象のリダイレクトイベントのみを観測して連鎖を記録し、要求/応答本文は読まず、許可しなくてもスキャン可能 |
 
+> Firefox 版には `favicon` と `search` が含まれません：サイトアイコンは文字アバターで表示され、Enter でのウェブ検索は設定で選んだ検索エンジン（既定は Bing）を使用します。
+
 ---
 
 ## Firefox (AMO) 提交要点
 
-- 上传包：`release/baozi-bookmarks-0.14.1-firefox.zip`（`npm run build:firefox` 产物；`background.scripts: ["background.js"] + type: "module"`，非 Chrome service_worker）。
-- Add-on ID：`baozi-bookmarks@zxd-explorer.github.io`；最低版本 Firefox 142。
+- 上传包：`npm run package:firefox` 生成 `release/baozi-bookmarks-0.14.1-firefox.zip`（`dist-firefox/` 产物；`background.scripts: ["background.js"] + type: "module"`，非 Chrome service_worker）与源码包 `release/baozi-bookmarks-0.14.1-source.zip`（`git archive HEAD`，AMO 对压缩产物要求源码时上传；构建命令 `npm ci && npm run build:firefox`，Node 22.12+）。
+- Add-on ID：`baozi-bookmarks@zxd-explorer.github.io`；最低版本 Firefox 142（`data_collection_permissions` 自 Firefox 142 起支持，`web-ext lint` 已验证保持 142 无该警告）。
 - Data collection consent：manifest 已声明 `required: ["none"]`、`optional: ["bookmarksInfo"]`（只有用户主动配置 AI 并触发时才把所选书签标题/地址发给用户自己的服务商；书签/设置/历史结果仅存本机）。
-- 权限说明：Firefox 构建不含 Chrome 专用 `favicon` 权限，站点图标使用字母头像兜底；其余 `bookmarks/storage/unlimitedStorage/search/contextMenus` + 可选 `history/webRequest/<all_urls>` 与列表一致。
-- 隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/
+- 权限说明：Firefox 构建不含 Chrome 专用的 `favicon` 与 `search`；站点图标使用字母头像（不直连站点，保持本地优先）；回车搜网页在 Firefox 无 `chrome.search` 时使用设置中选择的搜索引擎（默认 Bing）；其余 `bookmarks/storage/unlimitedStorage/contextMenus` + 可选 `history/webRequest/<all_urls>` 与列表一致。
+- 隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/（已补充 Firefox 权限差异说明）
 - 商店截图/宣传图：与 Chrome/Edge 共用 `docs/store/screenshots/` 与 `docs/store/promo-*.png`。
-- 提交前检查：`npm test`（含 Firefox 产物校验）、`npx web-ext lint --source-dir dist-firefox`（应为 0 errors）；本机若无 Firefox，需在 Firefox 142+ 真机加载 `about:debugging#/runtime/this-firefox` → 临时载入 `dist-firefox/manifest.json` 或安装包验证后再提交 AMO。
+- 提交前检查：`npm test`（含 Firefox 产物校验）、`npm run lint:firefox`（0 errors / 1 依赖 warning）；本机若无 Firefox，需在 Firefox 142+ 真机加载 `about:debugging#/runtime/this-firefox` → 临时载入 `dist-firefox/manifest.json` 或安装包验证后再提交 AMO。

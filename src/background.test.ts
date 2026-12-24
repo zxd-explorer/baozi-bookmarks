@@ -139,4 +139,15 @@ describe('background menus', () => {
     expect(env.tabsUpdate).toHaveBeenCalledWith(7, expect.objectContaining({ active: true }));
     expect(env.windowsUpdate).toHaveBeenCalledWith(1, { focused: true });
   });
+
+  it('registers menus without runtime.onStartup (Firefox event page)', async () => {
+    vi.useFakeTimers();
+    const env = makeChromeMock({ ui: { lang: 'zh' } });
+    delete (env.mock.runtime as { onStartup?: unknown }).onStartup;
+    vi.stubGlobal('chrome', env.mock);
+    await import('./background');
+    env.installed[0]();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(env.menus.map((m) => m.id)).toEqual(['baozi-search-page', 'baozi-search-link']);
+  });
 });

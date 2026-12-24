@@ -1,6 +1,6 @@
 # 包子书签整理（Baozi Bookmark Organizer）
 
-一个本地优先的浏览器书签整理扩展（Edge / Chrome MV3）。书签与整理数据存在本机；只有失效链接扫描和你主动使用 AI 时才联网。
+一个本地优先的浏览器书签整理扩展（Edge / Chrome / Firefox MV3）。书签与整理数据存在本机；只有失效链接扫描和你主动使用 AI 时才联网。
 
 ## 功能
 
@@ -29,10 +29,13 @@
 npm install
 npm test          # vitest
 npm run typecheck
-npm run build     # 产物在 dist/
+npm run build     # 产物在 dist/（Chrome/Edge）
+npm run build:firefox   # 产物在 dist-firefox/（Firefox）
+npm run lint:firefox    # 构建并跑 web-ext lint（0 errors）
+npm run package:firefox # 构建 + lint + release/baozi-bookmarks-<版本>-firefox.zip 与 -source.zip
 ```
 
-加载扩展：Edge 打开 `edge://extensions` → 开发者模式 → 加载解压缩的扩展 → 选 `dist/`。
+加载扩展：Edge 打开 `edge://extensions` → 开发者模式 → 加载解压缩的扩展 → 选 `dist/`。Firefox 142+ 打开 `about:debugging#/runtime/this-firefox` → 临时载入附加组件 → 选 `dist-firefox/manifest.json`；AMO 上传用 `npm run package:firefox` 生成的包。
 
 ## 文档
 

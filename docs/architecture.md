@@ -32,7 +32,7 @@ src/
   dev/mockChrome.ts    DEV 且无 chrome.bookmarks 时启用，不进入生产构建
   index.css            全站样式与响应式
 bench/core.perf.ts     核心性能基准（npm run bench）
-scripts/               图标生成、Firefox 构建、dev 启动
+scripts/               图标生成、Firefox 构建/打包、dev 启动
 public/                manifest.json（_locales 四语本地化）、icons/
 docs/                  handoff.md / architecture.md / contracts.md / store/（上架素材）
 ```
@@ -50,7 +50,7 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 ## 关键决策
 - **技术栈**：Vite 8 多入口 + React 19 语法（`vite.config.ts` alias 到 `preact/compat` 运行时）+ TS strict + Tailwind v4 + zustand + `@tanstack/react-virtual` + lucide-react + vitest；`sharp` 仅 dev 生成图标。不用 CRXJS/WXT，manifest 手写；扫描放 Worker 避免卡 UI。包体预算 < 300KB gzip（当前 JS 合计约 231KB + CSS 约 11.4KB gzip）。
 - **meta 按 `urlKey` 存**（规范化 URL，见 `core/url.ts`），不按 bookmarkId：书签重建（撤销/导入/恢复点）不丢标签、备注、扫描结果；同 URL 多书签共享元数据；改 URL 后旧 key 不自动迁移；`urlKey` 为空的非 http 书签不参与标签/扫描。
-- **权限最小化**：必需 `bookmarks/storage/unlimitedStorage/favicon/search`；`history` 与 `<all_urls>` 仅 optional，用时再申请；manifest 禁止 `key`、`update_url`。
+- **权限最小化**：Chromium 必需 `bookmarks/storage/unlimitedStorage/favicon/search/contextMenus`（Firefox 构建去掉 `favicon`/`search`）；`history` 与 `<all_urls>` 仅 optional，用时再申请；manifest 禁止 `key`、`update_url`。
 - **破坏性操作**：`askConfirm` + 自动恢复点 + `ops`（可撤销）+ `audit`（内部记录）；恢复点走自动快照回退。
 - **界面多语言**：`core/i18n.ts` 轻量方案，中文为源文案键、译文放 `i18n.{en,es,ja}.ts` 词典（缺失回退中文），`t(zh, vars)` / `tn(n, zh, vars)`；支持中文、英文、西班牙语、日语，默认跟随浏览器语言，设置页可覆盖（`settings.ui.lang`）；不引入 i18n 库，避免包体增长；单测校验词典键一致、占位符一致、英文/西语无残留中文。
 - **>20k 性能与拼音搜索**：搜索 `>20k` 走字符倒排索引候选（`core/search.ts`），≤20k 线性；标题拼音首字母匹配由 `core/pinyin.ts` 用 `Intl.Collator` 声母边界字实现，无新增依赖；书签监听 `>20k` 增量 patch 索引/树，失败回落全量。

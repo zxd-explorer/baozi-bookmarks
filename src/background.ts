@@ -108,7 +108,8 @@ function openDashboard(hash: string): void {
 }
 
 chrome.runtime.onInstalled.addListener(() => scheduleMenus(0));
-chrome.runtime.onStartup.addListener(() => scheduleMenus(0));
+// Firefox 事件页不一定提供 runtime.onStartup，缺失时顶层不可抛错
+chrome.runtime.onStartup?.addListener(() => scheduleMenus(0));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   const change = changes['baozi.settings'];

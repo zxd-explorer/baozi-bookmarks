@@ -49,6 +49,17 @@ export function searchEngineUrl(
   return `${base}${encodeURIComponent(q)}`;
 }
 
+/** 启动器回车搜网页：Chromium 用原生默认引擎，Firefox 无 chrome.search 时回退到设置中的搜索引擎。 */
+export function launcherSearchTarget(
+  hasNativeSearch: boolean,
+  engine: SearchEngine | undefined,
+  query: string,
+  customUrl?: string,
+): { kind: 'native' } | { kind: 'url'; url: string } {
+  if (hasNativeSearch) return { kind: 'native' };
+  return { kind: 'url', url: searchEngineUrl(engine, query, customUrl) };
+}
+
 /** 搜索问题书签：优先书签名称，名称为空时退回 URL；没有可搜内容返回 null。 */
 export function bookmarkSearchUrl(
   engine: SearchEngine | undefined,
