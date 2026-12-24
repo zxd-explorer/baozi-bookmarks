@@ -98,6 +98,7 @@
 - 改名/删除：站内弹窗 + 确认；批量改 `meta[].tags`，写 tag op（可撤销）+ audit，同步 `customTags`；op 同时记录 `customTagsBefore/After`，撤销时若当前 customTags 仍等于 After 则恢复 Before（改过则跳过）。
 - 互拖合并：A 拖到 B 弹合并弹窗可改合并名；确认后合并并写 op + audit。
 - 标签↔书签互拖打标签；页面滚动时「全部标签」吸顶放大（scale 1.02），松手/回顶恢复。
+- 无头浏览器验收（CDP/Edge，见 handoff 验证记录）：覆盖 18 路由、全部书签筛选/编辑/批量/悬浮栏、链接检查单条操作/折叠/全选/取消选中/已编辑区、标签 AI 全量与缺失重试/实时同步/管理、智能整理一级数量与分类/书签拖拽/执行、规则/分享/备份/时间线/分布/设置/popup。
 - 备注/别名写 `meta[urlKey].note/alias`，列表别名优先。
 
 ### 自然语言指令
@@ -204,7 +205,7 @@
 - **已编辑书签区**：改地址后离开问题分组的已编辑书签在扫描/重复/网址优化页的「已编辑的书签 {v0} 条」区域集中展示（位于页面最底部），带修改后的标题/网址圆角框；不做重复展示（仍在问题列表内的行内显示圆角框）。
 - **批量选项统一**：`bulkActionsFor` 所有分组一致：选中 1 条返回 `ok/update/search/edit/recheck/ignore/delete`，多条返回 `ok/update/recheck/ignore/delete`（编辑/搜索仅单条可用）；`delete/ignore/recheck/update/ok` 作用于全部选中问题书签，不按分组区分；选中行隐藏行内操作簇；行内单条动作只清除自身及目标书签的选中，不清空无关已选项。
 - **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时不显示；取消选择后自动清空。全部书签虚拟列表监听滚动/尺寸（scroll + ResizeObserver）：锚点行滚出可视区或未挂载时隐藏行内栏并回退到底部固定 `.bulk-bar` 悬浮栏，锚点回视口恢复行内栏。
-- **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；全部书签页编辑标签、标签页保存备注/别名也写入 `editedChanges`（`tags/note/alias`，`EditedValues` 统一比较与过滤）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
+- **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址、标签页「AI 改标题」应用）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；全部书签页编辑标签、标签页保存备注/别名也写入 `editedChanges`（`tags/note/alias`，`EditedValues` 统一比较与过滤）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
 - **已编辑内容圆框**：`BookmarkEditedBox`（`.edited-box` 绿色圆角框）按实际变化显示「标题 / 网址 / 标签 / 备注 / 别名：新值」，只用 `visibleEditedChanges` 展示当前仍等于改动后值的字段；扫描页/重复页/网址优化/全部书签/已编辑集中区都传入当前 tags/note/alias，撤销或后再改后不再展示旧改动。
 
 ## 测试映射

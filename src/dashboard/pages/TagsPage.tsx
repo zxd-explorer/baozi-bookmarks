@@ -389,6 +389,7 @@ export function TagsPage() {
       void (async () => {
         const controller = new AbortController();
         setBatch({ label: t('正在重命名书签'), done: 0, total: selected.length, controller });
+        const renamed: { bookmark: FlatBookmark; newTitle: string }[] = [];
         const res = await runBatch(selected, {
           concurrency: 4,
           signal: controller.signal,
@@ -397,10 +398,36 @@ export function TagsPage() {
             const rec = await updateBookmarkWithRecord(row.bookmark, { title: row.newTitle });
             rec.action = 'rename';
             await pushOp(rec);
+            renamed.push({ bookmark: row.bookmark, newTitle: row.newTitle });
             return rec.id;
           },
         });
         reportBatchFailures(res.failed, res.processed, pushToast);
+        if (renamed.length > 0) {
+          await updateMeta((prev) => {
+            const next = { ...prev };
+            for (const { bookmark, newTitle } of renamed) {
+              const entry = next[bookmark.urlKey] ?? {};
+              next[bookmark.urlKey] = {
+                ...entry,
+                editedAt: Date.now(),
+                editedTitle: newTitle,
+                editedChanges: nextEditedChanges(
+                  entry.editedChanges,
+                  {
+                    title: bookmark.title,
+                    url: bookmark.url,
+                    tags: entry.tags ?? [],
+                    note: entry.note ?? '',
+                    alias: entry.alias ?? '',
+                  },
+                  { title: newTitle },
+                ),
+              };
+            }
+            return next;
+          });
+        }
         const opIds = res.results.filter((x): x is string => typeof x === 'string');
         await pushAudit({ at: Date.now(), action: 'rename', count: res.processed, summary: t('AI 重命名 {v0} 条', { v0: res.processed }) });
         setBatch(null);

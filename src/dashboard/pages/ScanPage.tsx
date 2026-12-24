@@ -116,6 +116,7 @@ export function ScanPage() {
   const markedItems = useMemo(
     () =>
       index.bookmarks.filter((b) => {
+        if (liveMeta[b.urlKey]?.ignored) return false;
         const check = liveMeta[b.urlKey]?.check;
         return check?.status === 'ok' && check.code === undefined;
       }),

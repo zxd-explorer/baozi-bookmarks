@@ -19,7 +19,7 @@
 ## 当前状态（2026-12-23）
 
 - 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 272 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；隐私站线上返回 200 且版本 0.14.1；`dist/` 可加载到 Edge 做真机验收。
-- 主仓已推送：`main` 与 tag `v0.14.1`（指向 `411873d`）均在 `origin/main`；隐私站嵌套仓在 `588bd26`（已同步 `origin/main`）。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.1.zip`、Firefox 包 `release/baozi-bookmarks-0.14.1-firefox.zip` 已生成（`.gitignore` 忽略，本地文件）。
+- 主仓已推送：`main` 与 tag `v0.14.1`（指向最终提交）均在 `origin/main`；隐私站嵌套仓在 `588bd26`（已同步 `origin/main`）。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.1.zip`、Firefox 包 `release/baozi-bookmarks-0.14.1-firefox.zip` 已生成（`.gitignore` 忽略，本地文件）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
 
@@ -57,6 +57,15 @@
 - `applyPreview` 改为在内存累计各 `urlKey` 的 tags（`tagUpdates`），结束后基于最新 `getState().meta` 合并并**单次 `setMeta`** 写入，避免 241 次整表落盘/写入竞争/覆盖期间外部修改；写 tag op 可撤销。
 - **实时同步根因修复**：`core/storage.ts` 增加 `isSelfWrite(area,key,value)` 自写回声识别（最近 10s、每键 32 条签名）；`App.tsx` 的 `storage.onChanged` 对 local/sync 均忽略本上下文刚写入的旧快照，跨标签页外部修改仍实时应用。修复连续写 meta（AI 打标签、批量改标签/网址等）时旧 storage 回声把内存 meta 回滚、导致「打完标签仍显示未打/标签丢失」的问题。
 - 新增四语词条：进行中、正在标记为能用、拖动调整顺序、还有 N 条 AI 未返回标签、重试未返回、取消保留预览、AI 已生成…、不会发给 AI 的未打数、一级分类数量、自动（系统决定）等。
+
+## 无头浏览器功能验收（模拟真机）
+
+- 方式：Vite Dev（mockChrome 59 条数据）+ 无头 Edge CDP + 注入 AI 假接口（`fetch` mock，不联网），4 个 subagent 并行模拟真实点击/输入/确认流程。
+- Suite A：18/18 路由无异常；全部书签筛选/行内编辑/已编辑圆框/虚拟列表悬浮批量栏/批量移动标签删除；书签导航搜索；设置主题/四语/自定义搜索校验；popup 渲染与快捷动作（修复 dev popup 未引入 mockChrome 的 `chrome.runtime.getURL` 异常）。
+- Suite B：链接检查统计/单条操作簇/其实能用/忽略/删除确认/多选批量栏/折叠清选/全选展开/外链与搜索取消选中/批量防重复/已编辑底部区（修复：已标「其实能用」再忽略仍留在待确认，`markedItems` 未过滤 `ignored`）；标签 AI 先试/缺项重试/全量/实时未打数/侧栏徽标/分布/总览同步/无回声回滚、AI 改标题（修复：应用后补写 `editedChanges` 显示已编辑圆框）、标签新建/改名/合并/删除/拖拽、备注别名 edited box。
+- Suite C：AI 助手测试连接；智能整理一级数量 2/自动、prompt 校验、大类/子类/书签鼠标拖拽与键盘 ↑↓、调整、执行确认移动 59/59；规则启停/复制/拖拽/应用/自然语言/导出；侧栏进度条与路由保活（AI 慢响应时切页任务继续、回访预览在、完成隐藏页回访后卸载）。
+- Suite D：重复清理/行内编辑/已编辑区；文件夹空/单条/同类合并/深层移动+进度取消；网址优化全选/优化/编辑/批量替换；时间线读访问记录；备份恢复导出/创建/重命名/删除/恢复/撤销/HTML+JSON 导入；分享码生成解析导入；分布维度视图切换；智能文件夹新建删除。
+- 结论：修复后上述全流程 PASS；无未捕获异常（仅 dev 级 favicon 404）。
 
 ## 关键约束与已知坑
 
@@ -116,7 +125,7 @@
 
 ## 最近 10 条记录
 
-0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数 + backlog + 素材）**：保活超限淘汰 toast（四语）；重拍深色 6 图+大小宣传图；创建并推送 `v0.14.1` tag，生成 `release/baozi-bookmarks-0.14.1.zip` 与 `-firefox.zip`；全部书签虚拟列表批量栏滚动兜底悬浮；`editedChanges` 扩展标签/备注/别名与 `BookmarkEditedBox` 五项展示；自定义搜索地址实时校验；`keepUntilVisit` 上限 6；Transfer 导入进度 try/finally；bench 通过；隐私站 200/0.14.1 已确认；智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 272 项
+0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数 + backlog + 素材 + 无头验收）**：无头 Edge 四套模拟验收通过并修复 markedItems 忽略过滤、dev popup mockChrome 引入、AI 改标题补写 editedChanges；重建 zip 并同步 tag；保活超限淘汰 toast（四语）；重拍深色 6 图+大小宣传图；创建并推送 `v0.14.1` tag，生成 `release/baozi-bookmarks-0.14.1.zip` 与 `-firefox.zip`；全部书签虚拟列表批量栏滚动兜底悬浮；`editedChanges` 扩展标签/备注/别名与 `BookmarkEditedBox` 五项展示；自定义搜索地址实时校验；`keepUntilVisit` 上限 6；Transfer 导入进度 try/finally；bench 通过；隐私站 200/0.14.1 已确认；智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 272 项
 1. **0.14.0 自定义搜索引擎与已编辑内容圆框**：设置页搜索引擎自定义模板（`{query}`/`%s`，非法回退 Bing）；`core/edited.ts` 记录 `editedChanges`；问题页/全部书签行内绿色圆角框；测试 38 文件 257 项
 2. **0.13.1 批量操作栏就近显示**：扫描页/全部书签 BulkBar 改为紧贴最后勾选行下方行内栏（`.bulk-bar-inline`，`lastSelectedId`）；测试 37 文件 253 项
 3. **0.13.0 问题书签搜索与编辑标记**：`core/search-engine.ts`（Bing/Google/百度/DuckDuckGo/自定义）；问题页「编辑」旁「搜索」；`editedAt/editedTitle`；测试 37 文件 253 项
