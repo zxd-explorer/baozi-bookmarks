@@ -201,3 +201,15 @@ Privacidad y datos:
 | history（任意） | 「閲覧履歴を読み取る」を押した後にのみ要求。訪問回数、保存習慣、長く開いていないブックマークの統計に使用 |
 | <all_urls>（任意） | リンク切れスキャンを開始するか AI に接続するときだけ要求。スキャンは認証情報を含まない匿名 GET を送信 |
 | webRequest（任意） | リンク切れスキャン開始時のみ要求。スキャン対象のリダイレクトイベントのみを観測して連鎖を記録し、要求/応答本文は読まず、許可しなくてもスキャン可能 |
+
+---
+
+## Firefox (AMO) 提交要点
+
+- 上传包：`release/baozi-bookmarks-0.14.1-firefox.zip`（`npm run build:firefox` 产物；`background.scripts: ["background.js"] + type: "module"`，非 Chrome service_worker）。
+- Add-on ID：`baozi-bookmarks@zxd-explorer.github.io`；最低版本 Firefox 142。
+- Data collection consent：manifest 已声明 `required: ["none"]`、`optional: ["bookmarksInfo"]`（只有用户主动配置 AI 并触发时才把所选书签标题/地址发给用户自己的服务商；书签/设置/历史结果仅存本机）。
+- 权限说明：Firefox 构建不含 Chrome 专用 `favicon` 权限，站点图标使用字母头像兜底；其余 `bookmarks/storage/unlimitedStorage/search/contextMenus` + 可选 `history/webRequest/<all_urls>` 与列表一致。
+- 隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/
+- 商店截图/宣传图：与 Chrome/Edge 共用 `docs/store/screenshots/` 与 `docs/store/promo-*.png`。
+- 提交前检查：`npm test`（含 Firefox 产物校验）、`npx web-ext lint --source-dir dist-firefox`（应为 0 errors）；本机若无 Firefox，需在 Firefox 142+ 真机加载 `about:debugging#/runtime/this-firefox` → 临时载入 `dist-firefox/manifest.json` 或安装包验证后再提交 AMO。

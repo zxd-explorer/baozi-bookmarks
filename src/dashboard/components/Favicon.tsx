@@ -8,7 +8,12 @@ function hashHue(s: string): number {
 
 export function Favicon({ url, size = 20 }: { url: string; size?: number }) {
   const [failed, setFailed] = useState(false);
-  const canUseChrome = typeof chrome !== 'undefined' && !!chrome.runtime?.getURL;
+  const manifest =
+    typeof chrome !== 'undefined'
+      ? (chrome.runtime?.getManifest?.() as { browser_specific_settings?: unknown } | undefined)
+      : undefined;
+  // `_favicon/` 仅 Chromium 支持；Firefox 用字母头像兜底
+  const canUseChrome = typeof chrome !== 'undefined' && !!chrome.runtime?.getURL && !manifest?.browser_specific_settings;
   const src = !failed && canUseChrome ? chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(url)}&size=32`) : '';
   if (src) {
     return (

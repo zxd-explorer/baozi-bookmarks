@@ -1,3 +1,4 @@
+import './browser-alias';
 import { resolveLang, setLang, t, type LangPref } from './core/i18n';
 import { buildHash } from './core/hash';
 
@@ -7,6 +8,45 @@ const DASHBOARD_TAB_KEY = 'baozi.dashboardTabId';
 
 let menuChain: Promise<void> = Promise.resolve();
 let menuTimer: ReturnType<typeof setTimeout> | null = null;
+const promiseBrowser = typeof (globalThis as { browser?: unknown }).browser !== 'undefined';
+
+/** Chrome 回调式与 Firefox Promise 式 contextMenus.removeAll 兼容，避免 Firefox 回调不触发时挂起。 */
+function removeAllMenus(): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    try {
+      const ret = promiseBrowser ? chrome.contextMenus.removeAll() : chrome.contextMenus.removeAll(done);
+      if (ret && typeof (ret as unknown as PromiseLike<unknown>).then === 'function') {
+        void Promise.resolve(ret).then(done, done);
+        return;
+      }
+      if (promiseBrowser || typeof ret !== 'undefined') done();
+      else setTimeout(done, 250);
+    } catch {
+      done();
+    }
+  });
+}
+
+function createMenu(props: chrome.contextMenus.CreateProperties): void {
+  try {
+    if (promiseBrowser) {
+      const ret = chrome.contextMenus.create(props);
+      if (ret && typeof (ret as unknown as PromiseLike<unknown>).then === 'function') {
+        void Promise.resolve(ret).catch(() => {});
+      }
+      return;
+    }
+    chrome.contextMenus.create(props, () => void chrome.runtime?.lastError);
+  } catch {
+    // 忽略单条菜单注册失败
+  }
+}
 
 /** 注册网页/链接右键菜单（Chrome/Edge 不提供书签管理器右键菜单上下文）。 */
 async function registerMenusNow(): Promise<void> {
@@ -21,14 +61,9 @@ async function registerMenusNow(): Promise<void> {
   setLang(resolveLang(pref, typeof navigator !== 'undefined' ? navigator.language : undefined));
   const pageTitle = t('在包子书签整理中查找当前页面');
   const linkTitle = t('在包子书签整理中查找此链接');
-  await new Promise<void>((resolve) => {
-    chrome.contextMenus.removeAll(() => {
-      void chrome.runtime.lastError;
-      chrome.contextMenus.create({ id: MENU_PAGE, title: pageTitle, contexts: ['page'] }, () => void chrome.runtime.lastError);
-      chrome.contextMenus.create({ id: MENU_LINK, title: linkTitle, contexts: ['link'] }, () => void chrome.runtime.lastError);
-      resolve();
-    });
-  });
+  await removeAllMenus();
+  createMenu({ id: MENU_PAGE, title: pageTitle, contexts: ['page'] });
+  createMenu({ id: MENU_LINK, title: linkTitle, contexts: ['link'] });
 }
 
 /** 串行 + 防抖重注册，避免设置连续变化时 removeAll/create 竞态。 */

@@ -18,8 +18,9 @@
 
 ## 当前状态（2026-12-23）
 
-- 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 272 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；隐私站线上返回 200 且版本 0.14.1；`dist/` 可加载到 Edge 做真机验收。
-- 主仓已推送：`main` 与 tag `v0.14.1`（指向最终提交）均在 `origin/main`；隐私站嵌套仓在 `588bd26`（已同步 `origin/main`）。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.1.zip`、Firefox 包 `release/baozi-bookmarks-0.14.1-firefox.zip` 已生成（`.gitignore` 忽略，本地文件）。
+- 版本 `0.14.1`（未打 tag，未上架）；测试 39 文件 / 274 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；`web-ext lint dist-firefox` 0 errors / 1 warning（依赖内 `UNSAFE_VAR_ASSIGNMENT`）；隐私站线上返回 200 且版本 0.14.1；`dist/` 与 `dist-firefox/` 可分别加载到 Edge/Firefox。
+- **Firefox 准备已落实**：Firefox 构建 manifest（`background.scripts + type:'module'`、去 `service_worker`、去 Chrome 专用 `favicon` 权限）、`browser-alias.ts`（background/popup/dashboard 全入口 `chrome=browser` Promise 兼容）、background `contextMenus` Promise/回调控件兼容、`Favicon` Firefox 字母头像兜底、gecko ID `baozi-bookmarks@zxd-explorer.github.io`、`strict_min_version 142.0`、`data_collection_permissions { required:['none'], optional:['bookmarksInfo'] }`；`web-ext lint` 0 errors；Firefox 产物测试纳入 `npm test`（39 文件 274 项）；Firefox 包已重建 `release/baozi-bookmarks-0.14.1-firefox.zip`。
+- 主仓本地已提交 Firefox 兼容改动并更新 tag `v0.14.1` 指向最终提交；当前 `github.com:443` 连接失败，待网络恢复执行 `git push origin main && git push --force origin v0.14.1`（`git status -sb` 显示 ahead）；隐私站嵌套仓在 `588bd26`（已同步 `origin/main`）。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.1.zip`、Firefox 包 `release/baozi-bookmarks-0.14.1-firefox.zip` 已生成（`.gitignore` 忽略，本地文件）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
 
@@ -89,7 +90,7 @@
 
 ## 未完成（交给下一个 session）
 
-1. **真机验收（唯一阻塞发版项，勿跳过）**：
+1. **真机验收（唯一阻塞发版项，勿跳过；Firefox 需在 Firefox 142+ 加载 `dist-firefox` 或安装 AMO 包验证）**：
    - 标签同步：AI 全量/部分打标签 → 观察未打数、分布「未贴标签」、侧栏徽标立即更新；退出重开标签仍在；内网/含账号可跳过提示；重试未返回。
    - 智能整理：一级分类数量自动/1–10；拖动大类/子类/书签排序（含整块子树）、落点线、键盘手柄、移动端上下按钮；执行中禁用与进度。
    - 路由保活：标签 AI 生成、智能整理生成/调整、规则解析/应用、批量操作、网址优化、分享导入执行中切到其他页再回来；任务继续且侧栏进度条持续；完成后回访结果仍在。
@@ -100,17 +101,17 @@
 3. **上架素材**：已重拍 6 张 1280×800 深色主题截图与大小宣传图；若正式提交前再改 UI 需同步重拍。
 4. **GitHub 说明**：主仓同步以 `git status -sb` 为准；后续再改先 commit 后 `git push origin main`。
 5. **隐私站**：`release/privacy-site` 已推 `588bd26`；线上内容已确认 HTTP 200 / 0.14.1（若再改隐私文案需重推并确认 Pages 刷新）。
-6. **Firefox（暂停）**：`npm run build:firefox` 已产出 `dist-firefox/` 并打包 `release/baozi-bookmarks-0.14.1-firefox.zip`；真机/上架等用户确认。
+6. **Firefox（技术已就绪，待真机/AMO 账号提交）**：`npm run build:firefox` 产出 `dist-firefox/`（`background.scripts`+module、Firefox 142+、无 Chrome `favicon` 权限、`data_collection_permissions`），`web-ext lint` 0 errors；打包 `release/baozi-bookmarks-0.14.1-firefox.zip`；本地无 Firefox 浏览器，真机/AMO 上传需用户确认。AMO 提交要点见 `docs/store/listing.md` 末尾。
 7. **设计边界（非未完成）**：`editedChanges` 的 tags/note/alias 只记录手动表单保存（AI/批量/规则打标签不冒标「已编辑」）；移动端触屏保留上下按钮替代 HTML5 拖拽；保活待回访页超上限 6 时 toast 提示并释放最早结果。
 
 ## 发布清单（Edge / Chrome）
 
 ### 技术与验证
-- [x] `npm test`（39 文件 272 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过
+- [x] `npm test`（39 文件 274 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench` 通过；Firefox `web-ext lint` 0 errors
 - [ ] 0.14.1 真机手工验收（见上）
 - [x] `mockChrome` 不进入生产构建；manifest 无 `key`/`update_url`，`_locales/` 四语随产物复制
-- [x] 主仓已与 `origin/main` 同步（`git status -sb` 无 ahead）；隐私站已推至 `588bd26`
-- [x] 已打并推送 `v0.14.1` tag，生成 `release/baozi-bookmarks-0.14.1.zip` 与 `release/baozi-bookmarks-0.14.1-firefox.zip`
+- [ ] 主仓与 `origin/main` 同步（本地 Firefox 兼容提交与更新后的 tag 待网络恢复 push）；隐私站已推至 `588bd26`
+- [x] 本地已打 `v0.14.1` tag（Firefox 兼容提交更新后待 push），生成 `release/baozi-bookmarks-0.14.1.zip` 与 `release/baozi-bookmarks-0.14.1-firefox.zip`
 - [ ] 商店账号上传 zip、填写隐私 URL 并提交审核（验收后由你操作）
 
 ### 视觉与资产
@@ -126,7 +127,7 @@
 
 ## 最近 10 条记录
 
-0. **0.14.1 收尾（拖动排序 + 标签同步修复 + 保活/进度/一级分类数 + backlog + 素材 + 无头验收）**：无头 Edge 四套模拟验收通过并修复 markedItems 忽略过滤、dev popup mockChrome 引入、AI 改标题补写 editedChanges；重建 zip 并同步 tag；保活超限淘汰 toast（四语）；重拍深色 6 图+大小宣传图；创建并推送 `v0.14.1` tag，生成 `release/baozi-bookmarks-0.14.1.zip` 与 `-firefox.zip`；全部书签虚拟列表批量栏滚动兜底悬浮；`editedChanges` 扩展标签/备注/别名与 `BookmarkEditedBox` 五项展示；自定义搜索地址实时校验；`keepUntilVisit` 上限 6；Transfer 导入进度 try/finally；bench 通过；隐私站 200/0.14.1 已确认；智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 272 项
+0. **0.14.1 收尾 + Firefox 兼容**：Firefox 构建/入口 alias/contextMenus Promise 兼容/favicon 兜底/AMO data_collection_permissions/min Firefox 142/web-ext lint 0 errors/产物校验测试；无头 Edge 四套模拟验收通过并修复 markedItems 忽略过滤、dev popup mockChrome 引入、AI 改标题补写 editedChanges；重建 zip 并同步 tag；保活超限淘汰 toast（四语）；重拍深色 6 图+大小宣传图；创建并推送 `v0.14.1` tag，生成 `release/baozi-bookmarks-0.14.1.zip` 与 `-firefox.zip`；全部书签虚拟列表批量栏滚动兜底悬浮；`editedChanges` 扩展标签/备注/别名与 `BookmarkEditedBox` 五项展示；自定义搜索地址实时校验；`keepUntilVisit` 上限 6；Transfer 导入进度 try/finally；bench 通过；隐私站 200/0.14.1 已确认；智能整理分类/子类/书签鼠标拖动排序（`reorderPlanRow/reorderPlanBookmark`、整块子树移动、移动端上下按钮兜底、键盘 ↑↓）；`movePlanRow` 修复整块交换丢子行；`storage.isSelfWrite` 忽略自写 `storage.onChanged` 回声，修复连续写 meta 标签被旧快照回滚/未打数不同步，`applyPreview` 合并后单次写 meta；链接检查行内操作簇/批量栏单多条/折叠清选/跳出去取消选中/已编辑底部；侧栏任务进度条 + 路由保活（有任务切页不中断、完成后保留到回访）；智能整理一级分类数量自动/1–10；AI 打标签分批容错/重试未返回/解析兼容；并发操作防重复；测试 39 文件 272 项
 1. **0.14.0 自定义搜索引擎与已编辑内容圆框**：设置页搜索引擎自定义模板（`{query}`/`%s`，非法回退 Bing）；`core/edited.ts` 记录 `editedChanges`；问题页/全部书签行内绿色圆角框；测试 38 文件 257 项
 2. **0.13.1 批量操作栏就近显示**：扫描页/全部书签 BulkBar 改为紧贴最后勾选行下方行内栏（`.bulk-bar-inline`，`lastSelectedId`）；测试 37 文件 253 项
 3. **0.13.0 问题书签搜索与编辑标记**：`core/search-engine.ts`（Bing/Google/百度/DuckDuckGo/自定义）；问题页「编辑」旁「搜索」；`editedAt/editedTitle`；测试 37 文件 253 项

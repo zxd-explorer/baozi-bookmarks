@@ -96,6 +96,24 @@ describe('background menus', () => {
     expect(env.menus[0].title).toBe('Find current page in Baozi Bookmark Organizer');
   });
 
+  it('registers menus with Firefox promise-style contextMenus APIs', async () => {
+    vi.useFakeTimers();
+    const env = makeChromeMock({ ui: { lang: 'zh' } });
+    env.mock.contextMenus.removeAll = vi.fn(async () => {
+      env.menus.length = 0;
+    });
+    env.mock.contextMenus.create = vi.fn(async (opts: { id: string; title: string; contexts: string[] }) => {
+      env.menus.push(opts);
+      return opts.id;
+    });
+    vi.stubGlobal('browser', env.mock);
+    await import('./background');
+    env.installed[0]();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(env.menus.map((m) => m.id)).toEqual(['baozi-search-page', 'baozi-search-link']);
+    expect(env.mock.contextMenus.removeAll).toHaveBeenCalledWith();
+  });
+
   it('opens a new dashboard tab or focuses the tracked tab from menu clicks', async () => {
     vi.useFakeTimers();
     const env = makeChromeMock({ ui: { lang: 'zh' } });

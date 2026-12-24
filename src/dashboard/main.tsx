@@ -1,6 +1,4 @@
-if (typeof (globalThis as { browser?: unknown }).browser !== 'undefined') {
-  (globalThis as unknown as { chrome: unknown }).chrome = (globalThis as { browser?: unknown }).browser;
-}
+import '../browser-alias';
 import '../dev/mockChrome';
 import { resolveLang, setLang } from '../core/i18n';
 import { StrictMode } from 'react';

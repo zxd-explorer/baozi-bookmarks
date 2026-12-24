@@ -88,20 +88,24 @@ function useBookmarkWatcher() {
     const onMoved = (id: string, moveInfo: { parentId: string; index: number }) =>
       schedule({ type: 'moved', id, parentId: moveInfo.parentId, index: moveInfo.index });
     const onForceFull = () => schedule();
+    type ExtraEvent = { addListener: (fn: () => void) => void; removeListener: (fn: () => void) => void };
+    const extraEvents = chrome.bookmarks as unknown as Record<string, ExtraEvent | undefined>;
+    const onImportEnded = extraEvents['onImportEnded'];
+    const onChildrenReordered = extraEvents['onChildrenReordered'];
     chrome.bookmarks.onCreated.addListener(onCreated);
     chrome.bookmarks.onRemoved.addListener(onRemoved);
     chrome.bookmarks.onChanged.addListener(onChanged);
     chrome.bookmarks.onMoved.addListener(onMoved);
-    chrome.bookmarks.onImportEnded?.addListener(onForceFull);
-    chrome.bookmarks.onChildrenReordered?.addListener(onForceFull);
+    onImportEnded?.addListener(onForceFull);
+    onChildrenReordered?.addListener(onForceFull);
     return () => {
       window.clearTimeout(timer);
       chrome.bookmarks.onCreated.removeListener(onCreated);
       chrome.bookmarks.onRemoved.removeListener(onRemoved);
       chrome.bookmarks.onChanged.removeListener(onChanged);
       chrome.bookmarks.onMoved.removeListener(onMoved);
-      chrome.bookmarks.onImportEnded?.removeListener(onForceFull);
-      chrome.bookmarks.onChildrenReordered?.removeListener(onForceFull);
+      onImportEnded?.removeListener(onForceFull);
+      onChildrenReordered?.removeListener(onForceFull);
     };
   }, [applyBookmarkEvents, reload]);
 }

@@ -25,6 +25,39 @@ function readLocales(dir: string): Record<string, Record<string, { message: stri
   return out;
 }
 
+describe('firefox build output', () => {
+  beforeAll(() => {
+    execSync('npm run build:firefox', { stdio: 'ignore', timeout: 120_000 });
+  }, 120_000);
+
+  it('uses Firefox MV3 background scripts and AMO manifest fields', () => {
+    const m = JSON.parse(fs.readFileSync('dist-firefox/manifest.json', 'utf8')) as {
+      background?: { scripts?: string[]; service_worker?: string; type?: string };
+      permissions?: string[];
+      browser_specific_settings?: {
+        gecko?: {
+          id?: string;
+          strict_min_version?: string;
+          data_collection_permissions?: { required?: string[]; optional?: string[] };
+        };
+      };
+    };
+    expect(m.background).toEqual({ scripts: ['background.js'], type: 'module' });
+    expect(m.background?.service_worker).toBeUndefined();
+    expect(m.permissions).not.toContain('favicon');
+    expect(m.permissions).toContain('bookmarks');
+    expect(m.browser_specific_settings?.gecko?.id).toBe('baozi-bookmarks@zxd-explorer.github.io');
+    expect(m.browser_specific_settings?.gecko?.strict_min_version).toBe('142.0');
+    expect(m.browser_specific_settings?.gecko?.data_collection_permissions).toEqual({
+      required: ['none'],
+      optional: ['bookmarksInfo'],
+    });
+    for (const f of ['background.js', 'dashboard.html', 'popup.html', 'assets', '_locales']) {
+      expect(fs.existsSync(`dist-firefox/${f}`), `dist-firefox/${f}`).toBe(true);
+    }
+  });
+});
+
 describe('manifest', () => {
   it('has core permissions and no store key', () => {
     expect(manifest.permissions).toContain('bookmarks');
