@@ -4,7 +4,7 @@
 
 ## 回家先做（5 分钟）
 
-1. **GitHub 状态**：本机 GitHub 连接失败，主仓 `main` 本地 ahead（0.14.2 提交）与本地 tag `v0.14.2`、`release/privacy-site` 本地提交 `61318d5` **待网络恢复 push**；恢复后执行 `git push origin main && git push origin v0.14.2 && cd release/privacy-site && git push origin main`。
+1. **GitHub 状态**：主仓 `main`、tag `v0.14.2` 与 `release/privacy-site`（`61318d5`）均已推送同步，`git status -sb` 无 ahead。
 2. **重新加载扩展**：Edge/Chrome 打开扩展管理页 → 重新加载 `dist/`（或重新 `npm run build` 后加载），确认右上角版本 `0.14.2`。
 3. **验证标签实时同步**：标签页点「AI 打标签（全部未打）」→ 预览「写入选中标签」；观察：
    - 按钮未打数、侧栏「标签」徽标、分布页「未贴标签 %」、总览「未归类」应立即同步更新；
@@ -18,9 +18,9 @@
 
 ## 当前状态（2026-12-24）
 
-- 版本 `0.14.2`（本地 tag 已打，待 push；未上架）；测试 41 文件 / 283 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench`、`npm run lint:firefox`（0 errors / 1 依赖 warning）、`npm run package:firefox` 通过；隐私站已推送（含 Firefox 权限说明与 0.14.2）；`dist/` 与 `dist-firefox/` 可分别加载到 Edge/Firefox。
+- 版本 `0.14.2`（tag 已推送，未上架）；测试 41 文件 / 283 项通过；`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run bench`、`npm run lint:firefox`（0 errors / 1 依赖 warning）、`npm run package:firefox` 通过；隐私站已推送 0.14.2（含 Firefox 权限说明，线上已确认 0.14.2）；`dist/` 与 `dist-firefox/` 可分别加载到 Edge/Firefox。
 - **Firefox 准备已落实**：Firefox 构建 manifest（`background.scripts + type:'module'`、去 `service_worker`、去 Chrome 专用 `favicon` 与 `search` 权限）、`browser-alias.ts`（background/popup/dashboard 全入口 `chrome=browser` Promise 兼容）、background `contextMenus` Promise/回调控件兼容 + `runtime.onStartup` 可选监听、`Favicon` Firefox 字母头像兜底（有意不直连站点）、启动器回车搜网页在无 `chrome.search` 时回退设置中的搜索引擎（默认 Bing）、`requestScanPermissions` 点击回调内同步发起 `permissions.request`、gecko ID `baozi-bookmarks@zxd-explorer.github.io`、`strict_min_version 142.0`（`data_collection_permissions` 自 142 支持，`web-ext lint` 已验证）、`data_collection_permissions { required:['none'], optional:['bookmarksInfo'] }`；`web-ext` 进 devDependencies，新增 `npm run lint:firefox`（0 errors / 1 warning 依赖内 `UNSAFE_VAR_ASSIGNMENT`）与 `npm run package:firefox`（构建 + lint + dist zip + 源码 zip）；Firefox 产物测试纳入 `npm test`（41 文件 283 项）；Firefox 包重建 `release/baozi-bookmarks-0.14.2-firefox.zip`。
-- 主仓本地已提交 0.14.2 与本文件更新（`git status -sb` 显示 ahead，GitHub 连接失败待 push），本地 tag `v0.14.2` 待 push；隐私站本地提交 `61318d5` 待 push（Pages 部署后生效）。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.2.zip`、Firefox 包 `release/baozi-bookmarks-0.14.2-firefox.zip` 与源码包 `release/baozi-bookmarks-0.14.2-source.zip` 已由 `npm run package:firefox` / 重建生成（`.gitignore` 忽略，本地文件）。
+- 主仓 `main` 与 tag `v0.14.2` 已推送到 `origin`；隐私站已推 `61318d5`，线上已确认 HTTP 200 / 0.14.2。商店截图/宣传图已按最终深色 UI 重拍；Chrome/Edge 上传包 `release/baozi-bookmarks-0.14.2.zip`、Firefox 包 `release/baozi-bookmarks-0.14.2-firefox.zip` 与源码包 `release/baozi-bookmarks-0.14.2-source.zip` 已由 `npm run package:firefox` / 重建生成（`.gitignore` 忽略，本地文件）。
 - 包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）；产物含 `background.js`、`dashboard.html`、`popup.html` + `popup-*.js`、`_locales/` 四语。
 - 四语界面（中/英/西/日，默认跟随浏览器语言，可设置覆盖）；词典 1390+ 条；新增词条四语一致。
 
@@ -105,10 +105,10 @@
    - 侧栏进度条：扫描运行切页、确定/不确定进度、四语/reduced-motion、窄屏抽屉内显示。
    - 链接检查：行内操作簇（其实能用/更新、搜索、编辑、忽略、删除）、批量栏单/多条动作、折叠清选/全选展开、批处理中行内禁用、跳出去取消选中、已编辑书签在底部。
    - 扫描/全部书签/重复/文件夹/网址优化/标签/时间线/规则/智能文件夹/总览安全清理/备份恢复/分享码/设置/popup/右键菜单；四语 320/390/768/1280 版式。
-2. **正式发版（验收通过后）**：本地已打 tag `v0.14.2`（待 push），`release/baozi-bookmarks-0.14.2.zip`（Firefox 包 `-firefox.zip` + 源码包 `-source.zip`）已生成；需用你的商店账号在 Chrome Web Store / Edge Partner Center / Firefox AMO 上传包、填隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/（已写入 `docs/store/partner-center-copy.md`）并提交审核（外部账号步骤无法代做）。
+2. **正式发版（验收通过后）**：tag `v0.14.2` 已打并推送，`release/baozi-bookmarks-0.14.2.zip`（Firefox 包 `-firefox.zip` + 源码包 `-source.zip`）已生成；需用你的商店账号在 Chrome Web Store / Edge Partner Center / Firefox AMO 上传包、填隐私政策 URL：https://zxd-explorer.github.io/baozi-privacy/（已写入 `docs/store/partner-center-copy.md`）并提交审核（外部账号步骤无法代做）。
 3. **上架素材**：已重拍 6 张 1280×800 深色主题截图与大小宣传图；若正式提交前再改 UI 需同步重拍。
 4. **GitHub 说明**：主仓同步以 `git status -sb` 为准；后续再改先 commit 后 `git push origin main`。
-5. **隐私站**：`release/privacy-site` 本地已提交 `61318d5`（Firefox 权限说明 + 0.14.2），待网络恢复 push；推送后确认 Pages 刷新与线上 HTTP 200 / 0.14.2。
+5. **隐私站**：`release/privacy-site` 已推 `61318d5`（Firefox 权限说明 + 0.14.2），线上已确认 HTTP 200 / 0.14.2。
 6. **Firefox（技术已就绪，唯一剩余为真机/AMO 账号外部步骤）**：`npm run build:firefox` 产出 `dist-firefox/`（`background.scripts`+module、Firefox 142+、无 Chrome `favicon`/`search` 权限、`data_collection_permissions`），`npm run lint:firefox` 0 errors / 1 依赖 warning；`npm run package:firefox` 生成 `release/baozi-bookmarks-0.14.2-firefox.zip` 与源码包 `release/baozi-bookmarks-0.14.2-source.zip`；本地无 Firefox 浏览器，真机（扫描首次授权、webRequest 重定向链、storage.sync/session、右键菜单事件页休眠/重启、图标与搜索回退、版式）与 AMO 上传仍需你在 Firefox 142+ 与 AMO 账号完成。AMO 提交要点见 `docs/store/listing.md` 末尾。
 7. **设计边界（非未完成）**：`editedChanges` 只记录手动表单保存（含 AI 改标题应用；AI/批量/规则打标签不写不显示「已编辑」）；移动端触屏用上下按钮替代 HTML5 拖拽；保活待回访页上限 6（当前页另计，未回访保留到会话结束，超限 toast 并释放最早）；AI 预览不落盘（刷新/关闭/淘汰丢失）；Toast/确认框旧语言字符串快照；Firefox 字母头像不直连站点、无 `chrome.search` 时用设置搜索引擎（默认 Bing）、最低 Firefox 142；`web-ext` 仅 devDependency 告警（生产依赖 0）。
 
@@ -118,8 +118,8 @@
 - [x] `npm test`（41 文件 283 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run lint:firefox`（0 errors / 1 依赖 warning）、`npm run package:firefox`、`npm run bench` 通过
 - [ ] 0.14.2 真机手工验收（见上）
 - [x] `mockChrome` 不进入生产构建；manifest 无 `key`/`update_url`，`_locales/` 四语随产物复制
-- [ ] 主仓与 `origin/main` 同步（本地 ahead，GitHub 连接失败待 push `main` 与 `v0.14.2`）；隐私站本地 `61318d5` 待 push
-- [x] 本地已打 `v0.14.2` tag（待 push），生成 `release/baozi-bookmarks-0.14.2.zip`、`release/baozi-bookmarks-0.14.2-firefox.zip` 与 `release/baozi-bookmarks-0.14.2-source.zip`
+- [x] 主仓与 `origin/main` 同步（含文档提交）；tag `v0.14.2` 已推；隐私站已推 `61318d5`
+- [x] 已打并推送 `v0.14.2` tag，生成 `release/baozi-bookmarks-0.14.2.zip`、`release/baozi-bookmarks-0.14.2-firefox.zip` 与 `release/baozi-bookmarks-0.14.2-source.zip`
 - [ ] 商店账号上传 zip、填写隐私 URL 并提交审核（验收后由你操作）
 
 ### 视觉与资产
@@ -130,7 +130,7 @@
 - [x] 商店文案：`docs/store/listing.md`（0.14.2 已同步）
 - [x] 隐私政策：`docs/store/privacy-policy.md` + `privacy-policy.html`（2026-12-24 / 0.14.2，四语）
 - [x] 隐私政策 URL 已填 `docs/store/partner-center-copy.md`
-- [x] 隐私站线上内容已确认 HTTP 200 / 0.14.1（0.14.2 本地待 push，推送后确认 Pages 刷新）
+- [x] 隐私站线上内容已确认 HTTP 200 / 0.14.2
 - [ ] 商店后台手动填写隐私政策 URL 并提交审核
 
 ### Firefox / AMO

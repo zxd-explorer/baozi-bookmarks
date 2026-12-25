@@ -6,7 +6,7 @@
 - **AI 权限准备阶段也保活**：TagsPage（生成标签、AI 改名）、OrganizePage（生成/调整方案）、RulesPage（自然语言预览）先置 busy 再 `ensureAiReady`，权限弹窗期间切页也会被路由保活，不会中断任务；权限失败/无可发送书签时复位 busy。
 - **保活待回访边界加固**：`syncKeepAlive` 对隐藏中重新开始任务的页面从 `keepUntilVisit` 移除，不再占用待回访上限；补单测。
 - **文档收口**：修正 `handoff.md` 过期 hash/日期/tag/隐私站记录与批量栏矛盾（底部 `.bulk-bar` 悬浮兜底已实现）；`contracts.md`/`architecture.md` 统一记录设计边界（手动表单才记 `editedChanges`、触屏上下按钮替代拖拽、保活待回访上限 6 且当前页另计/未回访保留到会话结束、AI 预览不落盘、Firefox 字母头像不直连站点、无 `chrome.search` 回退设置搜索引擎默认 Bing、最低 Firefox 142）；记录 `web-ext` devDependency 13 条 npm audit 告警（生产依赖 0 漏洞）。
-- 版本 `0.14.2` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
+- 版本 `0.14.2` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站；测试 41 文件 283 项通过。
 
 ## 0.14.1
 
