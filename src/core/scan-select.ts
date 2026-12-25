@@ -1,4 +1,4 @@
-import type { BookmarkIndex, FlatBookmark, MetaMap } from './types';
+import type { BookmarkIndex, CheckResult, FlatBookmark, MetaMap } from './types';
 import { hostOf } from './url';
 
 /** 把设置页 textarea 的域名列表规范成去重的小写主机名。 */
@@ -50,6 +50,11 @@ export function countExcludedHosts(index: BookmarkIndex, meta: MetaMap, excluded
     if (host && isHostExcluded(host, excludedHosts)) hosts.add(host);
   }
   return hosts.size;
+}
+
+/** 手动「其实能用」写入的 ok 没有 HTTP code，用于与真实扫描的 ok 区分。 */
+export function isManualUsableCheck(check: CheckResult | undefined): boolean {
+  return check?.status === 'ok' && check.code === undefined;
 }
 
 /** 从勾选集合去掉一条（跳出去核对过的条目）；不在集合中时原样返回，避免无意义重渲染。 */

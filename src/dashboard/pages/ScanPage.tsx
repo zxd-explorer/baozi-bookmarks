@@ -26,7 +26,7 @@ import { useNavProgress } from '../lib/nav-progress';
 import { undoAll } from '../lib/undo-many';
 import { bulkActionsFor } from '../../core/bulk-actions';
 import { formatEta } from '../../core/scan-eta';
-import { countExcludedHosts, deselectId, isHostExcluded, selectStaleBookmarks } from '../../core/scan-select';
+import { countExcludedHosts, deselectId, isHostExcluded, isManualUsableCheck, selectStaleBookmarks } from '../../core/scan-select';
 import type { CheckStatus, FlatBookmark, MetaMap } from '../../core/types';
 
 type Group = 'dead' | 'redirected' | 'needs-review';
@@ -112,29 +112,18 @@ export function ScanPage() {
     return groups;
   }, [index, liveMeta]);
 
-  // 手动「其实能用」写入的 ok 没有 HTTP code，据此跨刷新/切页保留待确认标记
+  // 手动「其实能用」写入的 ok 没有 HTTP code：不再算待确认，集中放到底部「已标记能用」区可取消
   const markedItems = useMemo(
-    () =>
-      index.bookmarks.filter((b) => {
-        if (liveMeta[b.urlKey]?.ignored) return false;
-        const check = liveMeta[b.urlKey]?.check;
-        return check?.status === 'ok' && check.code === undefined;
-      }),
+    () => index.bookmarks.filter((b) => !liveMeta[b.urlKey]?.ignored && isManualUsableCheck(liveMeta[b.urlKey]?.check)),
     [index, liveMeta],
   );
 
-  const needsReviewItems = useMemo(() => {
-    const ids = new Set([...byStatus['needs-review'].map((b) => b.id), ...markedItems.map((b) => b.id)]);
-    if (ids.size === 0) return [] as FlatBookmark[];
-    return index.bookmarks.filter((b) => ids.has(b.id));
-  }, [index, byStatus, markedItems]);
-
-  const groupItems = (g: Group): FlatBookmark[] => (g === 'needs-review' ? needsReviewItems : byStatus[g]);
+  const groupItems = (g: Group): FlatBookmark[] => byStatus[g];
 
   useEffect(() => {
     if (!focus || focus.kind !== 'scan-group') return;
     const g = focus.group;
-    const items = g === 'needs-review' ? needsReviewItems : byStatus[g];
+    const items = byStatus[g];
     const keys = new Set<string>();
     for (const b of items) keys.add(`${g}:${hostOf(b.url) || t('其他网站')}`);
     setExpandedSites((prev) => {
@@ -147,7 +136,7 @@ export function ScanPage() {
       document.getElementById(`scan-${g}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     setFocus(null);
-  }, [focus, byStatus, needsReviewItems, setFocus]);
+  }, [focus, byStatus, setFocus]);
 
   useEffect(() => {
     if (!highlight) return;
@@ -568,17 +557,14 @@ export function ScanPage() {
     tone: st === 'dead' ? 'var(--danger)' : st === 'ok' ? 'var(--ok)' : 'var(--text)',
   }));
 
-  const isManualOk = (b: FlatBookmark): boolean => {
-    const c = liveMeta[b.urlKey]?.check;
-    return c?.status === 'ok' && c.code === undefined;
-  };
+  const isManualOk = (b: FlatBookmark): boolean => isManualUsableCheck(liveMeta[b.urlKey]?.check);
   const normalItems = byStatus.ok.filter((b) => !isManualOk(b));
-  const problemTotal =
-    byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length + markedItems.length;
+  const problemTotal = byStatus.dead.length + byStatus.redirected.length + byStatus['needs-review'].length;
   const problemIds = new Set(
     [...groupItems('dead'), ...groupItems('redirected'), ...groupItems('needs-review')].map((b) => b.id),
   );
-  const editedOutsideProblems = index.bookmarks.filter((b) => !problemIds.has(b.id));
+  const markedIds = new Set(markedItems.map((b) => b.id));
+  const editedOutsideProblems = index.bookmarks.filter((b) => !problemIds.has(b.id) && !markedIds.has(b.id));
 
   const jumps = [
     { key: 'dead' as const, label: t('打不开'), count: byStatus.dead.length },
@@ -591,7 +577,6 @@ export function ScanPage() {
     const result = liveMeta[b.urlKey]?.check;
     const editedEntry = liveMeta[b.urlKey];
     const edited = !!editedEntry?.editedAt && (!editedEntry.editedTitle || editedEntry.editedTitle === b.title);
-    const confirmed = g === 'needs-review' && (isManualOk(b) || result?.status === 'ok');
     if (editing?.id === b.id) {
       return (
         <Fragment key={b.id}>
@@ -702,21 +687,10 @@ export function ScanPage() {
                 >
                   {t('更新')}</button>
               )}
-              {g === 'needs-review' &&
-                (confirmed ? (
-                  <button
-                    type="button"
-                    disabled={!!batch}
-                    className="btn btn-ok btn-sm !h-7 !min-h-0 !py-0"
-                    title={t('点击取消标记')}
-                    onClick={() => unmarkUsable(b)}
-                  >
-                    <Check size={13} aria-hidden />
-                    {t('已标记能用（取消）')}</button>
-                ) : (
-                  <button type="button" disabled={!!batch} className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
-                    {t('其实能用')}</button>
-                ))}
+              {g === 'needs-review' && (
+                <button type="button" disabled={!!batch} className="btn btn-sm !h-7 !min-h-0 !py-0" onClick={() => markUsable(b)}>
+                  {t('其实能用')}</button>
+              )}
               <BookmarkSearchButton title={b.title} url={b.url} edited={edited} disabled={!!batch} onOpen={() => deselect(b.id)} />
               <button
                 type="button"
@@ -858,10 +832,6 @@ export function ScanPage() {
   const singleEntry = singleSelected ? liveMeta[singleSelected.urlKey] : undefined;
   const singleEdited =
     !!singleEntry?.editedAt && (!singleEntry.editedTitle || singleEntry.editedTitle === singleSelected?.title);
-  const singleConfirmed =
-    !!singleSelected &&
-    selectedBookmarks('needs-review').some((b) => b.id === singleSelected.id) &&
-    singleEntry?.check?.status === 'ok';
   const hasUpdateTarget = selectedTargets.some((b) => !!liveMeta[b.urlKey]?.check?.finalUrl);
   const bulkActions: BulkAction[] = [];
   for (const actionId of bulkActionsFor('dead', selectedProblemCount)) {
@@ -895,15 +865,11 @@ export function ScanPage() {
         },
       });
     } else if (actionId === 'ok') {
-      const cancel = singleConfirmed && singleSelected;
       bulkActions.push({
         id: 'ok',
-        label: cancel ? t('已标记能用（取消）') : t('其实能用'),
+        label: t('其实能用'),
         disabled: !!batch || scan.status === 'running',
-        onClick: () => {
-          if (cancel) unmarkUsable(singleSelected);
-          else markUsableTargets(selectedTargets);
-        },
+        onClick: () => markUsableTargets(selectedTargets),
       });
     } else if (actionId === 'update') {
       bulkActions.push({
@@ -1150,6 +1116,48 @@ export function ScanPage() {
               )}
 
               <EditedBookmarksSection bookmarks={editedOutsideProblems} />
+              {markedItems.length > 0 && (
+                <Section title={tn(markedItems.length, '已标记能用 {v0} 条')}>
+                  <div className="panel max-h-72 overflow-y-auto">
+                    {markedItems.map((b) => (
+                      <div key={b.id} className="row !items-start">
+                        <span className="min-w-0 flex-1 text-xs">
+                          <a
+                            href={b.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block truncate text-sm font-medium hover:text-[var(--accent-ink)] hover:underline"
+                          >
+                            {b.title || b.url}
+                          </a>
+                          <span className="block truncate text-xs text-[var(--text-3)]" title={b.url}>
+                            {b.url}
+                          </span>
+                          <div>
+                            <BookmarkEditedBox
+                              changes={liveMeta[b.urlKey]?.editedChanges}
+                              title={b.title}
+                              url={b.url}
+                              tags={liveMeta[b.urlKey]?.tags}
+                              note={liveMeta[b.urlKey]?.note}
+                              alias={liveMeta[b.urlKey]?.alias}
+                            />
+                          </div>
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-sm !h-7 !min-h-0 !py-0"
+                          disabled={!!batch}
+                          title={t('点击取消标记')}
+                          onClick={() => unmarkUsable(b)}
+                        >
+                          {t('已标记能用（取消）')}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              )}
             </div>
           </div>
         </>

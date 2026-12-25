@@ -1,6 +1,6 @@
 # 包子书签整理 隐私政策
 
-最后更新：2026-12-24
+最后更新：2026-12-25
 
 包子书签整理（以下简称「本扩展」）是一款本地优先的浏览器书签整理工具。我们尽量少碰你的数据，本政策说明本扩展会处理哪些数据、如何保存以及你如何控制。
 
@@ -42,7 +42,7 @@ AI 功能默认关闭，需要你自己填写服务商接口地址、密钥（BY
 
 ## English (Privacy Policy)
 
-Last updated: 2026-12-24 · Version 0.14.2
+Last updated: 2026-12-25 · Version 0.14.3
 
 Baozi Bookmark Organizer (“the extension”) is a local-first bookmark organizer. This policy explains what data the extension processes, how it is stored, and how you control it.
 
@@ -81,7 +81,7 @@ Uninstalling the extension or clearing extension data deletes all locally stored
 
 ## Español (Política de privacidad)
 
-Última actualización: 2026-12-24 · Versión 0.14.2
+Última actualización: 2026-12-25 · Versión 0.14.3
 
 Baozi Bookmark Organizer («la extensión») es un organizador de marcadores local. Esta política explica qué datos procesa la extensión, cómo se guardan y cómo los controlas.
 
@@ -120,7 +120,7 @@ Desinstalar la extensión o borrar sus datos elimina todo lo almacenado en local
 
 ## 日本語（プライバシーポリシー）
 
-最終更新：2026-12-24 · バージョン 0.14.2
+最終更新：2026-12-25 · バージョン 0.14.3
 
 包子书签整理（以下「本拡張」）はローカル優先のブックマーク整理ツールです。本ポリシーは本拡張が扱うデータ、保存方法、ユーザーの制御方法を説明します。
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { flattenTree } from './tree';
-import { countExcludedHosts, deselectId, isHostExcluded, parseExcludedHosts, selectStaleBookmarks } from './scan-select';
+import {
+  countExcludedHosts,
+  deselectId,
+  isHostExcluded,
+  isManualUsableCheck,
+  parseExcludedHosts,
+  selectStaleBookmarks,
+} from './scan-select';
 import type { MetaMap, TreeNode } from './types';
 
 function makeIndex() {
@@ -25,6 +32,15 @@ function makeIndex() {
   ];
   return flattenTree(tree);
 }
+
+describe('isManualUsableCheck', () => {
+  it('distinguishes manual usable (ok without HTTP code) from scanned ok', () => {
+    expect(isManualUsableCheck({ status: 'ok', checkedAt: 1 })).toBe(true);
+    expect(isManualUsableCheck({ status: 'ok', code: 200, checkedAt: 1 })).toBe(false);
+    expect(isManualUsableCheck({ status: 'needs-review', checkedAt: 1 })).toBe(false);
+    expect(isManualUsableCheck(undefined)).toBe(false);
+  });
+});
 
 describe('parseExcludedHosts / isHostExcluded', () => {
   it('normalizes lines, commas, case and dedupes', () => {

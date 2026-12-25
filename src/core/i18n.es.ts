@@ -1401,6 +1401,7 @@ export const ES: Record<string, string> = {
   "自定义": "Personalizado",
   "自定义搜索地址": "URL de búsqueda personalizada",
   "已编辑的书签 {v0} 条": "{v0} marcador editado|{v0} marcadores editados",
+  "已标记能用 {v0} 条": "{v0} marcador marcado como funcional|{v0} marcadores marcados como funcionales",
   "进行中": "En curso",
   "正在标记为能用": "Marcando como utilizables",
   "拖动调整顺序": "Arrastra para reordenar",

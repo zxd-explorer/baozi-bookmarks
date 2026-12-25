@@ -37,11 +37,11 @@
 - 排除域名：`settings.scan.excludedHosts`（设置页 textarea 一行一个，去空/小写/去重）；全量扫描与「抽查最久没查的 50 条」（`core/scan-select.ts` 跳过 ignored/排除域名并按 checkedAt 升序取前 50）均跳过等于或子域匹配的域名，页面与启动提示「已跳过 N 个域名」。
 - 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空；`startedAt`/`elapsedMs` 记录本次耗时（暂停累计不清零），done>0 且运行中显示 `core/scan-eta.ts:formatEta` 的「预计剩余 …」。
 - 行内单条动作：链接检查未选中行右侧固定位置操作簇：主操作（待确认「其实能用」/ 已搬家「更新」）→ 搜索 → 编辑 → 忽略 → 删除（删除最右，走确认+恢复点+可撤销）；单条处理无需勾选，选中后该行按钮收起交给批量栏。
-- 批量操作：选中后在最后勾选的条目下方紧贴显示行内 `BulkBar`；已选 1 条显示该条完整动作（其实能用/取消标记、更新所选、搜索、编辑、重新检测、忽略、删除所选、取消选择）；已选多条只保留批量动作（其实能用、更新所选、重新检测、忽略、删除所选、取消选择），不显示编辑/搜索；折叠站点时清掉该站点内勾选并隐藏批量栏；删除/更新走 `runBatch` + `BatchProgress` 可取消，取消后已完成项照常记 op 可撤销。
+- 批量操作：选中后在最后勾选的条目下方紧贴显示行内 `BulkBar`；已选 1 条显示该条完整动作（其实能用、更新所选、搜索、编辑、重新检测、忽略、删除所选、取消选择）；已选多条只保留批量动作（其实能用、更新所选、重新检测、忽略、删除所选、取消选择），不显示编辑/搜索；折叠站点时清掉该站点内勾选并隐藏批量栏；删除/更新走 `runBatch` + `BatchProgress` 可取消，取消后已完成项照常记 op 可撤销。
 - 断点：暂停/异常存 `{ pending, done, total, results }` 到 `baozi.scanState`；下次打开扫描页 `hydrate()` 恢复 paused。
 - 结果写 `meta[urlKey].check`；完成后清空 `baozi.scanState`；Worker 结果按 50ms 批量写入 store。
 - 页面：实时统计与分组（打不开/网址已搬家/待确认/其他结果）；左侧黏性跳转；按网站分组默认折叠、可全选该网站；每条显示标题与完整网址；死链聚合提示整站异常。
-- 操作：删除/更新地址先确认；每条问题书签都有「编辑」（行内改标题/网址，网址需 http(s)，保存写 update op + audit）；「其实能用」标 ok 并写 op+audit，可取消恢复为待确认；忽略写 `ignored` 并以 `meta` op + audit 记录（toast 可撤销）；设置页取消忽略同样写 `meta` op + audit；均记 op/audit。
+- 操作：删除/更新地址先确认；每条问题书签都有「编辑」（行内改标题/网址，网址需 http(s)，保存写 update op + audit）；「其实能用」标 ok（无 HTTP code）并写 op+audit，书签移出待确认分组与计数，集中显示在页面底部「已标记能用 {v0} 条」区，可点「已标记能用（取消）」恢复为待确认；忽略写 `ignored` 并以 `meta` op + audit 记录（toast 可撤销）；设置页取消忽略同样写 `meta` op + audit；均记 op/audit。
 - 更新/编辑网址后清理旧检查结果：`applyUpdate` 在 `urlKey` 变化时删旧 key 的 `check`，更新为新地址（跳转更新）时给新 key 写 ok、旧 key 清空，并记 `meta` op（可撤销）；同一 `urlKey` 的更新不再残留在「网址已搬家」列表。
 - 扫描完成的结果统一由 App 全局 effect 写回 `meta[urlKey].check`（不再依赖 ScanPage 是否挂载），避免后台完成后新开扫描覆盖旧结果。
 
@@ -182,7 +182,7 @@
 - **存储写入与加载**：`core/storage.ts` 本地与同步写入按 key 串行排队，避免并发覆盖；`setStored/setSynced` 在写入前登记待确认项（每 area+key 队列，上限 32 条、10s TTL 仅兜底无 onChanged 的写入），`isSelfWrite` 命中一次即消费一条，写入失败撤销登记，`clearAllStored` 清空队列；`App` 的 `storage.onChanged` 忽略自写回声，避免连续 meta 写入时旧回声回滚内存状态；一次性消费使跨标签页同值重放不再被长期误忽略；`setStored/setSynced` 返回成功状态，同步失败在设置页提示；`store/app.ts` 提供 `updateMeta(updater)` / `updateSettings(updater)`，页面禁止用渲染闭包整表写 meta/settings；启动加载失败保持 `loaded=false` 且 `reload()` 重试走完整 load；同步数据加载后立即回写本地，关闭同步时把当前内存 meta/rules/smartFolders 落本地；`App` 监听 `storage.onChanged`（local+sync）同步 `settings/meta/ops/audit/rules/smartFolders/snapshots`。
 - **AI / 隐私 / 扫描安全**：`isIntranet` 覆盖 `0.0.0.0/8`、`10/8`、`127/8`、`169.254/16`、`100.64/10`、`172.16/12`、`192.168/16`、`198.18/15`、IPv6 本地/链路本地/唯一本地、`localhost`/`.localhost`/`.local`/`.internal`/`.lan`/`.home.arpa` 及尾点；AI 无论 `privacy` 开关都跳过内网与含账号密码 URL；自定义 AI 接口必须 `https://`（本机 localhost/127.0.0.1/[::1] 可 http）；扫描 Worker 手动逐跳跟随重定向并每跳复检内网/凭据/超过 10 跳循环，读不到 Location 时不盲目跟随。
 - **分享/导入/恢复**：分享码限制输入长度/解压字节/条数/字段长度，纯文本解析保留配对括号 URL 并只收 http(s)；JSON 合并仅白名单合并 tags（并集）与保留的 note/alias，校验 version/checksum，走确认 + 恢复点 + tag op + audit；HTML 导入过滤非 http(s)、复用已有子目录、逐项失败计数并记录成功项；`downloadText` 延迟 revoke；恢复点 `mergeMetaOnRestore` 的 check 取 `checkedAt` 较新值，`restoreSnapshot` 根目录按 id 优先/标题兜底，无匹配根报错；`planUrlCleanup` 跳过 ignored。
-- **整理正确性**：扫描 `runToken` 丢弃旧 Worker 事件、按开始时 `urlKey` 回写、落盘后 `acknowledge`、暂停恢复按已完成结果数计进度、运行中禁止再次全量启动；手动「其实能用」以 meta 无 code 的 ok 判定并可从 op 撤销；删除空目录前实时递归复核；批量移动/删除逐项记录成功项；undo tag/meta 逆序重放并支持 note/alias，删除恢复后回填 folder/bookmark id 映射；`pendingFilter` 消费后清空；Notes/备注保存写 tag op + audit + 撤销；Organize「让 AI 调整」prompt 仅含路径/数量并按返回结构本地映射，新目录名 `AI 整理` 走四语；空目录清理补确认 + 恢复点。
+- **整理正确性**：扫描 `runToken` 丢弃旧 Worker 事件、按开始时 `urlKey` 回写、落盘后 `acknowledge`、暂停恢复按已完成结果数计进度、运行中禁止再次全量启动；手动「其实能用」以 meta 无 code 的 ok 判定（`isManualUsableCheck`）并可从 op 撤销；待确认分组/计数不含已标记项；删除空目录前实时递归复核；批量移动/删除逐项记录成功项；undo tag/meta 逆序重放并支持 note/alias，删除恢复后回填 folder/bookmark id 映射；`pendingFilter` 消费后清空；Notes/备注保存写 tag op + audit + 撤销；Organize「让 AI 调整」prompt 仅含路径/数量并按返回结构本地映射，新目录名 `AI 整理` 走四语；空目录清理补确认 + 恢复点。
 - **界面与可访问性**：统一 CSS token（颜色对比、`--tap-min`、`--z-*`、焦点环、16px 移动输入）；移动端抽屉带遮罩/Esc/inert/焦点陷阱/滚动锁；BulkBar 固定底栏 + 高度变量避让 Toast 与页面底部留白；Toast `role=status/aria-live`、Progress `role=progressbar`、Batch/Scan/Popup 状态播报；PageHeader 长标题断词、Share 下拉/Transfer 导出按钮与差异格/Tags 长标签与移动端吸顶/Organize 根分类操作/Bookmarks 筛选与最近搜索键盘可达修复；Dialog 统一 max-height 滚动；Onboarding 取消 autoFocus；触屏标签合并按钮。
 - **四语/版本**：补齐动态快照 summary、JSON 导入、AI 接口校验、UI 标签等四语词条；日语清理残留中文与品牌名；版本 `0.11.1` 同步 package/manifest/config/lock/商店/隐私页；`package.json` 增加 Node engines。
 
