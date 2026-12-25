@@ -42,6 +42,18 @@ describe('syncKeepAlive', () => {
     expect(evicted).toBe(2);
   });
 
+  it('does not count a revived hidden task toward the kept-until-visit cap', () => {
+    let s: KeepAliveState = {
+      mounted: ['tags', 'overview'],
+      hadTask: { tags: false, overview: false },
+      keepUntilVisit: new Set(['tags']),
+    };
+    s = syncKeepAlive(s, 'overview', { tags: { done: 1, total: 2 } });
+    expect(s.keepUntilVisit.has('tags')).toBe(false);
+    expect(s.mounted).toEqual(['tags', 'overview']);
+    expect(s.evicted).toBeUndefined();
+  });
+
   it('drops a completed background page after the visit leaves it', () => {
     let s: KeepAliveState = {
       mounted: ['tags', 'overview'],

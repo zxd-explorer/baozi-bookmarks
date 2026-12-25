@@ -1,3 +1,13 @@
+## 0.14.2
+
+### 技术债与边界收口（B/C）
+- **存储自写回声改待确认队列**：`core/storage.ts` 的 `isSelfWrite` 从 10s 值签名窗口改为每 (area,key) 待确认写入队列，命中一次即消费一条；写入失败撤销登记，`clearAllStored` 清空队列。跨标签页在窗口内重放同值不再被长期误忽略；补一次性消费/同值重放/两次同值写入/失败撤销/TTL 过期单测。
+- **语言切换不再整棵重挂载**：`App.tsx` 去掉 `<div key={lang}>`，`useLang` 只同步 `html lang`；含 `t()/tn()` 的 `useMemo` 补 `getLang()` 依赖（Sidebar、CommandPalette、BookmarksPage、OrganizePage、Overview、Timeline）；切语言不再中断进行中任务/丢页面本地状态与预览；已入队 Toast/确认框字符串快照保留旧语言到消失/下次操作为既定边界。
+- **AI 权限准备阶段也保活**：TagsPage（生成标签、AI 改名）、OrganizePage（生成/调整方案）、RulesPage（自然语言预览）先置 busy 再 `ensureAiReady`，权限弹窗期间切页也会被路由保活，不会中断任务；权限失败/无可发送书签时复位 busy。
+- **保活待回访边界加固**：`syncKeepAlive` 对隐藏中重新开始任务的页面从 `keepUntilVisit` 移除，不再占用待回访上限；补单测。
+- **文档收口**：修正 `handoff.md` 过期 hash/日期/tag/隐私站记录与批量栏矛盾（底部 `.bulk-bar` 悬浮兜底已实现）；`contracts.md`/`architecture.md` 统一记录设计边界（手动表单才记 `editedChanges`、触屏上下按钮替代拖拽、保活待回访上限 6 且当前页另计/未回访保留到会话结束、AI 预览不落盘、Firefox 字母头像不直连站点、无 `chrome.search` 回退设置搜索引擎默认 Bing、最低 Firefox 142）；记录 `web-ext` devDependency 13 条 npm audit 告警（生产依赖 0 漏洞）。
+- 版本 `0.14.2` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
+
 ## 0.14.1
 
 ### 链接检查选中操作统一

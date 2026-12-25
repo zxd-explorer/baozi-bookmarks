@@ -14,7 +14,13 @@ const writeQueues = new Map<string, Promise<unknown>>();
 
 const SELF_WRITE_TTL_MS = 10_000;
 const SELF_WRITE_MAX = 32;
-const selfWrites = new Map<string, Map<string, number>>();
+interface PendingWrite {
+  id: number;
+  sig: string;
+  at: number;
+}
+const selfWrites = new Map<string, PendingWrite[]>();
+let nextWriteId = 1;
 
 type StorageArea = 'local' | 'sync';
 
@@ -34,34 +40,46 @@ function valueSignature(value: unknown): string {
   }
 }
 
-function recordSelfWrite(area: StorageArea, key: string, value: unknown): void {
+function recordSelfWrite(area: StorageArea, key: string, value: unknown): number {
   const bucketKey = `${area}:${key}`;
   const now = Date.now();
-  let map = selfWrites.get(bucketKey);
-  if (!map) {
-    map = new Map();
-    selfWrites.set(bucketKey, map);
-  }
-  for (const [sig, at] of map) if (now - at > SELF_WRITE_TTL_MS) map.delete(sig);
-  map.set(valueSignature(value), now);
-  while (map.size > SELF_WRITE_MAX) {
-    const oldest = map.keys().next().value;
-    if (oldest === undefined) break;
-    map.delete(oldest);
-  }
+  const list = (selfWrites.get(bucketKey) ?? []).filter((p) => now - p.at <= SELF_WRITE_TTL_MS);
+  const id = nextWriteId++;
+  list.push({ id, sig: valueSignature(value), at: now });
+  while (list.length > SELF_WRITE_MAX) list.shift();
+  selfWrites.set(bucketKey, list);
+  return id;
 }
 
-/** 判断 storage.onChanged 事件是否是自己刚写入的回声（自写快照可能已过时，不能回写内存状态）。 */
+/** 写入失败时撤销已登记的待确认项，避免失败写入扩大误判窗口。 */
+function cancelSelfWrite(area: StorageArea, key: string, id: number): void {
+  const bucketKey = `${area}:${key}`;
+  const list = selfWrites.get(bucketKey);
+  if (!list) return;
+  const i = list.findIndex((p) => p.id === id);
+  if (i >= 0) list.splice(i, 1);
+  if (list.length === 0) selfWrites.delete(bucketKey);
+}
+
+/**
+ * 判断 storage.onChanged 事件是否是自己刚写入的回声（自写快照可能已过时，不能回写内存状态）。
+ * 待确认写入命中即消费一条：同值的外部重放（如另一标签页撤销到旧值）不会被 10s 窗口长期误忽略。
+ */
 export function isSelfWrite(area: StorageArea, key: string, value: unknown): boolean {
-  const map = selfWrites.get(`${area}:${key}`);
-  if (!map) return false;
+  const bucketKey = `${area}:${key}`;
+  const list = selfWrites.get(bucketKey);
+  if (!list) return false;
+  const now = Date.now();
   const sig = valueSignature(value);
-  const at = map.get(sig);
-  if (at === undefined) return false;
-  if (Date.now() - at > SELF_WRITE_TTL_MS) {
-    map.delete(sig);
+  const i = list.findIndex((p) => p.sig === sig && now - p.at <= SELF_WRITE_TTL_MS);
+  if (i < 0) {
+    const alive = list.filter((p) => now - p.at <= SELF_WRITE_TTL_MS);
+    if (alive.length === 0) selfWrites.delete(bucketKey);
+    else selfWrites.set(bucketKey, alive);
     return false;
   }
+  list.splice(i, 1);
+  if (list.length === 0) selfWrites.delete(bucketKey);
   return true;
 }
 
@@ -193,9 +211,12 @@ export async function getSynced<T>(key: string, fallback: T): Promise<T> {
 
 /** 写入同步存储；单键超 8KB 自动分片；返回 false 表示配额/离线/权限等失败（调用方应给出反馈）。 */
 export async function setSynced<T>(key: string, value: T): Promise<boolean> {
-  recordSelfWrite('sync', key, value);
+  const writeId = recordSelfWrite('sync', key, value);
   try {
-    if (!hasChromeSync()) return true;
+    if (!hasChromeSync()) {
+      cancelSelfWrite('sync', key, writeId);
+      return true;
+    }
     await enqueueWrite(`sync:${key}`, async () => {
       const raw = await chrome.storage.sync.get(key);
       const previous = raw?.[key];
@@ -233,15 +254,17 @@ export async function setSynced<T>(key: string, value: T): Promise<boolean> {
     });
     return true;
   } catch {
+    cancelSelfWrite('sync', key, writeId);
     return false;
   }
 }
 
 /** 按 key 串行写入本地存储，避免并发读改写乱序覆盖；返回是否成功。 */
 export async function setStored<T>(key: string, value: T): Promise<boolean> {
-  recordSelfWrite('local', key, value);
+  const writeId = recordSelfWrite('local', key, value);
   try {
     if (!hasChromeStorage()) {
+      cancelSelfWrite('local', key, writeId);
       memory.set(key, value);
       return true;
     }
@@ -250,6 +273,7 @@ export async function setStored<T>(key: string, value: T): Promise<boolean> {
     });
     return true;
   } catch {
+    cancelSelfWrite('local', key, writeId);
     return false;
   }
 }
@@ -259,6 +283,7 @@ export async function clearAllStored(): Promise<void> {
   await Promise.allSettled([...writeQueues.values()]);
   writeQueues.clear();
   memory.clear();
+  selfWrites.clear();
   if (hasChromeStorage()) {
     try {
       const all = await chrome.storage.local.get(null);

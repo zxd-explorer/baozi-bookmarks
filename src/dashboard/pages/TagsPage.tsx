@@ -176,7 +176,11 @@ export function TagsPage() {
   }, [untagged]);
 
   const generateTags = async (targets: FlatBookmark[], appendToPreview = false) => {
-    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    setBusy('tags');
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) {
+      setBusy(null);
+      return;
+    }
     if (!mountedRef.current) return;
     const uniqueTargets = [...new Map(targets.filter((b) => b.urlKey).map((b) => [b.urlKey, b])).values()];
     const list = aiEligible(uniqueTargets);
@@ -185,10 +189,10 @@ export function TagsPage() {
       pushToast(t('有 {v0} 条未打标签的书签不会发给 AI（内网地址/含账号密码）', { v0: skipped }));
     }
     if (list.length === 0) {
+      setBusy(null);
       if (skipped === 0) pushToast(t('没有可以发送的书签（内网地址不会发给 AI）'));
       return;
     }
-    setBusy('tags');
     const controller = new AbortController();
     abortRef.current = controller;
     setProgress({ done: 0, total: list.length });
@@ -328,14 +332,18 @@ export function TagsPage() {
   };
 
   const aiRename = async (targets: FlatBookmark[]) => {
-    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    setBusy('rename');
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) {
+      setBusy(null);
+      return;
+    }
     if (!mountedRef.current) return;
     const list = aiEligible(targets);
     if (list.length === 0) {
+      setBusy(null);
       pushToast(t('没有可以发送的书签'));
       return;
     }
-    setBusy('rename');
     const controller = new AbortController();
     abortRef.current = controller;
     setProgress({ done: 0, total: list.length });

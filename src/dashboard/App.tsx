@@ -128,14 +128,13 @@ function useScanCompletion() {
   }, [status]);
 }
 
-function useLang(): string {
+function useLang(): void {
   const pref = useAppStore((s) => s.settings.ui.lang ?? 'auto');
   const lang = resolveLang(pref, typeof navigator !== 'undefined' ? navigator.language : undefined);
   setLang(lang);
   useEffect(() => {
     document.documentElement.lang = localeTag();
   }, [lang]);
-  return lang;
 }
 
 function useTheme() {
@@ -415,7 +414,7 @@ export function App() {
   useBookmarkWatcher();
   useTheme();
   useScanCompletion();
-  const lang = useLang();
+  useLang();
 
   useEffect(() => {
     void load();
@@ -602,7 +601,7 @@ export function App() {
   }, []);
 
   return (
-    <div key={lang} className="app-shell flex h-full">
+    <div className="app-shell flex h-full">
       {compactNav && navOpen && (
         <button
           type="button"

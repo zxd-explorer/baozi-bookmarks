@@ -1,4 +1,4 @@
-import { t, tn } from '../../core/i18n';
+import { getLang, t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Merge, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -160,7 +160,7 @@ export function OrganizePage() {
 
   const fullPrompt = useMemo(
     () => buildOrganizePrompt(scopeBookmarks, settings.ai.privacy, generatedDepth, rootCount),
-    [scopeBookmarks, settings.ai.privacy, generatedDepth, rootCount],
+    [scopeBookmarks, settings.ai.privacy, generatedDepth, rootCount, getLang()],
   );
   const tokenInfo = useMemo(() => breakdownPromptTokens(fullPrompt), [fullPrompt]);
   const fullTokens = tokenInfo.total;
@@ -287,13 +287,17 @@ export function OrganizePage() {
   };
 
   const propose = async () => {
-    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
+    setBusy(true);
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) {
+      setBusy(false);
+      return;
+    }
     if (!mountedRef.current) return;
     if (scopeBookmarks.length === 0) {
+      setBusy(false);
       pushToast(t('整理范围内没有书签'));
       return;
     }
-    setBusy(true);
     setProgress(null);
     setPendingDeletes(null);
     const controller = new AbortController();
@@ -389,9 +393,12 @@ export function OrganizePage() {
 
   const refine = async () => {
     if (!rows || !refineText.trim()) return;
-    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
-    if (!mountedRef.current) return;
     setBusy(true);
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) {
+      setBusy(false);
+      return;
+    }
+    if (!mountedRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
     const prompt = buildRefinePrompt(rows, refineText, generatedDepth, rootCount);

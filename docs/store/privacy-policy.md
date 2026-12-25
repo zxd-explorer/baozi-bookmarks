@@ -42,7 +42,7 @@ AI 功能默认关闭，需要你自己填写服务商接口地址、密钥（BY
 
 ## English (Privacy Policy)
 
-Last updated: 2026-12-24 · Version 0.14.1
+Last updated: 2026-12-24 · Version 0.14.2
 
 Baozi Bookmark Organizer (“the extension”) is a local-first bookmark organizer. This policy explains what data the extension processes, how it is stored, and how you control it.
 
@@ -81,7 +81,7 @@ Uninstalling the extension or clearing extension data deletes all locally stored
 
 ## Español (Política de privacidad)
 
-Última actualización: 2026-12-24 · Versión 0.14.1
+Última actualización: 2026-12-24 · Versión 0.14.2
 
 Baozi Bookmark Organizer («la extensión») es un organizador de marcadores local. Esta política explica qué datos procesa la extensión, cómo se guardan y cómo los controlas.
 
@@ -120,7 +120,7 @@ Desinstalar la extensión o borrar sus datos elimina todo lo almacenado en local
 
 ## 日本語（プライバシーポリシー）
 
-最終更新：2026-12-24 · バージョン 0.14.1
+最終更新：2026-12-24 · バージョン 0.14.2
 
 包子书签整理（以下「本拡張」）はローカル優先のブックマーク整理ツールです。本ポリシーは本拡張が扱うデータ、保存方法、ユーザーの制御方法を説明します。
 

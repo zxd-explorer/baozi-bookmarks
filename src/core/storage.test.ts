@@ -41,6 +41,57 @@ afterEach(() => {
 });
 
 describe('self write tracking', () => {
+  it('consumes each pending self write once and ignores cross-tab same-value replays', async () => {
+    const sync = makeSync();
+    const local = {
+      data: new Map<string, unknown>(),
+      get: vi.fn(async (keys: string | string[] | null) => {
+        const list = keys === null ? [...local.data.keys()] : Array.isArray(keys) ? keys : [keys];
+        const out: Record<string, unknown> = {};
+        for (const k of list) if (local.data.has(k)) out[k] = local.data.get(k);
+        return out;
+      }),
+      set: vi.fn(async (obj: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(obj)) local.data.set(k, v);
+      }),
+      remove: vi.fn(async (keys: string | string[]) => {
+        for (const k of Array.isArray(keys) ? keys : [keys]) local.data.delete(k);
+      }),
+    };
+    vi.stubGlobal('chrome', { storage: { local, sync } });
+    await setStored('baozi.meta', { a: 1 });
+    expect(isSelfWrite('local', 'baozi.meta', { a: 1 })).toBe(true);
+    // 同值再次出现（另一标签页重放旧值）不再被当成自写回声
+    expect(isSelfWrite('local', 'baozi.meta', { a: 1 })).toBe(false);
+    // 两次同值写入可分别消费两次
+    await setStored('baozi.settings', { a: 1 });
+    await setStored('baozi.settings', { a: 1 });
+    expect(isSelfWrite('local', 'baozi.settings', { a: 1 })).toBe(true);
+    expect(isSelfWrite('local', 'baozi.settings', { a: 1 })).toBe(true);
+    expect(isSelfWrite('local', 'baozi.settings', { a: 1 })).toBe(false);
+    await setSynced('baozi.meta', { a: 1 });
+    expect(isSelfWrite('sync', 'baozi.meta', { a: 1 })).toBe(true);
+    expect(isSelfWrite('sync', 'baozi.meta', { a: 1 })).toBe(false);
+  });
+
+  it('drops pending self writes when the write fails or expires', async () => {
+    vi.useFakeTimers();
+    try {
+      const sync = makeSync();
+      vi.stubGlobal('chrome', { storage: { sync } });
+      sync.failSet = true;
+      expect(await setSynced('baozi.meta', { a: 2 })).toBe(false);
+      expect(isSelfWrite('sync', 'baozi.meta', { a: 2 })).toBe(false);
+
+      sync.failSet = false;
+      expect(await setSynced('baozi.meta', { a: 3 })).toBe(true);
+      vi.advanceTimersByTime(10_001);
+      expect(isSelfWrite('sync', 'baozi.meta', { a: 3 })).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('recognizes values written by this context in local and sync storage', async () => {
     const sync = makeSync();
     const local = {

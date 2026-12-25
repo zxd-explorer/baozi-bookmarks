@@ -1,4 +1,4 @@
-import { t, tn } from '../../core/i18n';
+import { getLang, t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowRight, Award, Bookmark, CircleAlert, Copy, FolderMinus, FolderTree, Inbox, Link2, Play, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -77,7 +77,7 @@ export function Overview() {
   ];
 
   const totalPending = data.broken + data.dup + data.empty + data.ov.unclassified + data.redirected + data.needsReview;
-  const steps = useMemo(() => buildCleanupSteps(index, meta), [index, meta]);
+  const steps = useMemo(() => buildCleanupSteps(index, meta), [index, meta, getLang()]);
   const scoreColor = data.ov.score >= 80 ? 'var(--ok)' : data.ov.score >= 50 ? 'var(--warn)' : 'var(--danger)';
   const scoreLabel = data.ov.score >= 80 ? t('良好') : data.ov.score >= 50 ? t('一般') : t('较差');
   const scannedPct = data.ov.bookmarkCount > 0 ? Math.round(((data.ov.bookmarkCount - data.unscanned) / data.ov.bookmarkCount) * 100) : 0;
@@ -368,7 +368,7 @@ export function Overview() {
   };
 
   const noBookmarks = data.ov.bookmarkCount === 0;
-  const nextStep = useMemo(() => (noBookmarks ? null : pickNextStep(index, meta)), [noBookmarks, index, meta]);
+  const nextStep = useMemo(() => (noBookmarks ? null : pickNextStep(index, meta)), [noBookmarks, index, meta, getLang()]);
   const runNextStep = () => {
     if (!nextStep) return;
     if (nextStep.action === 'scan') {

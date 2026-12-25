@@ -1,4 +1,4 @@
-import { localeTag, t, tn } from '../../core/i18n';
+import { getLang, localeTag, t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
@@ -143,7 +143,7 @@ export function Sidebar() {
   };
   const bottom = NAV.filter((n) => n.group === 'bottom');
   const home = NAV.find((n) => n.id === 'overview')!;
-  const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta]);
+  const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta, getLang()]);
   const urlCleanCount = useMemo(() => planUrlCleanup(index, meta).length, [index, meta]);
   const earliest = useMemo(
     () =>

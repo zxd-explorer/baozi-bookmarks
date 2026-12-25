@@ -1,4 +1,4 @@
-import { t } from '../../core/i18n';
+import { getLang, t } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { NAV, navLabel, useUiStore } from '../store/ui';
@@ -54,7 +54,7 @@ export function CommandPalette() {
         !recentSet.has(n.id) &&
         (!needle || navLabel(n.id).toLowerCase().includes(needle) || n.id.includes(needle)),
     );
-  }, [text, recentRoutes]);
+  }, [text, recentRoutes, getLang()]);
 
   const go = (r: Route) => {
     setRoute(r);

@@ -1,4 +1,4 @@
-import { localeTag, t, tn } from '../../core/i18n';
+import { getLang, localeTag, t, tn } from '../../core/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Folder, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -235,7 +235,7 @@ export function BookmarksPage() {
     const set = new Set<string>();
     for (const b of index.bookmarks) set.add(hostOf(b.url) || t('其他'));
     return [...set].sort();
-  }, [index]);
+  }, [index, getLang()]);
   const allTags = useMemo(() => {
     const set = new Set<string>();
     for (const e of Object.values(meta)) for (const t of e.tags ?? []) set.add(t);
@@ -255,7 +255,7 @@ export function BookmarksPage() {
       if (!matchesStatusFilter(statusFilter, b, meta, dupKeys)) return false;
       return true;
     });
-  }, [index, folderId, search, domainFilter, tagFilter, statusFilter, meta, dupKeys]);
+  }, [index, folderId, search, domainFilter, tagFilter, statusFilter, meta, dupKeys, getLang()]);
 
   const virtualizer = useVirtualizer({
     count: list.length,

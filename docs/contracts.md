@@ -160,7 +160,7 @@
 
 ## 外壳 / 导航 / 移动端
 
-- 路由保活（`lib/keep-alive.ts:syncKeepAlive` + `App.tsx`）：当前页始终挂载；页面任务登记在 `ui.navProgress` 时，切到其他页只隐藏不卸载，任务继续执行、结果/预览保留、侧栏进度条继续；隐藏期间任务结束的页面保留到用户回来查看一次（最多保留 6 个，超限丢最早并 toast 提示），看过后离开且无任务才卸载；无任务页面切走立即卸载。页面隐藏用 `hidden`（不参与布局/可访问树）。
+- 路由保活（`lib/keep-alive.ts:syncKeepAlive` + `App.tsx`）：当前页始终挂载；页面任务登记在 `ui.navProgress` 时，切到其他页只隐藏不卸载，任务继续执行、结果/预览保留、侧栏进度条继续；隐藏期间任务结束的页面保留到用户回来查看一次（最多保留 6 个，当前页另计，超限丢最早并 toast 提示），看过后离开且无任务才卸载；隐藏页重新开始任务会从待回访集合移除；未回访的待回访页保留到本次 dashboard 会话结束（刷新/关闭释放）；无任务页面切走立即卸载。页面隐藏用 `hidden`（不参与布局/可访问树）。
 - **Firefox 兼容（MV3，最低 Firefox 142）**：构建改用 `background.scripts:['background.js'] + type:'module'`（去掉 `service_worker`）；`src/browser-alias.ts` 在 background/popup/dashboard 入口最先执行并把 `chrome` 指向 Firefox Promise 版 `browser`；background `runtime.onStartup` 用可选监听（事件缺失不抛错），`contextMenus.removeAll/create` 按原生 `browser` 存在与否分别走 Promise/回调并兼容不挂起；Firefox manifest 移除 Chrome 专用的 `favicon` 与 `search` 权限；`Favicon` 检测 `browser_specific_settings` 跳过 `/_favicon/` 改用字母头像（有意不为图标直连站点）；启动器回车搜网页在无 `chrome.search` 时回退到设置中的搜索引擎（默认 Bing）；`requestScanPermissions` 在点击回调内同步发起 `permissions.request`（Firefox 用户手势要求），之后再以 `contains` 收尾；`browser_specific_settings.gecko` 使用 `baozi-bookmarks@zxd-explorer.github.io`、`strict_min_version: 142.0`（`data_collection_permissions` 自 142 起支持）、`data_collection_permissions: { required:['none'], optional:['bookmarksInfo'] }`；`window` 书签监听对 Firefox 不支持的事件用动态 key 可选注册。`web-ext lint` 0 error（仅依赖内 `UNSAFE_VAR_ASSIGNMENT` 1 warning）；`npm test` 含 Firefox 产物 manifest/资源校验；`npm run lint:firefox` / `npm run package:firefox` 可复现 lint、Firefox 包与源码包。
 - 单页 dashboard，hash 路由 `#/<route>`（带查询参数时按路由部分匹配），未知路由回落 `overview`；扩展图标点击弹出 `popup.html` 轻量面板（失效/重复/空文件夹/顶层超标 + 打开整理/开始扫描/创建恢复点）；`contextMenus` 注册网页/链接右键菜单「在包子书签整理中查找当前页面 / 此链接」并打开或聚焦 dashboard `#/bookmarks?q=<url>`（Chrome/Edge 不支持书签管理器右键上下文；书签/文件夹入口通过弹窗/总览/列表进行）；共 18 个页面；「导入导出」与「恢复与撤销」已合并为「备份与恢复」（`#/transfer`，旧 `#/safety` 映射到 `transfer`），内含导入、导出与差异预览、恢复点、可撤销操作记录、回写步骤。
 - 侧栏：总览 + 书签/整理/分析/工具分组 + 底部 AI 助手/设置/使用指南；分析/工具可折叠；当前页高亮；徽标显示失效/重复/空与单条文件夹/未归类/可优化网址/书签数，徽标带 `title` 与 `aria-label` 描述（如「3 条失效链接」），>999 显示 999+。
@@ -170,7 +170,7 @@
 - 三态组件：loading / error（可重试）/ empty / 正常。
 - 首次引导 3 步（宽弹窗双栏，移动端堆叠），写 `settings.ui.onboarded=true`；设置页可重置；步骤文案与 aria-label 均走 i18n；示意卡统计胶囊 flex 换行、头部换行、浮动标签允许折行且不压 logo，弹窗内容 `max-height: 92vh` 可滚动，≤700px 隐藏装饰浮动标签。
 - 主题：`html.dark` 类；切换带 0.35s 颜色过渡（reduced-motion 关闭）。
-- 界面语言：`settings.ui.lang` 为 `auto | zh | en | es | ja`，默认 `auto` 跟随 `navigator.language`（zh*→中，es*→西，ja*→日，其余→英文；拿不到语言回退中文）；设置页「界面语言」可覆盖并持久化；切换后 `html lang` 与 `toLocale*` 同步更新；日期/数字用 `localeTag()`。
+- 界面语言：`settings.ui.lang` 为 `auto | zh | en | es | ja`，默认 `auto` 跟随 `navigator.language`（zh*→中，es*→西，ja*→日，其余→英文；拿不到语言回退中文）；设置页「界面语言」可覆盖并持久化；切换后 `html lang` 与 `toLocale*` 同步更新；日期/数字用 `localeTag()`；切语言不重挂载 App（原 `key={lang}` 已移除），含 `t()/tn()` 的 `useMemo` 通过 `getLang()` 依赖刷新，进行中任务/页面本地状态不中断；已入队 Toast/确认框/运行中 label 为入队时字符串快照，保留旧语言直到消失或下次操作（设计边界）。
 - 响应式：<1024px 侧栏变左侧抽屉（汉堡开关、路由切换自动关闭、带遮罩）；<640px 主区左右 12px；触屏下悬停才出现的按钮常显（`.hover-reveal` 与 `.group .opacity-0`）。
 - 移动端布局（≤640px，桌面不变）：顶栏 grid 两行（第一行汉堡 + 整理度/扫描/主题、第二行搜索框占满；`topbar-lastscan` 隐藏，`topbar-score-label` 在 ≤380px 隐藏，桌面仍保留上次扫描文字）；顶栏高度约 101px（桌面 65px）。`.topbar-right` 在桌面 `flex:1 1 auto` 占满剩余宽度，主题 `.tab-strip` 与 `.topbar-tools` 不收缩；`≤1023px` 隐藏 `topbar-lastscan` 与 `topbar-scan-label` 避免平板宽度下重叠；四语在 320–1440 宽顶栏无重叠/折行。`.tab-strip` 单行横向滚动不折行（小屏按钮紧凑内边距 + min-height 30px）；<768px 隐藏 `Ctrl K`；`.card-head/.card-body` 移动端内边距 15/16px、`page` 间距 18px；`.page-actions` 移动端占满一行、直接按钮 `flex: 1 1 auto` 均分；`Section` 标题与操作区可折行（扫描分组按钮不挤压标题）；重复书签卡片头移动端换行、操作按钮独占一行、优化建议可换行，条目元信息（URL/目录/时间）移动端折行显示（`.meta-wrap`）；恢复与撤销快照/记录行文本可换行、操作按钮不缩；全部书签左侧文件夹列表移动端 `max-height: 38vh`；扫描统计最后一格奇数时跨两列；侧栏底部版本/反馈按钮抽屉态 min-height 32px。`display: contents` 用于移动端顶栏左右组内的元素参与 grid 排布。
 - 移动端走查记录（0.5.1）：无头浏览器 320/360/390/768/1280 宽遍历 18 页，无横向溢出/控制台错误；390px 截图走查 + 引导弹窗（367×600）、命令面板/确认框（359 宽）无溢出；桌面 1280 顶栏 65px、侧栏 224px 与原布局一致。
@@ -179,7 +179,7 @@
 - 跳转定位：`ui.focus`（`FocusTarget`：scan-group / bookmark / folder / dup-group / tag）由任务卡/按钮设置，目标页消费后清空；整理向导的深层跳转定位文件夹页 `#folders-deep`、打标签定位标签页 `#tags-all`；`.row-highlight` 1.2s 淡出，reduced-motion 下静态描边。
 
 ## 稳定性 / 安全 / 实时与界面规范（0.11.1）
-- **存储写入与加载**：`core/storage.ts` 本地与同步写入按 key 串行排队，避免并发覆盖；`setStored/setSynced` 记录本上下文最近写入快照签名（`isSelfWrite`，10s/32 条上限），`App` 的 `storage.onChanged` 忽略自写回声，避免连续 meta 写入时旧回声回滚内存状态（标签/批量操作实时同步与落盘）；`setStored/setSynced` 返回成功状态，同步失败在设置页提示；`store/app.ts` 提供 `updateMeta(updater)` / `updateSettings(updater)`，页面禁止用渲染闭包整表写 meta/settings；启动加载失败保持 `loaded=false` 且 `reload()` 重试走完整 load；同步数据加载后立即回写本地，关闭同步时把当前内存 meta/rules/smartFolders 落本地；`App` 监听 `storage.onChanged`（local+sync）同步 `settings/meta/ops/audit/rules/smartFolders/snapshots`。
+- **存储写入与加载**：`core/storage.ts` 本地与同步写入按 key 串行排队，避免并发覆盖；`setStored/setSynced` 在写入前登记待确认项（每 area+key 队列，上限 32 条、10s TTL 仅兜底无 onChanged 的写入），`isSelfWrite` 命中一次即消费一条，写入失败撤销登记，`clearAllStored` 清空队列；`App` 的 `storage.onChanged` 忽略自写回声，避免连续 meta 写入时旧回声回滚内存状态；一次性消费使跨标签页同值重放不再被长期误忽略；`setStored/setSynced` 返回成功状态，同步失败在设置页提示；`store/app.ts` 提供 `updateMeta(updater)` / `updateSettings(updater)`，页面禁止用渲染闭包整表写 meta/settings；启动加载失败保持 `loaded=false` 且 `reload()` 重试走完整 load；同步数据加载后立即回写本地，关闭同步时把当前内存 meta/rules/smartFolders 落本地；`App` 监听 `storage.onChanged`（local+sync）同步 `settings/meta/ops/audit/rules/smartFolders/snapshots`。
 - **AI / 隐私 / 扫描安全**：`isIntranet` 覆盖 `0.0.0.0/8`、`10/8`、`127/8`、`169.254/16`、`100.64/10`、`172.16/12`、`192.168/16`、`198.18/15`、IPv6 本地/链路本地/唯一本地、`localhost`/`.localhost`/`.local`/`.internal`/`.lan`/`.home.arpa` 及尾点；AI 无论 `privacy` 开关都跳过内网与含账号密码 URL；自定义 AI 接口必须 `https://`（本机 localhost/127.0.0.1/[::1] 可 http）；扫描 Worker 手动逐跳跟随重定向并每跳复检内网/凭据/超过 10 跳循环，读不到 Location 时不盲目跟随。
 - **分享/导入/恢复**：分享码限制输入长度/解压字节/条数/字段长度，纯文本解析保留配对括号 URL 并只收 http(s)；JSON 合并仅白名单合并 tags（并集）与保留的 note/alias，校验 version/checksum，走确认 + 恢复点 + tag op + audit；HTML 导入过滤非 http(s)、复用已有子目录、逐项失败计数并记录成功项；`downloadText` 延迟 revoke；恢复点 `mergeMetaOnRestore` 的 check 取 `checkedAt` 较新值，`restoreSnapshot` 根目录按 id 优先/标题兜底，无匹配根报错；`planUrlCleanup` 跳过 ignored。
 - **整理正确性**：扫描 `runToken` 丢弃旧 Worker 事件、按开始时 `urlKey` 回写、落盘后 `acknowledge`、暂停恢复按已完成结果数计进度、运行中禁止再次全量启动；手动「其实能用」以 meta 无 code 的 ok 判定并可从 op 撤销；删除空目录前实时递归复核；批量移动/删除逐项记录成功项；undo tag/meta 逆序重放并支持 note/alias，删除恢复后回填 folder/bookmark id 映射；`pendingFilter` 消费后清空；Notes/备注保存写 tag op + audit + 撤销；Organize「让 AI 调整」prompt 仅含路径/数量并按返回结构本地映射，新目录名 `AI 整理` 走四语；空目录清理补确认 + 恢复点。
@@ -194,7 +194,7 @@
 - **跳转链监听**：`webRequest` 仅订阅 `main_frame`；注册异常回滚已注册监听器；活跃请求超 60s 视为过期清理；`stop()` 容错逐项移除并清空缓存。
 - **单复数**：`tn(n, zh, vars)` 用于主要计数文案；英/西词典以 `单数|复数` 存储，`t()` 不得用于含复数形式的键；四语词典键集与占位符保持一致。
 - **manifest 本地化**：`default_locale: zh_CN`，名称/描述/action 标题用 `__MSG_extName__` / `__MSG_extDescription__` / `__MSG_extActionTitle__`；`public/_locales/{zh_CN,en,es,ja}/messages.json` 四语同键，构建产物包含 `_locales/`。
-- **异步取消**：页面任务进行时由路由保活保持挂载（不因切页 abort）；真正卸载（无任务切页、已完成页面查看后离开、关闭标签）时 AI 测试连接、Organize 生成/调整、Tags 生成/改名、Rules 自然语言指令的在途请求 abort 并忽略后续更新；`ensureAiReady` 返回后重新检查挂载；Popup 异步加载按序号丢弃旧结果。
+- **异步取消**：页面任务进行时由路由保活保持挂载（不因切页 abort）；真正卸载（无任务切页、已完成页面查看后离开、关闭标签）时 AI 测试连接、Organize 生成/调整、Tags 生成/改名、Rules 自然语言指令的在途请求 abort 并忽略后续更新；`ensureAiReady` 返回后重新检查挂载；TagsPage/OrganizePage/RulesPage 先置 busy 再 `ensureAiReady`，权限准备阶段同样被路由保活；Popup 异步加载按序号丢弃旧结果。
 - **控件与布局对齐**：`.input` 基础样式位于 `@layer components`（Tailwind 宽度/最小高度/内边距工具类可覆盖）；全部书签筛选条单行对齐、清除按钮高 42px；智能文件夹工具栏、整理 AI 调整行、标签备注行输入与按钮统一 30px（移动 36px）；设置页分区间距 20px 与全站统一；文件夹页底层两块卡片 `self-start` 不拉伸；桌面/移动四语复核无横向溢出与控件错位。
 - **交付与测试**：`smoke.test.ts` 每次构建并校验 `_locales`/popup 产物；新增 background/popup data/scan worker/scan store/storage 分片/roving 单测；bench 阈值收紧；顶栏响应式修复、`.panel.overflow-*` 滚动放行与四语 320–1440 宽度/18 页审计通过；版本 `0.12.0` 同步 package/manifest/config/lock/商店文案/隐私页。
 
@@ -206,7 +206,7 @@
 - **已编辑书签区**：改地址后离开问题分组的已编辑书签在扫描/重复/网址优化页的「已编辑的书签 {v0} 条」区域集中展示（位于页面最底部），带修改后的标题/网址圆角框；不做重复展示（仍在问题列表内的行内显示圆角框）。
 - **批量选项统一**：`bulkActionsFor` 所有分组一致：选中 1 条返回 `ok/update/search/edit/recheck/ignore/delete`，多条返回 `ok/update/recheck/ignore/delete`（编辑/搜索仅单条可用）；`delete/ignore/recheck/update/ok` 作用于全部选中问题书签，不按分组区分；选中行隐藏行内操作簇；行内单条动作只清除自身及目标书签的选中，不清空无关已选项。
 - **就近批量栏**：`BulkBar` 增加 `inline` 模式（`.bulk-bar-inline`）；ScanPage/BookmarksPage 记录 `lastSelectedId`，批量栏紧贴最后勾选行渲染（距行底约 0px）并随选中项移动，折叠网站时不显示；取消选择后自动清空。全部书签虚拟列表监听滚动/尺寸（scroll + ResizeObserver）：锚点行滚出可视区或未挂载时隐藏行内栏并回退到底部固定 `.bulk-bar` 悬浮栏，锚点回视口恢复行内栏。
-- **已编辑标记**：在问题页/全部书签页保存标题/网址编辑（含扫描页「更新」重定向地址、标签页「AI 改标题」应用）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；全部书签页编辑标签、标签页保存备注/别名也写入 `editedChanges`（`tags/note/alias`，`EditedValues` 统一比较与过滤）；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
+- **已编辑标记**：仅在问题页/全部书签页手动保存标题/网址编辑（含扫描页「更新」重定向地址、标签页「AI 改标题」应用）后写入 `meta[urlKey].editedAt`、`editedTitle` 与 `editedChanges`（实际修改字段的 before/after）；全部书签页手动编辑标签、标签页手动保存备注/别名也写入 `editedChanges`（`tags/note/alias`，`EditedValues` 统一比较与过滤）；AI/批量/规则打标签只合并 tags 与 tag op，不写 `editedChanges`、不显示「已编辑」；对应条目的搜索按钮变为「已编辑」（绿色勾，仍可再次搜索）；仅当地址与标题匹配时显示，避免同 URL 的其他重复项被误标。
 - **已编辑内容圆框**：`BookmarkEditedBox`（`.edited-box` 绿色圆角框）按实际变化显示「标题 / 网址 / 标签 / 备注 / 别名：新值」，只用 `visibleEditedChanges` 展示当前仍等于改动后值的字段；扫描页/重复页/网址优化/全部书签/已编辑集中区都传入当前 tags/note/alias，撤销或后再改后不再展示旧改动。
 
 ## 测试映射
@@ -237,7 +237,7 @@
 | `src/dashboard/lib/ops.test.ts` | meta op 撤销（ignored/check）、import op 撤销书签与新建文件夹 |
 | `src/dashboard/lib/snapshot-ops.test.ts` | 恢复点按 id 校准、保留 dateAdded、跨根目录移动 |
 | `src/dashboard/lib/redirect-chain.test.ts` | 跳转链去重、目标 URL 也在扫描集时不覆盖、提前可见、main_frame 过滤、注册回滚、过期清理 |
-| `src/core/storage.test.ts` | 同步 8KB 分片往返、直存/缩容清旧分片、配额失败保留旧值、并发写、孤立代理项、clearAllStored、自写回声识别（local/sync） |
+| `src/core/storage.test.ts` | 同步 8KB 分片往返、直存/缩容清旧分片、配额失败保留旧值、并发写、孤立代理项、clearAllStored、自写待确认一次性消费/同值重放/失败撤销/TTL 过期（local/sync） |
 | `src/core/roving.test.ts` | tab 方向键/Home/End/禁用跳过/空列表 |
 | `src/background.test.ts` | 右键菜单注册与语言切换、菜单点击新建/聚焦 dashboard |
 | `src/popup/data.test.ts` | 弹窗统计计算、同步优先合并与本地 apiKey 保留 |

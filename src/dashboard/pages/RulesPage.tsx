@@ -249,9 +249,12 @@ export function RulesPage() {
 
   const previewNl = async () => {
     if (!nl.trim()) return;
-    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) return;
-    if (!mountedRef.current) return;
     setBusy(true);
+    if (!(await ensureAiReady(settings, (msg) => mountedRef.current && pushToast(msg)))) {
+      setBusy(false);
+      return;
+    }
+    if (!mountedRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
     try {

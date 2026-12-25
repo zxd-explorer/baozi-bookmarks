@@ -1,4 +1,4 @@
-import { t, tn } from '../../core/i18n';
+import { getLang, t, tn } from '../../core/i18n';
 import { useMemo, useState } from 'react';
 import { History, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/app';
@@ -39,8 +39,8 @@ export function Timeline() {
   const [historyProgress, setHistoryProgress] = useState<{ done: number; total: number } | null>(null);
   useNavProgress('timeline', historyProgress);
 
-  const groups = useMemo(() => groupTimeline(index), [index]);
-  const habits = useMemo(() => computeHabits(index, visits), [index, visits]);
+  const groups = useMemo(() => groupTimeline(index), [index, getLang()]);
+  const habits = useMemo(() => computeHabits(index, visits), [index, visits, getLang()]);
   const dormant = useMemo(() => findDormant(index, visits), [index, visits]);
   const dormantBuckets = useMemo(() => {
     const now = Date.now();
@@ -52,7 +52,7 @@ export function Timeline() {
       { key: '1y', label: t('1 年没打开'), items: findStaleBookmarks(index, lastVisit, now, 365) },
       { key: '3y', label: t('3 年没打开'), items: findStaleBookmarks(index, lastVisit, now, 1095) },
     ];
-  }, [index, lastVisit, dormant]);
+  }, [index, lastVisit, dormant, getLang()]);
   const currentBucket = dormantBuckets.find((b) => b.key === dormantBucket) ?? dormantBuckets[0];
 
   const loadHistory = async () => {

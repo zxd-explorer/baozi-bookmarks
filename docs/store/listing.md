@@ -2,7 +2,7 @@
 
 ## 基本信息
 - 名称：包子书签整理
-- 版本：0.14.1
+- 版本：0.14.2
 - 分类：生产工具 / 实用工具
 - 语言：简体中文 / English / Español / 日本語
 - 联系邮箱：785454339@qq.com
@@ -63,7 +63,7 @@
 
 ### Basic info
 - Name: 包子书签整理 (Baozi Bookmark Organizer)
-- Version: 0.14.1
+- Version: 0.14.2
 - Category: Productivity / Utilities
 - Languages: 简体中文 / English / Español / 日本語
 - Contact: 785454339@qq.com
@@ -114,7 +114,7 @@ Privacy & data:
 
 ### Información básica
 - Nombre: 包子书签整理 (Baozi Bookmark Organizer)
-- Versión: 0.14.1
+- Versión: 0.14.2
 - Categoría: Productividad / Utilidades
 - Idiomas: 简体中文 / English / Español / 日本語
 - Contacto: 785454339@qq.com
@@ -165,7 +165,7 @@ Privacidad y datos:
 
 ### 基本情報
 - 名称：包子书签整理（Baozi Bookmark Organizer）
-- バージョン：0.14.1
+- バージョン：0.14.2
 - カテゴリ：生産性 / ユーティリティ
 - 言語：简体中文 / English / Español / 日本語
 - 連絡先：785454339@qq.com
@@ -214,7 +214,7 @@ Privacidad y datos:
 
 ## Firefox (AMO) 提交要点
 
-- 上传包：`npm run package:firefox` 生成 `release/baozi-bookmarks-0.14.1-firefox.zip`（`dist-firefox/` 产物；`background.scripts: ["background.js"] + type: "module"`，非 Chrome service_worker）与源码包 `release/baozi-bookmarks-0.14.1-source.zip`（`git archive HEAD`，AMO 对压缩产物要求源码时上传；构建命令 `npm ci && npm run build:firefox`，Node 22.12+）。
+- 上传包：`npm run package:firefox` 生成 `release/baozi-bookmarks-0.14.2-firefox.zip`（`dist-firefox/` 产物；`background.scripts: ["background.js"] + type: "module"`，非 Chrome service_worker）与源码包 `release/baozi-bookmarks-0.14.2-source.zip`（`git archive HEAD`，AMO 对压缩产物要求源码时上传；构建命令 `npm ci && npm run build:firefox`，Node 22.12+）。
 - Add-on ID：`baozi-bookmarks@zxd-explorer.github.io`；最低版本 Firefox 142（`data_collection_permissions` 自 Firefox 142 起支持，`web-ext lint` 已验证保持 142 无该警告）。
 - Data collection consent：manifest 已声明 `required: ["none"]`、`optional: ["bookmarksInfo"]`（只有用户主动配置 AI 并触发时才把所选书签标题/地址发给用户自己的服务商；书签/设置/历史结果仅存本机）。
 - 权限说明：Firefox 构建不含 Chrome 专用的 `favicon` 与 `search`；站点图标使用字母头像（不直连站点，保持本地优先）；回车搜网页在 Firefox 无 `chrome.search` 时使用设置中选择的搜索引擎（默认 Bing）；其余 `bookmarks/storage/unlimitedStorage/contextMenus` + 可选 `history/webRequest/<all_urls>` 与列表一致。

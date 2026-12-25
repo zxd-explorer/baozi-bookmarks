@@ -28,7 +28,11 @@ export function syncKeepAlive(
   for (const r of mounted) {
     const active = !!tasks[r];
     hadTask[r] = active;
-    if (!active && state.hadTask[r] && r !== route) {
+    if (active) {
+      keepUntilVisit.delete(r);
+      continue;
+    }
+    if (state.hadTask[r] && r !== route) {
       keepUntilVisit.add(r);
       while (keepUntilVisit.size > MAX_KEEP_UNTIL_VISIT) {
         const oldest = keepUntilVisit.values().next().value;
