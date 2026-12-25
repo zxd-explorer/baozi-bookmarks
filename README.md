@@ -33,6 +33,7 @@ npm run build     # 产物在 dist/（Chrome/Edge）
 npm run build:firefox   # 产物在 dist-firefox/（Firefox）
 npm run lint:firefox    # 构建并跑 web-ext lint（0 errors）
 npm run package:firefox # 构建 + lint + release/baozi-bookmarks-<版本>-firefox.zip 与 -source.zip
+npm run verify          # typecheck + test + lint:firefox + bench（CI 同此命令）
 ```
 
 加载扩展：Edge 打开 `edge://extensions` → 开发者模式 → 加载解压缩的扩展 → 选 `dist/`。Firefox 142+ 打开 `about:debugging#/runtime/this-firefox` → 临时载入附加组件 → 选 `dist-firefox/manifest.json`；AMO 上传用 `npm run package:firefox` 生成的包。

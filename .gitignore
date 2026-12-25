@@ -8,3 +8,4 @@ dist-firefox/
 release/
 *.zip
 .tmp-*
+.pi/

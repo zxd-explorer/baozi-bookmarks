@@ -12,7 +12,8 @@
     "icons": "node scripts/gen-icons.mjs",
     "build:firefox": "node scripts/build-firefox.mjs",
     "lint:firefox": "npm run build:firefox && npx --no-install web-ext lint --source-dir dist-firefox",
-    "package:firefox": "node scripts/package-firefox.mjs"
+    "package:firefox": "node scripts/package-firefox.mjs",
+    "verify": "npm run typecheck && npm test && npm run lint:firefox && npm run bench"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.15.3",
