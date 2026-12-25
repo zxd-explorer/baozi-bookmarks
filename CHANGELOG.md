@@ -7,6 +7,7 @@
 - **保活待回访边界加固**：`syncKeepAlive` 对隐藏中重新开始任务的页面从 `keepUntilVisit` 移除，不再占用待回访上限；补单测。
 - **文档收口**：修正 `handoff.md` 过期 hash/日期/tag/隐私站记录与批量栏矛盾（底部 `.bulk-bar` 悬浮兜底已实现）；`contracts.md`/`architecture.md` 统一记录设计边界（手动表单才记 `editedChanges`、触屏上下按钮替代拖拽、保活待回访上限 6 且当前页另计/未回访保留到会话结束、AI 预览不落盘、Firefox 字母头像不直连站点、无 `chrome.search` 回退设置搜索引擎默认 Bing、最低 Firefox 142）；记录 `web-ext` devDependency 13 条 npm audit 告警（生产依赖 0 漏洞）。
 - 版本 `0.14.2` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站；测试 41 文件 283 项通过。
+- **工具链与维护**：新增 `.github/workflows/ci.yml`（push main / PR 执行 `npm ci && npm run verify`）与 `npm run verify`（typecheck + test + lint:firefox + bench）；`.pi/` 加入 `.gitignore`；清理 `release/` 旧 0.14.1 包；`web-ext` 传递依赖告警尝试用 `overrides` 强锁修复版（css-what 8.1.0 / domutils 4.1.2 / parse5 8.1.1 / minimatch 11.0.23），`parse5 8` 使 `addons-linter` 报 `adapter.isTag is not a function`，已回退并保留 devDependency；隐私站已推 0.14.2 并确认线上 HTTP 200。
 
 ## 0.14.1
 
@@ -20,7 +21,7 @@
 - **批量栏按选中数给动作**：已选 1 条显示完整动作（其实能用/取消标记、更新所选、搜索、编辑、重新检测、忽略、删除所选、取消选择）；已选多条只保留批量动作（其实能用、更新所选、重新检测、忽略、删除所选、取消选择），不再出现灰着的「编辑 2」「搜索」；单条动作只移除目标书签的选中，不清空无关已选项。
 - **跳出去核对即取消选中**：链接检查页点击条目标题外链（左键/中键）、行内「搜索」或操作栏「搜索」打开新标签页后，只取消该条书签的选中（`core/scan-select.ts:deselectId`），其他已选项保留，回来后该条直接显示行内 其实能用/编辑/搜索 按钮。
 - **侧栏任务进度条**：当前有任务执行时对应左侧导航项底部显示 3px 进度条（`ui.navProgress` + `lib/nav-progress.ts:useNavProgress`，视觉条 `aria-hidden` + 按钮内 `sr-only` 进度文本，reduced-motion 关闭动画）；扫描运行由扫描 store 驱动（任意页面可见），批量操作（总览/全部书签/链接检查/重复书签/文件夹/标签）、AI 生成/重命名、读取访问记录、导入/恢复、智能整理、规则解析、AI 测试连接均上报；无总项数显示不确定进度动画，任务结束或真正卸载时清除（切页由路由保活继续）；四语补「进行中」。
-- **AI 全量打标签容错**：`generateTags` 每批独立容错并自动重试一次，失败/取消不再丢弃已生成批次（保留预览），剩余未返回项显示数量并支持「重试未返回」；`parseTagResponse` 兼容字符串 index、逗号/顿号分隔 tags、单个 `tag` 字段；内网/含账号密码书签不发给 AI 并在生成和预览中提示数量；预览显示「还有 N 条 AI 未返回标签」。
+- **AI 全量打标签容错**：`generateTags` 每批独立容错并自动重试一次（同批最多试 2 次、瞬时失败间隔 1.2s、AbortError 不重试），失败/取消不再丢弃已生成批次（保留预览），剩余未返回项显示数量并支持「重试未返回」（按 `urlKey` upsert 合并）；`parseTagResponse` 兼容字符串 index、逗号/顿号分隔 tags、单个 `tag` 字段；内网/含账号密码书签不发给 AI 并在生成和预览中提示数量；预览显示「还有 N 条 AI 未返回标签」。
 - **切页不中断任务（路由保活）**：`App.tsx` + `lib/keep-alive.ts:syncKeepAlive` 当前页常驻；有 `ui.navProgress` 任务的路由切到其他页只隐藏不卸载，AI 生成/重命名、智能整理、规则解析、批量操作、导入、访问记录等继续执行并保留进度/预览，隐藏期间完成的任务保留到用户回来查看一次后离开才卸载；无任务页面切走仍立即卸载；网址优化批量优化/替换新增进度并上报侧栏。
 - **并发操作防重复**：标签 AI/批量预览/规则按钮在 `batch` 或忙碌中禁用；智能整理执行期间禁用范围/一级分类数量/层级/思考强度/放弃/调整；网址优化批量执行期间禁用优化与全选；链接检查批量执行期间禁用行内更新/其实能用/搜索/编辑/忽略/删除并加处理函数守卫（避免重复确认与覆盖进度）。
 - **补全任务进度上报**：网址优化批量优化/替换、链接检查「其实能用」、智能整理执行、规则应用/自然语言执行、分享导入均上报 `ui.navProgress`，执行中切页不丢任务/进度（网址优化与智能整理执行显示 `BatchProgress`）。
@@ -28,11 +29,14 @@
 - **智能整理拖动排序**：分类大类/同级子类可鼠标拖动手柄到目标前/后（`reorderPlanRow`，整块含子树移动，不同层级/父级忽略）；当前分类书签可拖到目标书签前/后（`reorderPlanBookmark`）；落点显示上/下色线；桌面隐藏上下按钮、移动端（<640px）保留上下按钮兜底；拖动手柄支持 Tab 聚焦 + ↑/↓ 键盘排序；修复 `movePlanRow` 整块交换时多行子树重复/丢行的旧 bug；补单测。
 - **标签实时同步修复**：`core/storage.ts` 新增 `isSelfWrite` 自写回声识别（local/sync，10s/每键 32 条签名），`App.tsx` 的 `storage.onChanged` 忽略本上下文刚写入的旧快照，修复连续写 meta（AI 打标签等）时旧 storage 回声回滚内存状态导致「打完标签仍显示未打/标签丢失」；`applyPreview` 改为内存合并全部勾选行后单次 `setMeta` 写入（避免 241 次整表落盘/竞争）；补 storage 单测。
 - **收尾 backlog**：全部书签虚拟列表批量栏锚点滚出可视区时回退底部固定悬浮栏；`editedChanges` 扩展 `tags/note/alias` 并在全部书签编辑标签、标签页保存备注/别名时记录，`BookmarkEditedBox` 显示五项；设置页自定义搜索地址实时校验/`aria-invalid` + 空值与非法提示；保活待回访页上限 6；Transfer 导入进度 `try/finally` 清理；`npm run bench` 通过；隐私站确认 HTTP 200 / 0.14.1。
+- 新增四语词条：进行中、正在标记为能用、拖动调整顺序、还有 N 条 AI 未返回标签、重试未返回、取消保留预览、AI 已生成…、不会发给 AI 的未打数、一级分类数量、自动（系统决定）等。
 - 版本 `0.14.1` 同步 package/manifest/config/lock/商店文案/隐私页；测试 39 文件 272 项通过。
 - **Firefox 兼容落实**：新增 `src/browser-alias.ts` 在 background/popup/dashboard 入口把 `chrome` 指向 Firefox Promise `browser`；background `contextMenus.removeAll/create` 兼容 Chrome 回调与 Firefox Promise，不挂起；Firefox 构建改 `background.scripts + type:'module'`、去 Chrome 专用 `favicon` 权限、`Favicon` 在 Firefox 用字母头像兜底、gecko ID `baozi-bookmarks@zxd-explorer.github.io`、`strict_min_version 142.0`、`data_collection_permissions { required:['none'], optional:['bookmarksInfo'] }`；`App` 对 Firefox 不支持的书签事件动态可选注册消除 lint 警告；`npm test` 增加 Firefox 产物 manifest/资源校验（39 文件 274 项）；`web-ext lint` 0 errors；Firefox 包重建 `release/baozi-bookmarks-0.14.1-firefox.zip`。
 - **Firefox 兼容加固**：background `runtime.onStartup` 改可选监听（缺失不抛错，补单测）；`requestScanPermissions` 改为点击回调内同步发起 `permissions.request`（Firefox 用户手势要求，补 `permissions.test.ts`）；启动器回车搜网页在无 `chrome.search` 时改用设置中的搜索引擎（`launcherSearchTarget` + 单测）；Firefox 构建移除 Chrome 专用 `search` 权限（`favicon` 同前）；最低版本保留 `142.0`（`web-ext lint` 提示 `data_collection_permissions` 自 Firefox 142 才支持）；新增 `browser-alias.test.ts`；`web-ext` 加入 devDependencies，新增 `lint:firefox` 与 `package:firefox`（构建 + lint + dist zip + 源码 zip）；AMO 文案与隐私政策补充 Firefox 权限/搜索差异；smoke 测试构建强制 `NODE_ENV=production` 并断言产物不含 `jsx-dev-runtime`；测试 41 文件 280 项。
 - **无头浏览器验收修复**：链接检查 `markedItems` 过滤 `ignored`（已标能用后再忽略不再残留待确认）；popup dev 入口引入 mockChrome（修复 dev 快捷按钮 `chrome.runtime` 报错）；标签页「AI 改标题」应用后写入 `editedAt/editedTitle/editedChanges`（与手动改标题一致显示已编辑圆框）；四套无头 Edge 模拟用户流程（18 路由、全部书签、链接检查、标签/AI、智能整理拖拽、规则、备份恢复、分享、时间线、设置、popup）修复后全 PASS。
 - **保活超限提示与商店素材**：`syncKeepAlive` 超限淘汰待回访页返回 `evicted`，App toast「后台保留页面超过上限…」（四语）；重拍 6 张 1280×800 深色 UI 商店截图与 1400×560/440×280 宣传图；生成 `release/baozi-bookmarks-0.14.1.zip`。
+- **无头浏览器功能验收（模拟真机）**：Vite Dev（mockChrome 59 条数据）+ 无头 Edge CDP + 注入 AI 假接口（fetch mock，不联网），4 个 subagent 并行模拟真实点击/输入/确认流程。Suite A：18/18 路由无异常；全部书签筛选/行内编辑/已编辑圆框/虚拟列表悬浮批量栏/批量移动标签删除；书签导航搜索；设置主题/四语/自定义搜索校验；popup 渲染与快捷动作（修复 dev popup 未引入 mockChrome 的 `chrome.runtime.getURL` 异常）。Suite B：链接检查统计/单条操作簇/其实能用/忽略/删除确认/多选批量栏/折叠清选/全选展开/外链与搜索取消选中/批量防重复/已编辑底部区（修复：已标「其实能用」再忽略仍留在待确认，`markedItems` 未过滤 `ignored`）；标签 AI 先试/缺项重试/全量/实时未打数/侧栏徽标/分布/总览同步/无回声回滚、AI 改标题（修复：应用后补写 `editedChanges` 显示已编辑圆框）、标签新建/改名/合并/删除/拖拽、备注别名 edited box。Suite C：AI 助手测试连接；智能整理一级数量 2/自动、prompt 校验、大类/子类/书签鼠标拖拽与键盘 ↑↓、调整、执行确认移动 59/59；规则启停/复制/拖拽/应用/自然语言/导出；侧栏进度条与路由保活（AI 慢响应时切页任务继续、回访预览在、完成隐藏页回访后卸载）。Suite D：重复清理/行内编辑/已编辑区；文件夹空/单条/同类合并/深层移动+进度取消；网址优化全选/优化/编辑/批量替换；时间线读访问记录；备份恢复导出/创建/重命名/删除/恢复/撤销/HTML+JSON 导入；分享码生成解析导入；分布维度视图切换；智能文件夹新建删除。结论：修复后上述全流程 PASS，无未捕获异常（仅 dev 级 favicon 404）。
+- **真实 Edge 书签只读实测（2026-12-24）**：复制现有 Edge `Default/Bookmarks`（248 条、0 文件夹）到独立临时 profile 并加载 `dist` 扩展（不启动/不改真实 profile、不触发 AI/扫描/写操作）；16/16 项 PASS（总览 248、全部书签搜索/勾选批量栏、书签导航、链接检查空状态、重复/文件夹/标签 248 未打/网址优化/智能整理范围控件/分布/时间线/规则/备份恢复/离线分享生成码/popup 248 统计）；无异常；源 Bookmarks SHA-256 前后一致。
 
 ## 0.14.0
 
