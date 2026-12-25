@@ -6,7 +6,7 @@
 
 - 版本 `0.14.3`（未上架）；主仓 `main` 与 tag `v0.14.3`、`release/privacy-site` 已推送（同步状态以 `git status -sb` 为准）。
 - 自动化：`npm test`（41 文件 / 284 项）、`npm run typecheck`、`npm run build`、`npm run build:firefox`、`npm run lint:firefox`（0 errors / 1 依赖 warning）、`npm run package:firefox`、`npm run bench` 全通过；CI `.github/workflows/ci.yml` 在 push main / PR 执行 `npm ci && npm run verify`。
-- 产物：`dist/` 与 `dist-firefox/` 可分别加载到 Edge / Firefox 142+；`release/baozi-bookmarks-0.14.3.zip`、`-firefox.zip`、`-source.zip` 已生成（gitignored，本地文件）；隐私站线上已确认 HTTP 200 / 0.14.3（推送 Pages 后确认）。
+- 产物：`dist/` 与 `dist-firefox/` 可分别加载到 Edge / Firefox 142+；`release/baozi-bookmarks-0.14.3.zip`、`-firefox.zip`、`-source.zip` 已生成（gitignored，本地文件）；隐私站已推 0.14.3 并确认线上 HTTP 200 / 0.14.3。
 - 基本盘：18 页 + popup + 右键菜单；四语（中/英/西/日，1390+ 词条）；包体约 JS 235KB gzip + CSS 11.4KB gzip（预算 < 300KB）。Firefox 技术准备已落实（见 `contracts.md` Firefox 兼容）：`background.scripts+module`、移除 Chrome 专用 `favicon`/`search`、gecko ID / 最低 142 / `data_collection_permissions`、`browser-alias.ts`、contextMenus/onStartup 兼容、字母头像不直连站点、无 `chrome.search` 回退设置搜索引擎、同步发起 `permissions.request`、`lint:firefox`/`package:firefox`。
 
 ## 未完成 / 下一步
