@@ -39,7 +39,7 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 
 ## 数据流
 1. 启动：`store.load()` 并行读 storage + `chrome.bookmarks.getTree()` → `flattenTree` 建内存索引；若当天无恢复点且有书签，自动建每日恢复点。
-2. 变更监听：`chrome.bookmarks` 的 created/removed/changed/moved 事件 200ms 防抖收集事件队列；书签数 <20k 时 `reload()` 全量重建；≥20k 时 `applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新索引与树，某事件无法应用则回落全量 `reload()`；导入结束/子节点重排强制全量。
+2. 变更监听：`chrome.bookmarks` 的 created/removed/changed/moved 事件 200ms 防抖收集事件队列；书签数 <1k 时 `reload()` 全量重建；≥1k 时 `applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新索引与树，某事件无法应用则回落全量 `reload()`；导入结束/子节点重排强制全量。
 3. 写操作：`lib/ops.ts` 捕获 before/after → 执行 chrome 调用 → 返回 `OpRecord` → `pushOp` 持久化 → `pushAudit` → `reload()`；破坏性操作前 `snapshotBeforeChange()` 自动建恢复点；改网址统一走 `updateBookmarkUrlWithRecord`（清旧 urlKey 检查结果并返回 meta op）；多个 op 用 `lib/undo-many.ts` 的 `undoAll` 逆序撤销。toast 计时在 `Toast.tsx` 组件内（悬停/聚焦暂停），store 只入队。
 4. 扫描：`ScanPage` 申请 `<all_urls>` + optional `webRequest` → `useScanStore.start()` 起 Worker（有 `webRequest` 时 `lib/redirect-chain.ts` 旁路记录跳转链）→ 结果（含 `redirectChain`）50ms 批量写入 → 完成后写 `meta[urlKey].check`。
 5. AI：`callChat` 直连用户配置的 OpenAI 兼容 `/chat/completions`，遵守脱敏与内网过滤；流式 SSE 增量追加到 ui store 的 `organizeTurns`。
@@ -56,7 +56,7 @@ docs/                  handoff.md / architecture.md / contracts.md / store/（�
 - **权限最小化**：Chromium 必需 `bookmarks/storage/unlimitedStorage/favicon/search/contextMenus`（Firefox 构建去掉 `favicon`/`search`）；`history` 与 `<all_urls>` 仅 optional，用时再申请；manifest 禁止 `key`、`update_url`。
 - **破坏性操作**：`askConfirm` + 自动恢复点 + `ops`（可撤销）+ `audit`（内部记录）；恢复点走自动快照回退。
 - **界面多语言**：`core/i18n.ts` 轻量方案，中文为源文案键、译文放 `i18n.{en,es,ja}.ts` 词典（缺失回退中文），`t(zh, vars)` / `tn(n, zh, vars)`；支持中文、英文、西班牙语、日语，默认跟随浏览器语言，设置页可覆盖（`settings.ui.lang`）；不引入 i18n 库，避免包体增长；单测校验词典键一致、占位符一致、英文/西语无残留中文；切语言不重挂载 App，翻译类 `useMemo` 依赖 `getLang()`；Toast/确认框字符串快照保留旧语言到消失/下次操作（边界）。
-- **>20k 性能与拼音搜索**：搜索 `>20k` 走字符倒排索引候选（`core/search.ts`），≤20k 线性；标题拼音首字母匹配由 `core/pinyin.ts` 用 `Intl.Collator` 声母边界字实现，无新增依赖；书签监听 `>20k` 增量 patch 索引/树，失败回落全量。
+- **性能与拼音搜索**：搜索 `>5k` 走字符倒排索引候选（`core/search.ts`），≤5k 线性；标题拼音首字母匹配由 `core/pinyin.ts` 用 `Intl.Collator` 声母边界字实现，无新增依赖；书签监听 `>1k` 增量 patch 索引/树，失败回落全量；18 页路由按需 `lazy` 分包（首屏只含 `dashboard` 主包 + 当前页）。
 - **重定向链与权限**：`webRequest` 加入 `optional_permissions`（`history` 同级，用时申请）；仅旁路观察扫描 URL 的 `onBeforeRequest/onBeforeRedirect`，不读 body/Cookie，拒绝不影响扫描；结果写入 `CheckResult.redirectChain`（`core/redirects.ts` 规范化）。
 - **AI 上下文包**：`core/ai-context.ts` 生成去重、去跟踪参数且过滤 ignored/内网/含凭据的 Markdown/JSON 文本，纯本地导出，不新增权限与依赖。
 - **恢复点校准**：`lib/snapshot-ops.ts` 恢复时按 `id` 对当前书签树做增量校准（删除快照外节点、移动/更新仍存在节点、创建缺失节点），复用现存 Chrome 节点以保留 `id` 与 `dateAdded`；被删除后重建的节点由 Chrome 分配新 id/当前时间。

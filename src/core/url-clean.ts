@@ -38,3 +38,30 @@ export function planUrlCleanup(index: BookmarkIndex, meta?: MetaMap): UrlCleanIt
   }
   return out;
 }
+
+/** 只数脏网址数量：不 new URL、不拼字符串，供侧栏角标每次 index/meta 变化重算。 */
+export function countUrlCleanup(index: BookmarkIndex, meta?: MetaMap): number {
+  let n = 0;
+  for (const b of index.bookmarks) {
+    if (meta?.[b.urlKey]?.ignored) continue;
+    if (hasTracking(b.url)) n++;
+  }
+  return n;
+}
+
+/** 轻量判断：只看 query 里是否含跟踪参数，不构造 URL 对象也不 decode。 */
+function hasTracking(raw: string): boolean {
+  const start = raw.indexOf('?');
+  if (start < 0) return false;
+  const end = raw.indexOf('#', start);
+  const query = raw.slice(start + 1, end < 0 ? undefined : end);
+  if (!query) return false;
+  const noProtocol = raw.slice(0, start);
+  if (!/^https?:\/\//i.test(noProtocol)) return false;
+  for (const part of query.split('&')) {
+    if (!part) continue;
+    const key = part.split('=')[0];
+    if (key && isTrackingParam(key)) return true;
+  }
+  return false;
+}

@@ -1,8 +1,8 @@
 import type { BookmarkIndex, FlatBookmark, FlatFolder, TreeNode } from './types';
 import { urlKey } from './url';
 
-/** 超过 2 万条书签时，书签变更走增量更新；失败返回 null 由调用方回落全量重建。 */
-export const INCREMENTAL_INDEX_THRESHOLD = 20_000;
+/** 超过 1000 条书签时，书签变更走增量更新；失败返回 null 由调用方回落全量重建。 */
+export const INCREMENTAL_INDEX_THRESHOLD = 1000;
 
 export type BookmarkChangeEvent =
   | { type: 'created'; node: TreeNode & { index?: number } }

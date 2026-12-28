@@ -1,8 +1,7 @@
 import type { BookmarkIndex, MetaMap } from './types';
-import { computeStats } from './tree';
 import { computeScore } from './stats';
-import { countDuplicateExtras } from './dedupe';
 import { findEmptyFolders } from './folder';
+import { isUnclassified } from './tree';
 
 export interface Overview {
   bookmarkCount: number;
@@ -26,23 +25,6 @@ export interface OverviewData extends Overview {
   unscanned: number;
 }
 
-function countStatuses(index: BookmarkIndex, meta: MetaMap) {
-  let broken = 0;
-  let redirected = 0;
-  let needsReview = 0;
-  let unscanned = 0;
-  for (const b of index.bookmarks) {
-    const entry = meta[b.urlKey];
-    if (entry?.ignored) continue;
-    const st = entry?.check?.status;
-    if (st === 'dead') broken++;
-    else if (st === 'redirected') redirected++;
-    else if (st === 'needs-review') needsReview++;
-    if (b.urlKey && !st) unscanned++;
-  }
-  return { broken, redirected, needsReview, unscanned };
-}
-
 export function deriveOverview(index: BookmarkIndex, meta: MetaMap, extra?: OverviewExtra): Overview {
   const data = computeOverviewData(index, meta);
   const score = computeScore({
@@ -59,27 +41,52 @@ export function deriveOverview(index: BookmarkIndex, meta: MetaMap, extra?: Over
   };
 }
 
+/** 一次遍历书签同时产出状态计数、重复数与未归类数，避免各统计函数各扫一遍。 */
+function scanBookmarks(index: BookmarkIndex, meta: MetaMap) {
+  let broken = 0;
+  let redirected = 0;
+  let needsReview = 0;
+  let unscanned = 0;
+  let unclassified = 0;
+  let dup = 0;
+  const counts = new Map<string, number>();
+  for (const b of index.bookmarks) {
+    const entry = meta[b.urlKey];
+    if (entry?.ignored) continue;
+    const st = entry?.check?.status;
+    if (st === 'dead') broken++;
+    else if (st === 'redirected') redirected++;
+    else if (st === 'needs-review') needsReview++;
+    if (b.urlKey && !st) unscanned++;
+    if (isUnclassified(b, meta)) unclassified++;
+    if (b.urlKey) {
+      const n = (counts.get(b.urlKey) ?? 0) + 1;
+      counts.set(b.urlKey, n);
+      if (n > 1) dup++;
+    }
+  }
+  return { broken, redirected, needsReview, unscanned, unclassified, dup };
+}
+
 export function computeOverviewData(index: BookmarkIndex, meta: MetaMap): OverviewData {
-  const stats = computeStats(index, meta);
-  const counts = countStatuses(index, meta);
-  const dup = countDuplicateExtras(index, meta);
+  const scanned = scanBookmarks(index, meta);
   const emptyFolders = findEmptyFolders(index).length;
   const score = computeScore({
-    broken: counts.broken,
-    dup,
+    broken: scanned.broken,
+    dup: scanned.dup,
     emptyFolders,
-    unclassified: stats.unclassified,
+    unclassified: scanned.unclassified,
   });
   return {
-    bookmarkCount: stats.bookmarkCount,
-    folderCount: stats.folderCount,
+    bookmarkCount: index.bookmarks.length,
+    folderCount: index.folders.length,
     score,
-    unclassified: stats.unclassified,
-    broken: counts.broken,
-    dup,
+    unclassified: scanned.unclassified,
+    broken: scanned.broken,
+    dup: scanned.dup,
     emptyFolders,
-    redirected: counts.redirected,
-    needsReview: counts.needsReview,
-    unscanned: counts.unscanned,
+    redirected: scanned.redirected,
+    needsReview: scanned.needsReview,
+    unscanned: scanned.unscanned,
   };
 }

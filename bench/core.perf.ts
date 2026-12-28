@@ -7,7 +7,7 @@ import { filterBookmarks, parseQuery } from '../src/core/search';
 import { groupDuplicates, countDuplicateExtras } from '../src/core/dedupe';
 import { findEmptyFolders, findSingleBookmarkFolders } from '../src/core/folder';
 import { planFlatten } from '../src/core/flatten';
-import { planUrlCleanup } from '../src/core/url-clean';
+import { countUrlCleanup, planUrlCleanup } from '../src/core/url-clean';
 import { groupTimeline } from '../src/core/timeline';
 import { computeHabits } from '../src/core/habits';
 import { findDormant, findStaleBookmarks } from '../src/core/dormant';
@@ -154,6 +154,7 @@ describe('core performance benchmark', () => {
       row.findSingleFolders = median(() => findSingleBookmarkFolders(index));
       row.planFlatten = median(() => planFlatten(index));
       row.planUrlCleanup = median(() => planUrlCleanup(index));
+      row.countUrlCleanup = median(() => countUrlCleanup(index, meta));
       row.groupTimeline = median(() => groupTimeline(index));
       row.computeHabits = median(() => computeHabits(index, visits));
       row.findDormant = median(() => findDormant(index, visits));
@@ -179,5 +180,8 @@ describe('core performance benchmark', () => {
     expect(at10k.planUrlCleanup).toBeLessThan(300);
     expect(at50k.flattenTree).toBeLessThan(1200);
     expect(at50k.buildReport).toBeLessThan(300);
+    // 本 bench 数据集所有 URL 都带 utm_source（最坏情况）：countUrlCleanup ~17ms vs planUrlCleanup ~77ms
+    expect(at50k.countUrlCleanup).toBeLessThan(40);
+    expect(at50k.searchSite).toBeLessThan(5);
   });
 });

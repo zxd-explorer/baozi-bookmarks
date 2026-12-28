@@ -1,5 +1,5 @@
 import { localeTag, resolveLang, setLang, t, tn } from '../core/i18n';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Menu, Pause, Play, Search } from 'lucide-react';
 import { mergeSettings, useAppStore } from './store/app';
 import { useScanStore } from './store/scan';
@@ -13,24 +13,24 @@ import { Toasts } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { Onboarding } from './components/Onboarding';
 import { CommandPalette } from './components/CommandPalette';
-import { Overview } from './pages/Overview';
-import { LauncherPage } from './pages/LauncherPage';
-import { BookmarksPage } from './pages/BookmarksPage';
-import { OrganizePage } from './pages/OrganizePage';
-import { ScanPage } from './pages/ScanPage';
-import { Duplicates } from './pages/Duplicates';
-import { Folders } from './pages/Folders';
-import { TagsPage } from './pages/TagsPage';
-import { Distribution } from './pages/Distribution';
-import { Timeline } from './pages/Timeline';
-import { RulesPage } from './pages/RulesPage';
-import { SmartFolders } from './pages/SmartFolders';
-import { Transfer } from './pages/Transfer';
-import { SharePage } from './pages/SharePage';
-import { SettingsPage } from './pages/SettingsPage';
-import { GuidePage } from './pages/GuidePage';
-import { AiPage } from './pages/AiPage';
-import { UrlCleanPage } from './pages/UrlCleanPage';
+const Overview = lazy(() => import('./pages/Overview').then((m) => ({ default: m.Overview })));
+const LauncherPage = lazy(() => import('./pages/LauncherPage').then((m) => ({ default: m.LauncherPage })));
+const BookmarksPage = lazy(() => import('./pages/BookmarksPage').then((m) => ({ default: m.BookmarksPage })));
+const OrganizePage = lazy(() => import('./pages/OrganizePage').then((m) => ({ default: m.OrganizePage })));
+const ScanPage = lazy(() => import('./pages/ScanPage').then((m) => ({ default: m.ScanPage })));
+const Duplicates = lazy(() => import('./pages/Duplicates').then((m) => ({ default: m.Duplicates })));
+const Folders = lazy(() => import('./pages/Folders').then((m) => ({ default: m.Folders })));
+const TagsPage = lazy(() => import('./pages/TagsPage').then((m) => ({ default: m.TagsPage })));
+const Distribution = lazy(() => import('./pages/Distribution').then((m) => ({ default: m.Distribution })));
+const Timeline = lazy(() => import('./pages/Timeline').then((m) => ({ default: m.Timeline })));
+const RulesPage = lazy(() => import('./pages/RulesPage').then((m) => ({ default: m.RulesPage })));
+const SmartFolders = lazy(() => import('./pages/SmartFolders').then((m) => ({ default: m.SmartFolders })));
+const Transfer = lazy(() => import('./pages/Transfer').then((m) => ({ default: m.Transfer })));
+const SharePage = lazy(() => import('./pages/SharePage').then((m) => ({ default: m.SharePage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const GuidePage = lazy(() => import('./pages/GuidePage').then((m) => ({ default: m.GuidePage })));
+const AiPage = lazy(() => import('./pages/AiPage').then((m) => ({ default: m.AiPage })));
+const UrlCleanPage = lazy(() => import('./pages/UrlCleanPage').then((m) => ({ default: m.UrlCleanPage })));
 import { THEMES } from './lib/theme';
 import type { BookmarkChangeEvent } from '../core/incremental';
 import { pushRecent } from '../core/recent';
@@ -274,6 +274,14 @@ function TopbarLastScan() {
 }
 
 function RoutePage({ route }: { route: Route }) {
+  return (
+    <Suspense fallback={<div className="p-2 text-xs text-[var(--text-3)]">{t('加载中…')}</div>}>
+      <RoutePageInner route={route} />
+    </Suspense>
+  );
+}
+
+function RoutePageInner({ route }: { route: Route }) {
   switch (route) {
     case 'overview':
       return <Overview />;

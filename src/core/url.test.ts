@@ -64,7 +64,7 @@ describe('url', () => {
 
 import { cleanUrl } from './url-clean';
 import { flattenTree } from './tree';
-import { planUrlCleanup } from './url-clean';
+import { countUrlCleanup, planUrlCleanup } from './url-clean';
 
 describe('url clean', () => {
   it('removes tracking params only', () => {
@@ -105,6 +105,7 @@ describe('url clean', () => {
     expect(plan.length).toBe(1);
     expect(plan[0].bookmark.id).toBe('a');
     expect(plan[0].cleaned).toBe('https://example.com/a');
+    expect(countUrlCleanup(index)).toBe(1);
   });
 });
 

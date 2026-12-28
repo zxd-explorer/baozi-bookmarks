@@ -50,7 +50,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   ai: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: '', privacy: true, reasoningEffort: 'low' },
-  scan: { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true, excludedHosts: [] },
+  scan: { concurrency: 8, timeout: 10_000, checkIntranet: false, followRedirects: true, excludedHosts: [] },
   ui: { onboarded: false, theme: 'system', displayMode: 'title_domain', perfect100: false, lang: 'auto', recentSearches: [], recentRoutes: [], searchEngine: 'bing', customSearchUrl: '' },
   sync: false,
   customTags: [],

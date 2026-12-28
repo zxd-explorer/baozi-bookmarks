@@ -88,9 +88,9 @@ export function matchBookmark(
   return matchWith(q, b, meta, dups, needle);
 }
 
-export const SEARCH_INDEX_THRESHOLD = 20_000;
+export const SEARCH_INDEX_THRESHOLD = 5_000;
 
-/** >20k 书签时用字符倒排索引缩小文本候选；不含标点等可跳过约束，最终仍由 matchBookmark 校验。 */
+/** ≥5k 书签时用字符倒排索引缩小文本候选；不含标点等可跳过约束，最终仍由 matchBookmark 校验。 */
 const INDEXED_CHAR = /[a-z0-9\u3400-\u9fff\uf900-\ufaff]/;
 const postingsCache = new WeakMap<BookmarkIndex, Map<string, number[]>>();
 
@@ -152,9 +152,44 @@ function candidatePositions(postings: Map<string, number[]>, needle: string): nu
   return acc;
 }
 
+/** site: 查询按 host 预分组缓存，避免每次查询对每条书签重新解析 URL。 */
+const hostCache = new WeakMap<BookmarkIndex, Map<string, number[]>>();
+
+function getHostMap(index: BookmarkIndex): Map<string, number[]> {
+  let map = hostCache.get(index);
+  if (!map) {
+    map = new Map<string, number[]>();
+    for (let i = 0; i < index.bookmarks.length; i++) {
+      const host = hostOf(index.bookmarks[i].url);
+      const list = map.get(host);
+      if (list) list.push(i);
+      else map.set(host, [i]);
+    }
+    hostCache.set(index, map);
+  }
+  return map;
+}
+
+function siteCandidates(index: BookmarkIndex, site: string): number[] {
+  const map = getHostMap(index);
+  const out: number[] = [];
+  for (const [host, positions] of map) {
+    if (host === site || host.endsWith(`.${site}`)) {
+      for (const p of positions) out.push(p);
+    }
+  }
+  out.sort((a, b) => a - b);
+  return out;
+}
+
 export function filterBookmarks(index: BookmarkIndex, q: SearchQuery, meta: MetaMap): FlatBookmark[] {
   const dups = q.is === 'dup' ? dupKeys(index) : undefined;
   const needle = q.text.toLowerCase();
+  if (q.site && !needle) {
+    return siteCandidates(index, q.site)
+      .map((i) => index.bookmarks[i])
+      .filter((b) => matchBookmark(q, b, meta, dups, needle));
+  }
   if (needle && index.bookmarks.length >= SEARCH_INDEX_THRESHOLD) {
     const candidates = candidatePositions(getPostings(index), needle);
     if (candidates) {

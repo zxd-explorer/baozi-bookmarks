@@ -27,7 +27,7 @@ import { NAV, navLabel, useUiStore, type NavProgress, type Route } from '../stor
 import { useAppStore } from '../store/app';
 import { useScanStore } from '../store/scan';
 import { computeTaskCounts } from '../../core/tasks';
-import { planUrlCleanup } from '../../core/url-clean';
+import { countUrlCleanup } from '../../core/url-clean';
 import { BaoziLogo } from './BaoziLogo';
 import { Dialog } from './Dialog';
 import { FEEDBACK_EMAIL, APP_VERSION } from '../../config';
@@ -144,7 +144,7 @@ export function Sidebar() {
   const bottom = NAV.filter((n) => n.group === 'bottom');
   const home = NAV.find((n) => n.id === 'overview')!;
   const counts = useMemo(() => computeTaskCounts(index, meta), [index, meta, getLang()]);
-  const urlCleanCount = useMemo(() => planUrlCleanup(index, meta).length, [index, meta]);
+  const urlCleanCount = useMemo(() => countUrlCleanup(index, meta), [index, meta]);
   const earliest = useMemo(
     () =>
       earlyOpen

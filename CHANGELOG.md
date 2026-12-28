@@ -1,10 +1,22 @@
+## 0.16.0
+
+### 运行时性能与首屏包体
+- **侧栏角标**：新增 `core/url-clean.ts:countUrlCleanup`，只扫 query 判跟踪参数不构造 URL；侧栏 `Sidebar` 改用它，5 万条实测 30.6ms → 6.4ms。补 `url.test.ts` 断言。
+- **书签变更增量下探**：`INCREMENTAL_INDEX_THRESHOLD` 20k → 1k（实测 1k 增量 0.06ms vs 全量 1.64ms；10k 0.77ms vs 13.4ms）；失败仍回落全量。
+- **搜索**：`SEARCH_INDEX_THRESHOLD` 20k → 5k；`site:` 无文本查询走按 host 预分组缓存，5 万条 23ms → 0.11ms。
+- **路由分包**：18 页改 `lazy` + `Suspense`，首屏主包 431KB → 93KB（gzip 125KB → 32KB），各页按需加载。
+- **统计合并遍历**：`core/overview.ts` 一次遍历同时产出状态计数/重复数/未归类数。
+- **扫描默认并发** 4 → 8（上限仍 16）。
+- **bench 断言**：加 `countUrlCleanup`、`searchSite` 回归阈值。
+- 版本 `0.16.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
+
 ## 0.15.0
 
 ### 验收证据基建（发版前闸门）
 - **确定性 fixture**：新增 `fixtures/bookmarks-export.html`（Netscape 导出，脱敏合成），覆盖重复/跟踪参数/4 层深目录/空文件夹/内网（IPv4、localhost、IPv6 回环、云元数据）/含凭据/超长网址/非 http 协议/已失效与已搬家/多语言/根级散落。
 - **fixture 断言**：`src/core/fixture.test.ts` 锁定解析-序列化往返、重复计数、空文件夹、网址清理、内网与凭据分类、非 http 过滤、重复导入预览全为 existing。
 - **人工项台账**：`docs/handoff.md` 增「验收点分拣」表，每条人工项写清谁来点、点什么、看什么。
-- 版本 `0.15.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
+- 版本 `0.16.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
 
 ## 0.14.3
 
@@ -299,4 +311,16 @@
 - vitest 93 项；`npm run typecheck`、`npm run build` 通过
 - Edge headless + 真实扩展（`--load-extension=dist`）18 页冒烟通过；性能数据见 `docs/handoff.md`
 
-## 0.1.0 — 初始骨架
+## 0.1.0 — 初始骨架## 0.16.0
+
+### 运行时性能与首屏包体
+- **侧栏角标**：新增 `core/url-clean.ts:countUrlCleanup`，只扫 query 判跟踪参数不构造 URL；侧栏 `Sidebar` 改用它，5 万条实测 30.6ms → 6.4ms。补 `url.test.ts` 断言。
+- **书签变更增量下探**：`INCREMENTAL_INDEX_THRESHOLD` 20k → 1k（实测 1k 增量 0.06ms vs 全量 1.64ms；10k 0.77ms vs 13.4ms）；失败仍回落全量。
+- **搜索**：`SEARCH_INDEX_THRESHOLD` 20k → 5k；`site:` 无文本查询走按 host 预分组缓存，5 万条 23ms → 0.11ms。
+- **路由分包**：18 页改 `lazy` + `Suspense`，首屏主包 431KB → 93KB（gzip 125KB → 32KB），各页按需加载。
+- **统计合并遍历**：`core/overview.ts` 一次遍历同时产出状态计数/重复数/未归类数。
+- **扫描默认并发** 4 → 8（上限仍 16）。
+- **bench 断言**：加 `countUrlCleanup`、`searchSite` 回归阈值。
+- 版本 `0.16.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
+
+

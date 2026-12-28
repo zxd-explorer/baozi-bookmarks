@@ -214,7 +214,7 @@ export function SettingsPage() {
                   max={16}
                   value={settings.scan.concurrency}
                   onChange={(e) =>
-                    patch({ scan: { ...settings.scan, concurrency: Math.max(1, Math.min(16, Number(e.target.value) || 4)) } })
+                    patch({ scan: { ...settings.scan, concurrency: Math.max(1, Math.min(16, Number(e.target.value) || 8)) } })
                   }
                 />
               </label>

@@ -39,6 +39,6 @@
 5. 主会话 commit；里程碑打 tag
 
 ## 已知 shortcut（代码里有注释）
-- 书签变更监听 200ms 防抖：<20k 全量重建，≥20k 走 `core/incremental.ts` 增量（失败回落全量）
-- 搜索：≤20k 线性过滤；≥20k 用字符倒排索引候选 + `matchBookmark` 校验；拼音首字母走 `Intl.Collator`（无词库）
+- 书签变更监听 200ms 防抖：<1k 全量重建，≥1k 走 `core/incremental.ts` 增量（失败回落全量）
+- 搜索：≤5k 线性过滤；≥5k 用字符倒排索引候选 + `matchBookmark` 校验；`site:` 走 host 预分组缓存；拼音首字母走 `Intl.Collator`（无词库）
 - 手机端触屏不支持 HTML5 拖拽，移动端主要用按钮操作（拖拽替代列 backlog）

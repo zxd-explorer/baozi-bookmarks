@@ -23,17 +23,17 @@
 - 语法：`site:` `folder:` `tag:` `is:dead|dup|untagged`，其余为文本。
 - 文本匹配标题/URL/目录路径包含、标题子序列模糊（`fuzzyMatch`），或标题拼音首字母子序列（≥2 位纯字母查询，如 `bzsqzl` → 包子书签整理；`core/pinyin.ts` 用 `Intl.Collator('zh...co-pinyin')` 对 23 个声母边界字取首字母，无词库依赖，按字/标题缓存）。
 - `is:dup` 按 `urlKey` 计数 > 1；`is:untagged` 与总览定义一致；`is:*` 跳过 `meta[urlKey].ignored`，普通文本/站点搜索不过滤。
-- `>20k`（`SEARCH_INDEX_THRESHOLD`）且有文本查询时使用字符倒排索引（`core/search.ts`，含标题拼音首字母字符；按 `BookmarkIndex` 对象弱引用缓存）取候选，再由 `matchBookmark` 校验；≤20k 或纯标点查询走线性过滤。
+- `>5k`（`SEARCH_INDEX_THRESHOLD`）且有文本查询时使用字符倒排索引（`core/search.ts`，含标题拼音首字母字符；按 `BookmarkIndex` 对象弱引用缓存）取候选，再由 `matchBookmark` 校验；≤5k 或纯标点查询走线性过滤；`site:` 无文本查询走按 host 预分组缓存（`getHostMap`）。
 
 ## 链接检查
 
 - 首次扫描申请 optional `<all_urls>` + optional `webRequest`（`requestScanPermissions`，`webRequest` 仅观察跳转链）；`webRequest` 被拒绝或不可用时仅 host 继续扫描；都拒绝则禁用扫描、其他功能正常。
-- Worker：`src/worker/scan.worker.ts`；并发 1–16（默认 4）、超时默认 10000ms、`credentials: 'omit'`、`cache: 'no-store'`。
+- Worker：`src/worker/scan.worker.ts`；并发 1–16（默认 8）、超时默认 10000ms、`credentials: 'omit'`、`cache: 'no-store'`。
 - 默认跳过内网地址与含凭据 URL；设置开启 `checkIntranet` 后检查内网，含凭据始终跳过。
 - 分类：2xx → ok；404/410 → dead；其余状态与 Abort/Timeout → needs-review；网络错误 → dead。
 - 跳转：`finalUrl` 规范化后与原地址不同 → redirected；跳到首页 → needs-review(`homepage`)；https 降 http → needs-review(`insecure`)；关闭 followRedirects 且 opaqueredirect → redirected。
 - 跳转链：授予 `webRequest` 时 `lib/redirect-chain.ts` 用 `onBeforeRequest/onBeforeRedirect/onCompleted/onErrorOccurred` 按扫描 URL 旁路收集重定向链（不读 body/Cookie），`normalizeRedirectChain` 规范化去连续重复后写入 `CheckResult.redirectChain`；结果行显示「跳转链：A → B → C」；未授权、无链或刷新后没有该字段时省略。
-- 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥20k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，单事件失败/父节点未知则回落全量 `reload`；<20k 仍全量重建。导入结束/子节点重排强制全量。
+- 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥1k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，单事件失败/父节点未知则回落全量 `reload`；<1k 仍全量重建。导入结束/子节点重排强制全量。
 - 排除域名：`settings.scan.excludedHosts`（设置页 textarea 一行一个，去空/小写/去重）；全量扫描与「抽查最久没查的 50 条」（`core/scan-select.ts` 跳过 ignored/排除域名并按 checkedAt 升序取前 50）均跳过等于或子域匹配的域名，页面与启动提示「已跳过 N 个域名」。
 - 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空；`startedAt`/`elapsedMs` 记录本次耗时（暂停累计不清零），done>0 且运行中显示 `core/scan-eta.ts:formatEta` 的「预计剩余 …」。
 - 行内单条动作：链接检查未选中行右侧固定位置操作簇：主操作（待确认「其实能用」/ 已搬家「更新」）→ 搜索 → 编辑 → 忽略 → 删除（删除最右，走确认+恢复点+可撤销）；单条处理无需勾选，选中后该行按钮收起交给批量栏。
@@ -142,7 +142,7 @@
 
 ### 设置
 - AI：预设（名称本地化；切换预设清空 apiKey）、baseUrl、apiKey、model、privacy、reasoningEffort、测试连接、清除 AI 配置。
-- 扫描：并发 1–16、超时 ≥1000ms、检查内网、跟随重定向、排除域名（`excludedHosts`，一行一个）；高级设置说明 `webRequest` 为可选权限（不授权也能扫描，只是不显示跳转链）。
+- 扫描：并发 1–16、默认 8、超时 ≥1000ms、检查内网、跟随重定向、排除域名（`excludedHosts`，一行一个）；高级设置说明 `webRequest` 为可选权限（不授权也能扫描，只是不显示跳转链）。
 - 外观：主题（system/light/dark）、界面语言、书签显示方式（title/title_domain/title_url）、重新看引导；`ui.recentSearches`（最多 10）、`ui.recentRoutes`（最多 5）。
 - 多设备同步：同步 settings（不含 apiKey）、meta、rules、smartFolders 到 `chrome.storage.sync`；首次从关→开时先把当前本地 meta/rules/smartFolders/设置上传到 sync，避免旧同步数据覆盖本地。
 - 已忽略链接：列出 `ignored` meta，取消忽略写 `meta` op + audit（可撤销）。
