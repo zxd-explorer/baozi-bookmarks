@@ -412,6 +412,7 @@ export const EN: Record<string, string> = {
   "回写到浏览器": "Write back to browser",
   "继续扫描": "Continue scan",
   "继续扫描 {v0}/{v1}": "Resume scan {v0}/{v1}",
+  "加载中…": "Loading…",
   "加载示例数据": "Load sample data",
   "检查「已导入」无误后再手动删旧文件夹。Firefox：书签管理器 → 导入和备份 → 从 HTML 导入。": "Check the “Imported” folder before manually deleting the old folder. Firefox: Bookmark Manager → Import and Backup → Import from HTML.",
   "检查打不开与已搬家": "Checks unreachable and moved links",

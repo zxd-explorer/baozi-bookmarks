@@ -107,6 +107,40 @@ describe('url clean', () => {
     expect(plan[0].cleaned).toBe('https://example.com/a');
     expect(countUrlCleanup(index)).toBe(1);
   });
+
+  it('counts the same bookmarks as planUrlCleanup on edge cases', () => {
+    const urls = [
+      'https://example.com/#/page?utm_source=x',
+      'https://example.com/a?utm%5Fsource=1',
+      '  https://example.com/a?utm_source=1',
+      'https://example.com/a?x=1&UTM_SOURCE=2#frag',
+      'https://example.com/a?x=utm_source',
+      'https://example.com/a?x=1',
+      'not a url?utm_source=1',
+      'https:example.com/a?utm_source=1',
+      'http:/example.com/a?utm_source=1',
+      'https:\\\\example.com\\a?utm_source=1',
+      'https://?utm_source=1',
+      'https://exa mple.com/a?utm_source=1',
+      'https://example.com:99999/a?utm_source=1',
+      'https://example.com/a?\tutm_source=1',
+      'https://example.com/a?utm_\rsource=1',
+      'https://例子.测试/a?utm_source=1',
+      'https://user:pass@example.com/a?utm_source=1',
+    ];
+    for (const url of urls) {
+      const index = flattenTree([
+        {
+          id: '0',
+          title: '',
+          children: [
+            { id: '1', title: '书签栏', parentId: '0', children: [{ id: 'a', title: 'A', url, parentId: '1' }] },
+          ],
+        },
+      ]);
+      expect(countUrlCleanup(index), url).toBe(planUrlCleanup(index).length);
+    }
+  });
 });
 
 describe('redirect chain', () => {

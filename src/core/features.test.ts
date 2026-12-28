@@ -287,7 +287,7 @@ describe('ai providers', () => {
 describe('import/export', () => {
   it('roundtrips html', () => {
     const index = flattenTree(tree);
-    const html = serializeBookmarksHtml(index);
+    const html = serializeBookmarksHtml(tree);
     const parsed = parseBookmarksHtml(html);
     const preview = previewImport(parsed, index);
     expect(preview.total).toBe(3);

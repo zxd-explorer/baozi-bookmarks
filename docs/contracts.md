@@ -23,7 +23,7 @@
 - 语法：`site:` `folder:` `tag:` `is:dead|dup|untagged`，其余为文本。
 - 文本匹配标题/URL/目录路径包含、标题子序列模糊（`fuzzyMatch`），或标题拼音首字母子序列（≥2 位纯字母查询，如 `bzsqzl` → 包子书签整理；`core/pinyin.ts` 用 `Intl.Collator('zh...co-pinyin')` 对 23 个声母边界字取首字母，无词库依赖，按字/标题缓存）。
 - `is:dup` 按 `urlKey` 计数 > 1；`is:untagged` 与总览定义一致；`is:*` 跳过 `meta[urlKey].ignored`，普通文本/站点搜索不过滤。
-- `>5k`（`SEARCH_INDEX_THRESHOLD`）且有文本查询时使用字符倒排索引（`core/search.ts`，含标题拼音首字母字符；按 `BookmarkIndex` 对象弱引用缓存）取候选，再由 `matchBookmark` 校验；≤5k 或纯标点查询走线性过滤；`site:` 无文本查询走按 host 预分组缓存（`getHostMap`）。
+- `≥5k`（`SEARCH_INDEX_THRESHOLD`）且有文本查询时使用字符倒排索引（`core/search.ts`，含标题拼音首字母字符；按 `BookmarkIndex` 对象弱引用缓存）取候选，再由 `matchBookmark` 校验；<5k 或纯标点查询走线性过滤；`site:` 无文本查询走按 host 预分组缓存（`getHostMap`）。
 
 ## 链接检查
 
@@ -33,7 +33,7 @@
 - 分类：2xx → ok；404/410 → dead；其余状态与 Abort/Timeout → needs-review；网络错误 → dead。
 - 跳转：`finalUrl` 规范化后与原地址不同 → redirected；跳到首页 → needs-review(`homepage`)；https 降 http → needs-review(`insecure`)；关闭 followRedirects 且 opaqueredirect → redirected。
 - 跳转链：授予 `webRequest` 时 `lib/redirect-chain.ts` 用 `onBeforeRequest/onBeforeRedirect/onCompleted/onErrorOccurred` 按扫描 URL 旁路收集重定向链（不读 body/Cookie），`normalizeRedirectChain` 规范化去连续重复后写入 `CheckResult.redirectChain`；结果行显示「跳转链：A → B → C」；未授权、无链或刷新后没有该字段时省略。
-- 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥1k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，单事件失败/父节点未知则回落全量 `reload`；<1k 仍全量重建。导入结束/子节点重排强制全量。
+- 书签变更索引：监听 created/removed/changed/moved/onImportEnded/onChildrenReordered，200ms 防抖成事件队列；书签数 ≥1k 时 `store.applyBookmarkEvents` 用 `core/incremental.ts`（`applyIndexEvent` + `applyTreeEvent`）增量更新，批末 `reorderIndex` 按同步后的树重排 `bookmarks`/`folders` 回 DFS 顺序（增量 patch 不维护数组顺序）；`created` 遇到已存在节点（页内写入后已 `reload` 过的迟到事件）幂等返回不重复插入；单事件失败/父节点未知/重排对不上则回落全量 `reload`；<1k 仍全量重建。导入结束/子节点重排强制全量。
 - 排除域名：`settings.scan.excludedHosts`（设置页 textarea 一行一个，去空/小写/去重）；全量扫描与「抽查最久没查的 50 条」（`core/scan-select.ts` 跳过 ignored/排除域名并按 checkedAt 升序取前 50）均跳过等于或子域匹配的域名，页面与启动提示「已跳过 N 个域名」。
 - 进度：running / paused / done；暂停 terminate Worker 并保留未完成项，继续用剩余项重启，放弃清空；`startedAt`/`elapsedMs` 记录本次耗时（暂停累计不清零），done>0 且运行中显示 `core/scan-eta.ts:formatEta` 的「预计剩余 …」。
 - 行内单条动作：链接检查未选中行右侧固定位置操作簇：主操作（待确认「其实能用」/ 已搬家「更新」）→ 搜索 → 编辑 → 忽略 → 删除（删除最右，走确认+恢复点+可撤销）；单条处理无需勾选，选中后该行按钮收起交给批量栏。
@@ -123,7 +123,7 @@
 
 ### 导入导出
 - AI 上下文包 `core/ai-context.ts`：`collectAiContext` 按 `urlKey` 去重（合并标签、保留更长标题）、去跟踪参数（`stripTracking`）、跳过 ignored / 内网 / 含凭据 URL；`buildAiContextMarkdown` 输出摘要 + 按目录分组（可含别名/备注）；`buildAiContextJson` 输出 `{format:'baozi-ai-context', version:1, generatedAt, summary, bookmarks}`；导入导出页「导出前差异预览」下提供 .md / .json 导出按钮。
-- HTML Netscape 格式：`serializeBookmarksHtml/parseBookmarksHtml`（容错 `<DT>`、实体）；`serializeBookmarkListHtml` 导出集合。
+- HTML Netscape 格式：`serializeBookmarksHtml(tree)/parseBookmarksHtml`（容错 `<DT>`、实体；按树顺序保留目录与书签的交错顺序）；`serializeBookmarkListHtml` 导出集合。
 - 导入：预览总数/已存在/新增（`urlKey` 判重，含文件内重复）；导入到书签栏下「导入的书签」，按路径惰性建目录；可选「只导入没有的」；记 import op（可撤销）+ audit；进度按时间节流。import op 同时记录本次新建的文件夹（含新建的根目录），撤销时先删导入书签再按逆序删除新建文件夹；`summarizeChanges` 只把带 `bookmarkId` 的条目计为导入书签数。
 - 来源检测：`detectImportSource` 识别 Chrome/Edge、Firefox、Safari、未知，统计书签/文件夹/重复/最早/最新时间。
 - JSON：`exportJson` 含 meta + checksum；导入合并标签/备注。
@@ -228,8 +228,8 @@
 | `src/core/i18n.test.ts` | 语言解析/切换/插值/四语词典覆盖与占位符一致、单复数 |
 | `src/core/search-engine.test.ts` | 搜索引擎 URL、默认/非法值与自定义模板回退 Bing、标题优先与网址回退 |
 | `src/core/edited.test.ts` | 标题/网址/标签/备注/别名改动记录与当前值过滤 | 编辑变更合并、原值保留、按当前值隐藏过期改动 |
-| `src/core/search-index.test.ts` | >20k 倒排候选、拼音首字母匹配、标签/重复过滤 |
-| `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落） |
+| `src/core/search-index.test.ts` | ≥5k 倒排候选、拼音首字母匹配、标签/重复过滤 |
+| `src/core/incremental.test.ts` | 增量索引/树 patch（创建/改名/移动/删除/非法回落）、按树重排顺序（create-at-index/同目录重排） |
 | `src/core/ai-context.test.ts` | AI 上下文包去重/隐私过滤/Markdown/JSON |
 | `src/core/core.test.ts` | 另含拼音首字母匹配 |
 | `src/dashboard/store/ui.test.ts` | 路由解析、toast 上限与去重 |

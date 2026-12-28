@@ -249,7 +249,7 @@ function TopbarScore() {
     >
       <Activity size={13} strokeWidth={1.75} aria-hidden />
       <span className="topbar-score-label">{t('整理度')}</span>{' '}
-      <b className="tabular-nums text-[var(--text)]">{score}</b>
+      <b className="tabular-nums text-[var(--text)]">{index.bookmarks.length === 0 ? '--' : score}</b>
     </button>
   );
 }

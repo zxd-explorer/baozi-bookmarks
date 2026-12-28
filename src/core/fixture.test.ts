@@ -21,13 +21,15 @@ function toTree(nodes: ParsedNode[], prefix = ''): TreeNode[] {
 
 describe('acceptance fixture (fixtures/bookmarks-export.html)', () => {
   const nodes = parseBookmarksHtml(HTML);
-  const index = flattenTree([{ id: '0', title: '', children: toTree(nodes) }]);
+  const tree = [{ id: '0', title: '', children: toTree(nodes) }];
+  const index = flattenTree(tree);
   const urls = index.bookmarks.map((b) => b.url);
 
   it('parses the Netscape export into folders and bookmarks', () => {
     expect(index.bookmarks.length).toBeGreaterThan(0);
     expect(index.folders.length).toBeGreaterThan(0);
-    expect(parseBookmarksHtml(serializeBookmarksHtml(index))).toHaveLength(nodes.length);
+    // 导出按树顺序，往返保持目录/书签的交错顺序与内容
+    expect(parseBookmarksHtml(serializeBookmarksHtml(tree))).toEqual(nodes);
   });
 
   it('covers duplicate, deep, empty folder, dirty url and dead cases', () => {

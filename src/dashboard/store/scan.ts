@@ -44,7 +44,7 @@ let activeWorker: Worker | null = null;
 let tracker: RedirectTracker | null = null;
 let pendingItems: { id: string; url: string }[] = [];
 let resultKeys = new Map<string, string>();
-let scanConfig: ScanConfig = { concurrency: 4, timeout: 10_000, checkIntranet: false, followRedirects: true };
+let scanConfig: ScanConfig = { concurrency: 8, timeout: 10_000, checkIntranet: false, followRedirects: true };
 let pendingResults: Record<string, CheckResult> = {};
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 /** 扫描代次：启动/暂停/恢复/取消都会递增，旧 Worker 事件据此丢弃。 */

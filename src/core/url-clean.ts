@@ -49,19 +49,31 @@ export function countUrlCleanup(index: BookmarkIndex, meta?: MetaMap): number {
   return n;
 }
 
-/** 轻量判断：只看 query 里是否含跟踪参数，不构造 URL 对象也不 decode。 */
+/** 轻量判断：只看 query 里是否含跟踪参数，不构造 URL 对象；判定与 cleanUrl 保持一致。 */
 function hasTracking(raw: string): boolean {
-  const start = raw.indexOf('?');
+  const s = raw.trim();
+  const hash = s.indexOf('#');
+  const head = hash < 0 ? s : s.slice(0, hash);
+  const start = head.indexOf('?');
   if (start < 0) return false;
-  const end = raw.indexOf('#', start);
-  const query = raw.slice(start + 1, end < 0 ? undefined : end);
-  if (!query) return false;
-  const noProtocol = raw.slice(0, start);
-  if (!/^https?:\/\//i.test(noProtocol)) return false;
-  for (const part of query.split('&')) {
+  // 只对 http(s) + 规范主机名走快路径；非标准写法/非法 URL/IDN/IPv6/userinfo 交回 cleanUrl 精确判
+  const host = /^https?:\/\/([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.?)(?::(\d{1,5}))?(?:\/|\?|$)/i.exec(head);
+  if (!host || (host[2] !== undefined && Number(host[2]) > 65535)) return cleanUrl(raw) !== null;
+  for (const part of head.slice(start + 1).split('&')) {
     if (!part) continue;
-    const key = part.split('=')[0];
-    if (key && isTrackingParam(key)) return true;
+    let rawKey = part.split('=')[0];
+    if (!rawKey) continue;
+    // URL 解析会剔除 TAB/换行；URLSearchParams 会解码 key（%5F、+）；仅在有转义时解码，非法转义退回原串
+    if (rawKey.includes('\t') || rawKey.includes('\n') || rawKey.includes('\r')) rawKey = rawKey.replace(/[\t\r\n]/g, '');
+    let key = rawKey;
+    if (key.includes('%') || key.includes('+')) {
+      try {
+        key = decodeURIComponent(rawKey.replace(/\+/g, ' '));
+      } catch {
+        /* keep raw */
+      }
+    }
+    if (isTrackingParam(key)) return true;
   }
   return false;
 }

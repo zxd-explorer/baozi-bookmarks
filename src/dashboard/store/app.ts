@@ -19,6 +19,7 @@ import {
   INCREMENTAL_INDEX_THRESHOLD,
   applyIndexEvent,
   applyTreeEvent,
+  reorderIndex,
   type BookmarkChangeEvent,
 } from '../../core/incremental';
 import { loadTree } from '../lib/chrome-bookmarks';
@@ -233,7 +234,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       nextIndex = ni;
       nextTree = nt;
     }
-    set({ index: nextIndex, tree: nextTree, error: null });
+    const ordered = reorderIndex(nextIndex, nextTree);
+    if (!ordered) {
+      await get().reload();
+      return;
+    }
+    set({ index: ordered, tree: nextTree, error: null });
   },
 
   setMeta: async (meta) => {

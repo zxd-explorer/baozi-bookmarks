@@ -1,4 +1,4 @@
-import type { BookmarkIndex, MetaMap } from './types';
+import type { BookmarkIndex, MetaMap, TreeNode } from './types';
 import { parseHttpUrl, urlKey } from './url';
 
 export interface ParsedNode {
@@ -11,43 +11,23 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export function serializeBookmarksHtml(index: BookmarkIndex): string {
-  const childrenByFolder = new Map<string, BookmarkIndex['bookmarks']>();
-  for (const b of index.bookmarks) {
-    const list = childrenByFolder.get(b.folderId) ?? [];
-    list.push(b);
-    childrenByFolder.set(b.folderId, list);
-  }
-  const foldersByParent = new Map<string, BookmarkIndex['folders']>();
-  for (const f of index.folders) {
-    const list = foldersByParent.get(f.parentId) ?? [];
-    list.push(f);
-    foldersByParent.set(f.parentId, list);
-  }
-  const renderFolder = (folderId: string, indent: string): string => {
+/** 按树顺序导出（文件夹与书签交错顺序与浏览器一致）；扁平 index 不保存交错顺序。 */
+export function serializeBookmarksHtml(tree: TreeNode[]): string {
+  const renderNodes = (nodes: TreeNode[], indent: string): string[] => {
     const lines: string[] = [];
-    for (const f of foldersByParent.get(folderId) ?? []) {
-      lines.push(`${indent}<DT><H3>${escapeHtml(f.title)}</H3>`);
-      lines.push(`${indent}<DL><p>`);
-      lines.push(renderFolder(f.id, indent + '    '));
-      lines.push(`${indent}</DL><p>`);
+    for (const n of nodes) {
+      if (n.children) {
+        lines.push(`${indent}<DT><H3>${escapeHtml(n.title)}</H3>`);
+        lines.push(`${indent}<DL><p>`);
+        lines.push(...renderNodes(n.children, indent + '    '));
+        lines.push(`${indent}</DL><p>`);
+      } else if (n.url) {
+        lines.push(`${indent}<DT><A HREF="${escapeHtml(n.url)}">${escapeHtml(n.title)}</A>`);
+      }
     }
-    for (const b of childrenByFolder.get(folderId) ?? []) {
-      lines.push(`${indent}<DT><A HREF="${escapeHtml(b.url)}">${escapeHtml(b.title)}</A>`);
-    }
-    return lines.join('\n');
+    return lines;
   };
-  const roots = index.folders.filter((f) => f.depth === 0);
-  const rootBookmarks = index.bookmarks
-    .filter((b) => b.folderDepth === -1)
-    .map((b) => `<DT><A HREF="${escapeHtml(b.url)}">${escapeHtml(b.title)}</A>`);
-  const body = [
-    ...roots.map((root) => {
-      const lines = [`<DT><H3>${escapeHtml(root.title)}</H3>`, '<DL><p>', renderFolder(root.id, '    '), '</DL><p>'];
-      return lines.join('\n');
-    }),
-    ...rootBookmarks,
-  ].join('\n');
+  const body = renderNodes(tree[0]?.children ?? [], '').join('\n');
   return `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
 <TITLE>Bookmarks</TITLE>

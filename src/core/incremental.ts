@@ -64,6 +64,8 @@ function cloneMaps(index: BookmarkIndex) {
 }
 
 function patchCreated(index: BookmarkIndex, node: TreeNode): BookmarkIndex | null {
+  // 应用自身写入后已 reload 过，迟到的 created 事件不能再插一次
+  if (index.bookmarksById.has(node.id) || index.foldersById.has(node.id)) return index;
   const parentId = node.parentId;
   if (!parentId) return null;
   const parent = parentInfo(index, parentId);
@@ -311,9 +313,15 @@ function containsNode(node: TreeNode, id: string): boolean {
   return (node.children ?? []).some((c) => containsNode(c, id));
 }
 
+function treeHasNode(nodes: TreeNode[], id: string): boolean {
+  return nodes.some((n) => containsNode(n, id));
+}
+
 export function applyTreeEvent(tree: TreeNode[], event: BookmarkChangeEvent): TreeNode[] | null {
   switch (event.type) {
     case 'created': {
+      // 与 applyIndexEvent 同：节点已存在（自身写入已 reload）时幂等返回
+      if (treeHasNode(tree, event.node.id)) return tree;
       const inserted = insertChild(tree, event.node.parentId ?? '', event.node, event.node.index);
       return inserted;
     }
@@ -333,4 +341,43 @@ export function applyTreeEvent(tree: TreeNode[], event: BookmarkChangeEvent): Tr
       return insertChild(found.nodes, event.parentId, found.node, event.index);
     }
   }
+}
+
+/**
+ * 增量 patch 只改节点内容、不维护数组顺序（created/moved 的 index 只落在树上）；
+ * 按同步后的树重排 bookmarks/folders 回到 flattenTree 的 DFS 顺序，节点对不上返回 null 由调用方回落全量。
+ */
+export function reorderIndex(index: BookmarkIndex, tree: TreeNode[]): BookmarkIndex | null {
+  const bookmarks: FlatBookmark[] = [];
+  const folders: FlatFolder[] = [];
+  const pushBookmark = (node: TreeNode): boolean => {
+    const b = index.bookmarksById.get(node.id);
+    if (!b) return false;
+    bookmarks.push(b);
+    return true;
+  };
+  const walkFolder = (node: TreeNode): boolean => {
+    const f = index.foldersById.get(node.id);
+    if (!f) return false;
+    folders.push(f);
+    for (const child of node.children ?? []) {
+      if (child.children) {
+        if (!walkFolder(child)) return false;
+      } else if (child.url) {
+        if (!pushBookmark(child)) return false;
+      }
+    }
+    return true;
+  };
+  const root = tree[0];
+  if (!root) return null;
+  for (const child of root.children ?? []) {
+    if (child.children) {
+      if (!walkFolder(child)) return null;
+    } else if (child.url) {
+      if (!pushBookmark(child)) return null;
+    }
+  }
+  if (bookmarks.length !== index.bookmarks.length || folders.length !== index.folders.length) return null;
+  return { ...index, bookmarks, folders };
 }

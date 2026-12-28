@@ -1,3 +1,16 @@
+## 0.16.1
+
+### 0.16.0 回归修复
+- **增量索引顺序**：新增 `core/incremental.ts:reorderIndex(index, tree)`，`store.applyBookmarkEvents` 每批事件后按已同步的树重排 `bookmarks`/`folders` 回 DFS 顺序，节点对不上回落全量 `reload`；修复 ≥1k 增量下新建/移动后「全部书签」与文件夹列表顺序、启动器/命令面板搜索结果顺序与浏览器书签树不一致（增量 patch 只改节点内容、不维护数组顺序）；补顺序断言与 create-at-index/同目录重排用例。
+- **侧栏角标与网址优化页一致**：`core/url-clean.ts:hasTracking` 改为先截 `#` 再取 `?`、`trim()`、剔除 key 内 TAB/换行、解码 query key（`%5F`/`+`）后再判跟踪参数；仅规范 http(s) 主机名走快路径，非标准写法/非法 URL/IDN/IPv6/含凭据交回 `cleanUrl` 精确判；修复 hash 路由里的 `?utm_*` 多计、百分号编码 key/前导空格/控制字符/畸形 URL 漏计；补对比断言。
+- **≥1k 自写新建重复计数**：`core/incremental.ts` 的 `created` 在节节点已存在时幂等返回（索引与树同判）；修复页内新建/导入后已 `reload` 一次、200ms 后迟到 `created` 事件再插一次导致书签总数 +1（真实 Edge 扩展实测 1000 书签下新建书签由 App 实计 1001，修前 1002）。
+- **HTML 导出顺序**：`core/importexport.ts:serializeBookmarksHtml(tree)` 改为按 `TreeNode[]` 逐节点输出，保留书签与子文件夹的交错顺序（旧实现按 `index` 先文件夹再书签，导出再导入会改变相对位置）；`Transfer.tsx` 传 `tree`，`fixture.test.ts` 加往返全等断言。
+- **顶栏整理度空态**：`TopbarScore` 在空索引时与总览卡片一致显示 `--`（不再显示 100）。
+- **四语**：三份词典补 `加载中…`（路由 `lazy` + `Suspense` 占位在英/西/日下不再回退中文）。
+- **默认并发收口**：`store/scan.ts` 兜底与 `dev/mockChrome.ts` 并发 4 → 8，与设置默认一致。
+- **文档**：`contracts.md`/`architecture.md` 搜索与增量阈值写法对齐代码（`≥5k`/`≥1k`）并补顺序重排说明；`README.md` 旧「>20k 增量/倒排」改为 `≥1k`/`≥5k`；修复 `CHANGELOG.md` 0.16.0 段落在 0.1.0 处重复粘贴、0.15.0 条目被误改为 0.16.0。
+- 版本 `0.16.1` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站；测试 42 文件 292 项通过。
+
 ## 0.16.0
 
 ### 运行时性能与首屏包体
@@ -16,7 +29,7 @@
 - **确定性 fixture**：新增 `fixtures/bookmarks-export.html`（Netscape 导出，脱敏合成），覆盖重复/跟踪参数/4 层深目录/空文件夹/内网（IPv4、localhost、IPv6 回环、云元数据）/含凭据/超长网址/非 http 协议/已失效与已搬家/多语言/根级散落。
 - **fixture 断言**：`src/core/fixture.test.ts` 锁定解析-序列化往返、重复计数、空文件夹、网址清理、内网与凭据分类、非 http 过滤、重复导入预览全为 existing。
 - **人工项台账**：`docs/handoff.md` 增「验收点分拣」表，每条人工项写清谁来点、点什么、看什么。
-- 版本 `0.16.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
+- 版本 `0.15.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
 
 ## 0.14.3
 
@@ -311,16 +324,4 @@
 - vitest 93 项；`npm run typecheck`、`npm run build` 通过
 - Edge headless + 真实扩展（`--load-extension=dist`）18 页冒烟通过；性能数据见 `docs/handoff.md`
 
-## 0.1.0 — 初始骨架## 0.16.0
-
-### 运行时性能与首屏包体
-- **侧栏角标**：新增 `core/url-clean.ts:countUrlCleanup`，只扫 query 判跟踪参数不构造 URL；侧栏 `Sidebar` 改用它，5 万条实测 30.6ms → 6.4ms。补 `url.test.ts` 断言。
-- **书签变更增量下探**：`INCREMENTAL_INDEX_THRESHOLD` 20k → 1k（实测 1k 增量 0.06ms vs 全量 1.64ms；10k 0.77ms vs 13.4ms）；失败仍回落全量。
-- **搜索**：`SEARCH_INDEX_THRESHOLD` 20k → 5k；`site:` 无文本查询走按 host 预分组缓存，5 万条 23ms → 0.11ms。
-- **路由分包**：18 页改 `lazy` + `Suspense`，首屏主包 431KB → 93KB（gzip 125KB → 32KB），各页按需加载。
-- **统计合并遍历**：`core/overview.ts` 一次遍历同时产出状态计数/重复数/未归类数。
-- **扫描默认并发** 4 → 8（上限仍 16）。
-- **bench 断言**：加 `countUrlCleanup`、`searchSite` 回归阈值。
-- 版本 `0.16.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
-
-
+## 0.1.0 — 初始骨架

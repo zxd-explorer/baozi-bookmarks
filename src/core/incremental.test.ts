@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyIndexEvent, applyTreeEvent, type BookmarkChangeEvent } from './incremental';
+import { applyIndexEvent, applyTreeEvent, reorderIndex, type BookmarkChangeEvent } from './incremental';
 import { flattenTree } from './tree';
 import type { BookmarkIndex, TreeNode } from './types';
 
@@ -45,9 +45,13 @@ function check(tree: TreeNode[], events: BookmarkChangeEvent[]) {
     expect(nt).not.toBeNull();
     expect(ni).not.toBeNull();
     t = nt!;
-    idx = ni!;
+    const ordered = reorderIndex(ni!, t);
+    expect(ordered).not.toBeNull();
+    idx = ordered!;
     const full = flattenTree(t);
     expect(normIndex(idx)).toEqual(normIndex(full));
+    expect(idx.bookmarks.map((b) => b.id)).toEqual(full.bookmarks.map((b) => b.id));
+    expect(idx.folders.map((f) => f.id)).toEqual(full.folders.map((f) => f.id));
   }
   return { tree: t, index: idx };
 }
@@ -87,6 +91,36 @@ describe('incremental', () => {
     expect(index.bookmarksById.get('12')?.folderPath).toBe('书签栏/开发');
     expect(index.bookmarksById.get('12')?.folderDepth).toBe(1);
     expect(index.foldersById.get('11')?.depth).toBe(1);
+  });
+
+  it('keeps flat order in sync after create-at-index and same-folder reorder', () => {
+    const { index } = check(baseTree(), [
+      { type: 'created', node: { id: '1a', parentId: '1', title: '插到最前', url: 'https://first.example.com/', index: 0 } },
+      { type: 'created', node: { id: '10a', parentId: '10', title: '子目录首位', url: 'https://sub.example.com/', index: 0 } },
+      { type: 'moved', id: '12', parentId: '1', index: 0 },
+      { type: 'moved', id: '11', parentId: '1', index: 0 },
+    ]);
+    expect(index.bookmarks.map((b) => b.id)).toEqual(['12', '1a', '10a', '100']);
+    expect(index.folders.map((f) => f.id)).toEqual(['1', '11', '10', '2']);
+  });
+
+  it('treats created events for already-present nodes as no-ops (self write + reload race)', () => {
+    const tree = baseTree();
+    const idx = flattenTree(tree);
+    const node = { id: '100', parentId: '10', title: 'GitHub', url: 'https://github.com/', dateAdded: 100 };
+    expect(applyIndexEvent(idx, { type: 'created', node })).toBe(idx);
+    expect(applyTreeEvent(tree, { type: 'created', node })).toBe(tree);
+    // 新节点仍正常插入
+    const fresh = { id: '13', parentId: '1', title: 'New', url: 'https://new.example.com/' };
+    const ni = applyIndexEvent(idx, { type: 'created', node: fresh });
+    expect(ni?.bookmarks.length).toBe(idx.bookmarks.length + 1);
+  });
+
+  it('reorderIndex returns null when tree and index disagree', () => {
+    const idx = flattenTree(baseTree());
+    const tree = baseTree();
+    tree[0].children![0].children!.pop();
+    expect(reorderIndex(idx, tree)).toBeNull();
   });
 
   it('removes subtrees and rejects invalid moves', () => {

@@ -412,6 +412,7 @@ export const ES: Record<string, string> = {
   "回写到浏览器": "Escribir en el navegador",
   "继续扫描": "Continuar escaneo",
   "继续扫描 {v0}/{v1}": "Reanudar escaneo {v0}/{v1}",
+  "加载中…": "Cargando…",
   "加载示例数据": "Cargar datos de ejemplo",
   "检查「已导入」无误后再手动删旧文件夹。Firefox：书签管理器 → 导入和备份 → 从 HTML 导入。": "Revisa la carpeta «Importados» antes de borrar manualmente la carpeta antigua. Firefox: Gestor de marcadores → Importar y respaldar → Importar desde HTML.",
   "检查打不开与已搬家": "Detecta enlaces caídos y reubicados",

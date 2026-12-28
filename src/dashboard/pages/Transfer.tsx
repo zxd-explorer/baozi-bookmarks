@@ -26,6 +26,7 @@ import type { Snapshot } from '../../core/types';
 
 export function Transfer() {
   const index = useAppStore((s) => s.index);
+  const tree = useAppStore((s) => s.tree);
   const meta = useAppStore((s) => s.meta);
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
@@ -524,7 +525,7 @@ export function Transfer() {
             <button
               type="button"
               className="btn btn-sm btn-primary btn-wrap justify-start"
-              onClick={() => downloadText(t('包子书签.html'), serializeBookmarksHtml(index), 'text/html')}
+              onClick={() => downloadText(t('包子书签.html'), serializeBookmarksHtml(tree), 'text/html')}
             >
               <Download size={13} aria-hidden />
               {t('导出书签备份（可导入浏览器）')}</button>
