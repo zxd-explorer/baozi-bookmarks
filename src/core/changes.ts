@@ -2,6 +2,7 @@ import { localeTag, t } from './i18n';
 import type { OpRecord } from './undo';
 import type { BookmarkIndex, MetaMap } from './types';
 import { urlKey, isTrackingParam } from './url';
+import { parseBookmarksHtml, type ParsedNode } from './importexport';
 
 export interface ChangeSummary {
   deletedBookmarks: { title: string; url: string; folderPath?: string }[];
@@ -45,7 +46,10 @@ export function buildChangeListMarkdown(summary: ChangeSummary, index: BookmarkI
     t('# 包子书签整理 · 变更清单'),
     '',
     t('生成时间：{v0}', { v0: new Date(now).toLocaleString(localeTag()) }),
-    t('当前书签：{v0} 条，标签：{v1} 个', { v0: index.bookmarks.length, v1: Object.values(meta).reduce((n, e) => n + (e.tags?.length ?? 0), 0) }),
+    t('当前书签：{v0} 条，标签：{v1} 个', {
+      v0: index.bookmarks.length,
+      v1: new Set(Object.values(meta).flatMap((e) => e.tags ?? [])).size,
+    }),
     '',
     t('## 统计'),
     '',
@@ -115,21 +119,30 @@ export function detectImportSource(html: string): ImportSourceInfo {
   else if (/Reading List|阅读列表|com\.apple\.Safari/i.test(html)) browser = 'Safari';
   else if (/PERSONAL_TOOLBAR_FOLDER|个人收藏夹|书签栏|Bookmarks bar/i.test(html)) browser = 'Chrome / Edge';
 
-  const folderCount = (html.match(/<H3\b/gi) ?? []).length;
   let earliestSec = Infinity;
   let latestSec = -Infinity;
-  for (const m of html.matchAll(/ADD_DATE="(\d+)"/g)) {
-    const sec = Number(m[1]);
+  for (const m of html.matchAll(/ADD_DATE=(?:"(\d+)"|'(\d+)'|(\d+))/g)) {
+    const sec = Number(m[1] ?? m[2] ?? m[3]);
     if (sec < earliestSec) earliestSec = sec;
     if (sec > latestSec) latestSec = sec;
   }
+  // 与导入预览同一套 HTML 解析（单引号/实体/无引号属性一致）
   let bookmarkCount = 0;
+  let folderCount = 0;
   const keys = new Map<string, number>();
-  for (const m of html.matchAll(/<A\s[^>]*HREF="([^"]+)"/gi)) {
-    bookmarkCount++;
-    const k = urlKey(m[1].replace(/&amp;/g, '&'));
-    if (k) keys.set(k, (keys.get(k) ?? 0) + 1);
-  }
+  const walk = (list: ParsedNode[]): void => {
+    for (const node of list) {
+      if (node.children) {
+        folderCount++;
+        walk(node.children);
+      } else if (node.url) {
+        bookmarkCount++;
+        const k = urlKey(node.url);
+        if (k) keys.set(k, (keys.get(k) ?? 0) + 1);
+      }
+    }
+  };
+  walk(parseBookmarksHtml(html));
   let duplicateCount = 0;
   for (const n of keys.values()) if (n > 1) duplicateCount += n - 1;
 
@@ -165,8 +178,12 @@ export function duplicateExplain(urls: string[]): string[] {
     reasons.push('tracking');
   }
   if (ps.some((p) => p.searchParams.toString() !== ps[0].searchParams.toString())) {
-    const sorted = ps.map((p) => [...p.searchParams.entries()].sort().join('&'));
-    if (new Set(sorted).size === 1) reasons.push('queryOrder');
+    // 只看非跟踪参数：集合相同且顺序不同才算 queryOrder
+    const params = ps.map((p) => [...p.searchParams.entries()].filter(([k]) => !isTrackingParam(k)));
+    const sig = (list: [string, string][]) =>
+      [...list].sort(([ak, av], [bk, bv]) => (ak === bk ? av.localeCompare(bv) : ak.localeCompare(bk))).map(([k, v]) => `${k}=${v}`).join('&');
+    const order = (list: [string, string][]) => list.map(([k, v]) => `${k}=${v}`).join('&');
+    if (new Set(params.map(sig)).size === 1 && new Set(params.map(order)).size > 1) reasons.push('queryOrder');
   }
   if (reasons.length === 0) reasons.push('same');
   return reasons;

@@ -68,7 +68,7 @@
 - 必填 baseUrl/apiKey/model（`isAiConfigured`，忽略首尾空白）；AI 页测试连接先校验配置再申请权限；其他入口统一 `ensureAiReady`（校验 + 申请 `<all_urls>`）。
 - 思考强度 `settings.ai.reasoningEffort`（low/medium/high，默认 low），请求体带 `reasoning_effort`；网关返回 400/422 时去掉该字段重试一次。
 - 请求头：`opencode.ai` 的 `/inference/go/` 端点自动带 `x-opencode-session`。
-- 超时 120s；外部取消保留 AbortError；HTTP 错误按状态码映射中文提示并优先取服务端 `error.message`（截断 120 字）。
+- 超时 120s；外部取消保留 AbortError；HTTP 错误用 `AiHttpError` 标记（不靠语言文案前缀判断），取消与 HTTP 错误竞争时保留 HTTP 错误；按状态码映射中文提示并优先取服务端 `error.message`（截断 120 字）。
 - 脱敏：`settings.ai.privacy` 默认开，发送前 `redactUrl`（去用户名密码、query、hash）；内网地址永不上送（`bookmarkLine` 返回空、`formatItems` 过滤内网且不再回落 `redactUrl`）；打标签、改标题、智能整理、一句话指令均遵守。
 - 流式：带 `onDelta` 时请求 `stream:true`，按 SSE `delta.content` 逐块追加；服务端忽略 stream 返回普通 JSON 时回退并一次性填充；处理无尾换行尾行。
 - API Key 只存 `baozi.settings.ai.apiKey`，不进导出、不进日志、不同步。
@@ -99,7 +99,7 @@
 - 互拖合并：A 拖到 B 弹合并弹窗可改合并名；确认后合并并写 op + audit。
 - 标签↔书签互拖打标签；页面滚动时「全部标签」吸顶放大（scale 1.02），松手/回顶恢复。
 - 无头浏览器验收（CDP/Edge，见 handoff 验证记录）：覆盖 18 路由、全部书签筛选/编辑/批量/悬浮栏、链接检查单条操作/折叠/全选/取消选中/已编辑区、标签 AI 全量与缺失重试/实时同步/管理、智能整理一级数量与分类/书签拖拽/执行、规则/分享/备份/时间线/分布/设置/popup。
-- 备注/别名写 `meta[urlKey].note/alias`，列表别名优先。
+- 备注/别名写 `meta[urlKey].note/alias`，列表别名优先；手动/规则/智能文件夹/文件夹扁平打标签统一经 `mergeTags`，单条最多 12 个标签（超限且无变化不写 affected）；变更清单的「标签：N 个」按去重标签数统计。
 
 ### 自然语言指令
 - `buildNlCommandPrompt/parseNlCommand`；仅 move/tag/delete；解析后展示匹配数并确认才执行；匹配复用搜索语法。
@@ -123,9 +123,9 @@
 
 ### 导入导出
 - AI 上下文包 `core/ai-context.ts`：`collectAiContext` 按 `urlKey` 去重（合并标签、保留更长标题）、去跟踪参数（`stripTracking`）、跳过 ignored / 内网 / 含凭据 URL；`buildAiContextMarkdown` 输出摘要 + 按目录分组（可含别名/备注）；`buildAiContextJson` 输出 `{format:'baozi-ai-context', version:1, generatedAt, summary, bookmarks}`；导入导出页「导出前差异预览」下提供 .md / .json 导出按钮。
-- HTML Netscape 格式：`serializeBookmarksHtml(tree)/parseBookmarksHtml`（容错 `<DT>`、实体；按树顺序保留目录与书签的交错顺序）；`serializeBookmarkListHtml` 导出集合。
+- HTML Netscape 格式：`serializeBookmarksHtml(tree)/parseBookmarksHtml`（容错 `<DT>`、实体、单/双/无引号属性；`<H3>` 缺 `<DL>` 当空目录、不吞兄弟节点；按树顺序保留目录与书签的交错顺序）；`serializeBookmarkListHtml` 导出集合。
 - 导入：预览总数/已存在/新增（`urlKey` 判重，含文件内重复）；导入到书签栏下「导入的书签」，按路径惰性建目录；可选「只导入没有的」；记 import op（可撤销）+ audit；进度按时间节流。import op 同时记录本次新建的文件夹（含新建的根目录），撤销时先删导入书签再按逆序删除新建文件夹；`summarizeChanges` 只把带 `bookmarkId` 的条目计为导入书签数。
-- 来源检测：`detectImportSource` 识别 Chrome/Edge、Firefox、Safari、未知，统计书签/文件夹/重复/最早/最新时间。
+- 来源检测：`detectImportSource` 识别 Chrome/Edge、Firefox、Safari、未知，统计书签/文件夹/重复/最早/最新时间（书签/目录/重复复用 `parseBookmarksHtml`，与导入预览同口径；`ADD_DATE` 支持单/双/无引号）。
 - JSON：`exportJson` 含 meta + checksum；导入合并标签/备注。
 - Markdown：`buildMarkdownReport`（统计+重复分组）；`buildChangeListMarkdown`（整理记录）；导出前差异 `buildExportDiff`。
 - 离线分享 `core/share-code.ts`：`collectShareItems(index, meta, scope)` 按 `ShareScope`（`all` / `folder`（含子文件夹）/ `tag`）过滤后收集 `{title,url,tags}`（跳过 ignored / 内网 / 含凭据，`stripTracking` 去跟踪参数，按 `urlKey` 合并重复并合并标签）；`encodeShareCode` 输出 `BZ1-z<base64url>`（`deflate-raw` 压缩，无 `CompressionStream` 时 `BZ1-r<base64url>` 原文）；`decodeShareCode` 校验前缀/版本/结构（`v:1`，最多 50000 条），丢弃非 http(s) 地址，格式错误抛错；`buildShareText`/`parseShareText` 纯文本清单（每行「标题 网址」，解析宽松：项目符号/裸网址/尾部标点/去重）；`decodeShareInput` 自动识别 `BZ1-` 码或文本清单。独立页面「离线分享」（`SharePage`，工具组，路由 `#/share`）：顶部「分享范围」下拉（全部 / 文件夹 / 标签）与「本范围共 N 条」；同一范围三种输出：生成分享码、复制文本清单、导出书签文件（`.html`，`serializeBookmarkListHtml`）；导入框接受分享码或文本清单 → 解析后显示条目清单（标题/网址/标签、新增/已存在标记，最多渲染前 200 条并提示总数），逐条勾选（默认勾新增，可全选/只选新增/取消全选，显示已选条数与新增/已存在数）；「导入位置」下拉可选新建「导入的书签」根目录或任意现有文件夹；「同时导入标签」开关（默认开）→ 确认框显示目标位置 → 恢复点 + import op +（有标签且开启时）tag op + audit，可撤销。纯本地，不上传任何数据。

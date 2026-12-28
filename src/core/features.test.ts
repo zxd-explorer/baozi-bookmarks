@@ -13,7 +13,7 @@ import { findDormant, findStaleBookmarks } from './dormant';
 import { barTopLevelCount, isBarPolluted } from './pollute';
 import { planFlatten } from './flatten';
 import { bookmarkLine } from './organize';
-import { buildChangeListMarkdown, summarizeChanges } from './changes';
+import { buildChangeListMarkdown, detectImportSource, duplicateExplain, summarizeChanges } from './changes';
 import { flattenTree } from './tree';
 import { setLang } from './i18n';
 import type { Rule, Snapshot, TreeNode } from './types';
@@ -260,6 +260,24 @@ describe('ai providers', () => {
     }
   });
 
+  it('keeps http error instead of AbortError when cancel races with 401 in english', async () => {
+    setLang('en');
+    const controller = new AbortController();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        controller.abort();
+        return new Response(JSON.stringify({ error: { message: 'bad key' } }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    await expect(
+      callChat({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', privacy: true }, 'hi', controller.signal),
+    ).rejects.toThrow('401');
+  });
+
   it('parses tag json with code fences', () => {
     expect(parseTagResponse('```json\n[{"index":1,"tags":["a","b","a"]},{"index":2,"tags":123}]\n```')).toEqual({ 1: ['a', 'b'] });
   });
@@ -297,6 +315,35 @@ describe('import/export', () => {
     const p2 = previewImport(withTracking, index);
     expect(p2.existing).toBe(1);
     expect(p2.newCount).toBe(1);
+  });
+
+  it('treats H3 without DL as an empty folder without swallowing siblings', () => {
+    const nodes = parseBookmarksHtml(
+      '<DL><p><DT><H3>空目录</H3><DT><A HREF="https://a.example.com">A</A><DT><H3>有子项</H3><DL><p><DT><A HREF="https://b.example.com">B</A></DL><p></DL><p>',
+    );
+    expect(nodes).toHaveLength(3);
+    expect(nodes[0]).toEqual({ title: '空目录', children: [] });
+    expect(nodes[1].url).toBe('https://a.example.com');
+    expect(nodes[2].children?.map((n) => n.url)).toEqual(['https://b.example.com']);
+  });
+
+  it('detectImportSource agrees with parseBookmarksHtml on single-quoted exports', () => {
+    const html = `<DL><p><DT><H3>Folder</H3><DL><p><DT><A HREF='https://a.example.com/' ADD_DATE='1700000000'>A</A><DT><A HREF='https://www.a.example.com/?utm_source=x'>B</A></DL><p></DL><p>`;
+    const info = detectImportSource(html);
+    const nodes = parseBookmarksHtml(html);
+    expect(info.bookmarkCount).toBe(2);
+    expect(info.folderCount).toBe(1);
+    expect(info.duplicateCount).toBe(1);
+    expect(info.earliest).toBe(1700000000 * 1000);
+    expect(info.latest).toBe(1700000000 * 1000);
+    expect(previewImport(nodes, flattenTree(tree)).total).toBe(2);
+  });
+
+  it('explains query order only when non-tracking params match', () => {
+    expect(duplicateExplain(['https://e.com/?a=1&b=2', 'https://e.com/?b=2&a=1'])).toContain('queryOrder');
+    expect(
+      duplicateExplain(['https://e.com/?utm_source=x', 'https://www.e.com/?b=2&a=1', 'http://e.com/?a=1&b=2']),
+    ).not.toContain('queryOrder');
   });
 
   it('previews only-new with in-file duplicate keys', () => {
@@ -435,6 +482,21 @@ describe('report', () => {
 });
 
 describe('change list markdown', () => {
+  it('counts distinct tags instead of per-bookmark tag assignments', () => {
+    const index = flattenTree(tree);
+    const summary = {
+      deletedBookmarks: [],
+      movedBookmarks: 0,
+      updatedBookmarks: 0,
+      taggedBookmarks: 0,
+      emptyFoldersDeleted: 0,
+      imports: 0,
+      totalOps: 0,
+    };
+    const md = buildChangeListMarkdown(summary, index, { 'a.com': { tags: ['work'] }, 'b.com': { tags: ['work', 'dev'] } }, 1);
+    expect(md).toContain('标签：2 个');
+  });
+
   it('localizes untitled deleted bookmarks', () => {
     const index = flattenTree(tree);
     const summary = {

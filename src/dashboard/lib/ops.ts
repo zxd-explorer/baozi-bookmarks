@@ -3,6 +3,7 @@ import type { AffectedItem, OpRecord } from '../../core/undo';
 import { newOpId } from '../../core/undo';
 import type { BookmarkIndex, CheckResult, FlatBookmark, MetaMap } from '../../core/types';
 import { urlKey } from '../../core/url';
+import { mergeTags } from '../../core/tags';
 import { collectFolderTree, topmostFolders } from '../../core/folder';
 import { createBookmark, createFolder, moveBookmark, removeBookmark, removeFolderTree, updateBookmark } from './chrome-bookmarks';
 
@@ -218,7 +219,8 @@ export async function tagBookmarksWithRecord(
     const prev = next[b.urlKey] ?? {};
     const prevTags = prev.tags ?? [];
     if (prevTags.includes(tag)) continue;
-    const tags = [...prevTags, tag];
+    const tags = mergeTags(prevTags, [tag]);
+    if (tags.length === prevTags.length && tags.every((t, i) => t === prevTags[i])) continue;
     next[b.urlKey] = { ...prev, tags };
     affected.push({ bookmarkId: b.id, before: { urlKey: b.urlKey, tags: prevTags }, after: { urlKey: b.urlKey, tags } });
   }

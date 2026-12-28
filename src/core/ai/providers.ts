@@ -256,6 +256,8 @@ function aiErrorDetail(body: string): string {
   return body.slice(0, 120);
 }
 
+class AiHttpError extends Error {}
+
 function aiHttpError(status: number, body: string): Error {
   const hint =
     status === 401 || status === 403
@@ -268,7 +270,7 @@ function aiHttpError(status: number, body: string): Error {
             ? t('服务商暂时故障，稍后再试')
             : '';
   const detail = body ? aiErrorDetail(body) : '';
-  return new Error(t('AI 接口返回 {v0}{v1}{v2}', { v0: status, v1: hint ? `：${hint}` : '', v2: detail ? `（${detail}）` : '' }));
+  return new AiHttpError(t('AI 接口返回 {v0}{v1}{v2}', { v0: status, v1: hint ? `：${hint}` : '', v2: detail ? `（${detail}）` : '' }));
 }
 
 function chatSignal(timeoutMs: number, signal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
@@ -387,7 +389,7 @@ export async function callChat(cfg: AiConfig, prompt: string, signal?: AbortSign
     if (!content) throw new Error(t('AI 返回内容为空'));
     return content;
   } catch (err) {
-    if (signal?.aborted && !(err instanceof Error && (err.message.startsWith('AI 接口返回') || err.message.startsWith(t('AI 接口返回'))))) {
+    if (signal?.aborted && !(err instanceof AiHttpError)) {
       throw new DOMException('aborted', 'AbortError');
     }
     if (requestSignal.aborted && (requestSignal.reason as DOMException | undefined)?.name === 'TimeoutError') {

@@ -58,6 +58,18 @@ function decodeEntities(s: string): string {
 export function parseBookmarksHtml(html: string): ParsedNode[] {
   const roots: ParsedNode[] = [];
   const stack: ParsedNode[] = [];
+  // H3 先暂存：只有紧跟在 <DL> 前才是非空目录；否则直接当空目录落地，避免吞掉兄弟节点
+  let pending: ParsedNode | null = null;
+  const addNode = (node: ParsedNode): void => {
+    const parent = stack[stack.length - 1];
+    if (parent) parent.children!.push(node);
+    else roots.push(node);
+  };
+  const commitPending = (): void => {
+    if (!pending) return;
+    addNode(pending);
+    pending = null;
+  };
   // 按标签逐个扫描而不是按行：支持单行多个 <DT>/<A>、跨行标签和单引号属性
   const tokenRe =
     /<DL\b[^>]*>|<\/DL\s*>|<H3\b[^>]*>([\s\S]*?)<\/H3\s*>|<A\b((?:"[^"]*"|'[^']*'|[^>])*)>([\s\S]*?)<\/A\s*>/gi;
@@ -65,30 +77,31 @@ export function parseBookmarksHtml(html: string): ParsedNode[] {
   while ((match = tokenRe.exec(html))) {
     const token = match[0];
     if (/^<\/DL/i.test(token)) {
+      commitPending();
       stack.pop();
       continue;
     }
-    if (/^<DL\b/i.test(token)) continue;
+    if (/^<DL\b/i.test(token)) {
+      if (pending) {
+        addNode(pending);
+        stack.push(pending);
+        pending = null;
+      }
+      continue;
+    }
     if (match[1] !== undefined) {
-      const node: ParsedNode = { title: decodeEntities(match[1].trim()), children: [] };
-      const parent = stack[stack.length - 1];
-      if (parent) parent.children!.push(node);
-      else roots.push(node);
-      stack.push(node);
+      commitPending();
+      pending = { title: decodeEntities(match[1].trim()), children: [] };
       continue;
     }
     if (match[2] !== undefined) {
+      commitPending();
       const attrs = parseAttrs(match[2]);
       if (!attrs.href) continue;
-      const node: ParsedNode = {
-        title: decodeEntities(match[3].trim()),
-        url: decodeEntities(attrs.href),
-      };
-      const parent = stack[stack.length - 1];
-      if (parent) parent.children!.push(node);
-      else roots.push(node);
+      addNode({ title: decodeEntities(match[3].trim()), url: decodeEntities(attrs.href) });
     }
   }
+  commitPending();
   return roots;
 }
 

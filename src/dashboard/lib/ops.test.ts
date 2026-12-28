@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearCheckForUrlChange, undoRecord, updateBookmarkUrlWithRecord } from './ops';
+import { clearCheckForUrlChange, tagBookmarksWithRecord, undoRecord, updateBookmarkUrlWithRecord } from './ops';
 import type { OpRecord } from '../../core/undo';
 
 afterEach(() => {
@@ -57,6 +57,19 @@ describe('undo import ops', () => {
     await undoRecord(op, {});
     expect(remove).toHaveBeenCalledWith('b1');
     expect(removeTree.mock.calls.map((c) => c[0])).toEqual(['child', 'root']);
+  });
+});
+
+describe('tag cap', () => {
+  it('caps tags at 12 via mergeTags and skips no-op writes', async () => {
+    const b = { id: 'b1', parentId: 'p', title: 'A', url: 'https://a.com', urlKey: 'a.com', folderId: 'f', folderPath: 'p', folderDepth: 1 };
+    const full = Array.from({ length: 12 }, (_, i) => `t${i}`);
+    const res = await tagBookmarksWithRecord([b], { 'a.com': { tags: full } }, 'overflow');
+    expect(res.meta['a.com'].tags).toEqual(full);
+    expect(res.record.affected).toHaveLength(0);
+    const res2 = await tagBookmarksWithRecord([b], { 'a.com': { tags: full.slice(0, 11) } }, 't11');
+    expect(res2.meta['a.com'].tags).toHaveLength(12);
+    expect(res2.record.affected).toHaveLength(1);
   });
 });
 

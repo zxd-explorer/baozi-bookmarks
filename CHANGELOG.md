@@ -1,3 +1,14 @@
+## 0.16.2
+
+### 0.16.1 后续修复（第三轮）
+- **AI 错误识别**：`ai/providers.ts` 用 `AiHttpError` 子类替代前缀字符串判断，修复英文界面下词典大小写差异导致「外部取消与 HTTP 错误同时发生」时 401 被改写成 `AbortError`。
+- **HTML 空目录**：`parseBookmarksHtml` 把 `<H3>` 先暂存，只有紧跟 `<DL>` 才当有子项的目录；缺 `<DL>` 的空目录不再把后续兄弟书签吞进去。
+- **来源检测统一**：`detectImportSource` 复用 `parseBookmarksHtml` 统计书签/目录/重复（与导入预览同口径，支持单/双/无引号属性与实体），`ADD_DATE` 支持单/双/无引号。
+- **变更清单标签数**：`buildChangeListMarkdown` 改为去重标签数（不再累加每条书签的标签数）。
+- **标签 12 个上限统一**：`tagBookmarksWithRecord` 改用 `mergeTags`，手动/规则/智能文件夹/文件夹扁平打标签与 AI 路径一致，超限且无变化时不写 affected。
+- **重复原因**：`duplicateExplain` 的 `queryOrder` 仅在非跟踪参数集合相同且顺序不同时判定，混合参数集合不再误报。
+- 版本 `0.16.2` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站；测试 42 文件 298 项通过。
+
 ## 0.16.1
 
 ### 0.16.0 回归修复
