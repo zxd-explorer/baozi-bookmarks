@@ -7,6 +7,7 @@
 - **变更清单标签数**：`buildChangeListMarkdown` 改为去重标签数（不再累加每条书签的标签数）。
 - **标签 12 个上限统一**：`tagBookmarksWithRecord` 改用 `mergeTags`，手动/规则/智能文件夹/文件夹扁平打标签与 AI 路径一致，超限且无变化时不写 affected。
 - **重复原因**：`duplicateExplain` 的 `queryOrder` 仅在非跟踪参数集合相同且顺序不同时判定，混合参数集合不再误报。
+- **CI 修复**：`package-lock.json` 中 `@humanfs/types` 被 0.16.0 的版本号批量替换误改为 0.16.0（integrity 仍是 0.15.0 的值）导致 CI `npm ci` 校验失败，恢复为 0.15.0（与 `@humanfs/core/node` 依赖一致）。
 - 版本 `0.16.2` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站；测试 42 文件 298 项通过。
 
 ## 0.16.1
