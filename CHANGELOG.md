@@ -1,3 +1,11 @@
+## 0.15.0
+
+### 验收证据基建（发版前闸门）
+- **确定性 fixture**：新增 `fixtures/bookmarks-export.html`（Netscape 导出，脱敏合成），覆盖重复/跟踪参数/4 层深目录/空文件夹/内网（IPv4、localhost、IPv6 回环、云元数据）/含凭据/超长网址/非 http 协议/已失效与已搬家/多语言/根级散落。
+- **fixture 断言**：`src/core/fixture.test.ts` 锁定解析-序列化往返、重复计数、空文件夹、网址清理、内网与凭据分类、非 http 过滤、重复导入预览全为 existing。
+- **人工项台账**：`docs/handoff.md` 增「验收点分拣」表，每条人工项写清谁来点、点什么、看什么。
+- 版本 `0.15.0` 同步 package/manifest/config/lock/商店文案/隐私页/隐私站。
+
 ## 0.14.3
 
 ### 链接检查「其实能用」移出待确认
